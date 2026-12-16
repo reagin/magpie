@@ -48,6 +48,7 @@ var settingKeys = []string{
 	// models: replies, vision, images, speech, search
 	"replyModel", "conciseOutput", "noLoopGuard", "claudeLeanPrompt", "claudeNoExtraUsage", "claudeRegionHold", "claudeWaysOut", "claudePrintMode", "refusalRetries", "retryAfterCap", "keepHeldAfter",
 	"vision", "visionEffort", "imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "videoTimeout", "imageResolution", "classifyTimeout",
+	"videoVision", "speechLanguage", "speechVoice", "speechFormat",
 	// what every routing group does that says nothing of its own, and
 	// where every provider's requests go on to after its own fallbacks
 	"groupSink", "groupFirstToken", "groupPatience", "fallback",
@@ -149,6 +150,9 @@ func checkSettings(in, cur settings.Settings) error {
 	if v := strings.TrimSpace(in.VideoGen); v != "" && v != "off" && v != cur.VideoGen && gateway.VideomakerMissingOf(v) != "" {
 		return fmt.Errorf("no model %s to make videos", v)
 	}
+	if v := strings.TrimSpace(in.VideoVision); v != "" && v != "off" && v != cur.VideoVision && gateway.VideoSeerMissingOf(v) != "" {
+		return fmt.Errorf("no model %s that takes video", v)
+	}
 	for _, v := range in.Fallback {
 		if v = strings.TrimSpace(v); v == "" || slices.Contains(cur.Fallback, v) {
 			continue
@@ -216,6 +220,9 @@ type settingsJSON struct {
 	TextToSpeechAuto    string     `json:"textToSpeechAuto,omitempty"`
 	TextToSpeechMissing string     `json:"textToSpeechMissing,omitempty"`
 	TextToSpeechModels  []modelRef `json:"textToSpeechModels"`
+	VideoVisionAuto     string     `json:"videoVisionAuto,omitempty"`
+	VideoVisionMissing  string     `json:"videoVisionMissing,omitempty"`
+	VideoVisionModels   []modelRef `json:"videoVisionModels"`
 
 	SearchAPIs      []searchAPIJSON    `json:"searchAPIs"`
 	SearchVendors   []searchVendorJSON `json:"searchVendors"`
@@ -372,6 +379,15 @@ func settingsState() settingsJSON {
 	s.TextToSpeechAuto, s.TextToSpeechMissing, s.TextToSpeechModels = gateway.FirstServing(catalog.ServesSpeech), gateway.AudioMissing(catalog.ServesSpeech), audioRefs(catalog.ServesSpeech, s.TextToSpeech)
 	shownRefs(s.Settings, s.SpeechToTextModels)
 	shownRefs(s.Settings, s.TextToSpeechModels)
+	// the models that take video, each provider's newest first
+	s.VideoVisionAuto, s.VideoVisionMissing, s.VideoVisionModels = gateway.AutoVideoSeer(), gateway.VideoSeerMissing(), []modelRef{}
+	seers := gateway.VideoSeers()
+	for _, e := range provider.NewestFirst(provider.Served()) {
+		if e.Group == "" && slices.Contains(seers, e.ID) {
+			s.VideoVisionModels = append(s.VideoVisionModels, modelRef{ID: e.ID, Name: e.Name, Provider: e.Provider.ID, PName: e.Provider.Name, Icon: e.Provider.Icon})
+		}
+	}
+	shownRefs(s.Settings, s.VideoVisionModels)
 	return s
 }
 

@@ -14,11 +14,12 @@ function useCommitted<T>(value: T, commit: (v: T) => void) {
   return { draft, setDraft, done: () => draft !== value && commit(draft) };
 }
 
-export function TextField({ id, value, onCommit, placeholder, className }: { id?: string; value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string }) {
+export function TextField({ id, value, onCommit, placeholder, className, label }: { id?: string; value: string | undefined; onCommit: (v: string) => void; placeholder?: string; className?: string; label?: string }) {
   const f = useCommitted(value ?? "", (v) => onCommit(v.trim()));
   return (
     <Input
       id={id}
+      aria-label={label}
       className={cn("w-full font-mono", className)}
       value={f.draft}
       placeholder={placeholder}

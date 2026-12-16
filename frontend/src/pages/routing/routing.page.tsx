@@ -107,13 +107,14 @@ export function RoutingPage() {
     <Page>
       <PageBar className="gap-2 text-xs text-muted-foreground">
         <Select value={date ?? live} onValueChange={setDate}>
-          <SelectTrigger size="sm" aria-label="看哪一天"><SelectValue /></SelectTrigger>
+          {/* the count is the list's to compare days by; the trigger names the day alone */}
+          <SelectTrigger size="sm" aria-label="看哪一天"><SelectValue>{date ? dayName.format(parse(date)) : "实时"}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value={live}>实时</SelectItem>
             {days.map((d) => (
               <SelectItem key={d.day} value={d.day}>
-                {dayName.format(parse(d.day))}
-                <span className="text-muted-foreground tabular-nums"> · {formatInt(d.requests)} 个</span>
+                <span className="min-w-0 flex-1">{dayName.format(parse(d.day))}</span>
+                <span className="shrink-0 pl-3 text-xs text-muted-foreground tabular-nums">{formatInt(d.requests)} 个</span>
               </SelectItem>
             ))}
             {date && !days.some((d) => d.day === date) && <SelectItem value={date}>{dayName.format(parse(date))}</SelectItem>}

@@ -8,7 +8,9 @@ import { CopyButton } from "@/components/copy-button";
 import { List, SectionLabel } from "@/components/list";
 import { ModelPicker } from "@/components/model-picker";
 import { Segmented } from "@/components/segmented";
+import { StatusMark } from "@/components/status-mark";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useSettings } from "@/hooks/use-settings";
 import { cn } from "cn";
 import type { Address } from "./gateway-addresses";
 import type { GatewayModel } from "./gateway-models";
@@ -39,6 +41,36 @@ const slot = "flex h-6 min-w-0 items-center pointer-coarse:h-11";
 // the model picker's trigger, drawn as a select's, as every picker here is
 const trigger = "flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md bg-pill pr-1.5 pl-[9px] text-xs text-text-secondary outline-none transition-colors hover:bg-pill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-11";
 const link = "text-primary hover:underline";
+
+// MediaModel is the model a media endpoint uses when a request names none,
+// as the MCP page's built-in tools pick it: that model, or why there is
+// none, so an endpoint that would only refuse says so here
+function MediaModel({ media }: { media: NonNullable<Endpoint["media"]> }) {
+  const q = useSettings();
+  const s = q.data;
+  if (!s) return <span className={cn(slot, "text-xs text-muted-foreground")}>—</span>;
+  const picked = s[media.setting];
+  const model = picked && picked !== "off" ? picked : picked === "off" ? "" : s[`${media.setting}Auto`];
+  const mcp = <Link to="/mcp" className={link}>MCP 页</Link>;
+  if (model) {
+    return (
+      <span className={cn(slot, "gap-1.5 text-xs text-muted-foreground")}>
+        <code className={cn(code, "text-foreground")} title={model}>{model}</code>
+        <span className="shrink-0">· {picked ? "" : "自动选的，"}在 {mcp}内置工具里换</span>
+      </span>
+    );
+  }
+  return (
+    <span className={cn(slot, "gap-1.5 text-xs text-muted-foreground")}>
+      <StatusMark status={picked === "off" ? "off" : "warn"} />
+      {picked === "off" ? (
+        <span className="truncate">{media.tool}已在 {mcp}内置工具里关闭，这个接口会报错</span>
+      ) : (
+        <span className="truncate">还没有能{media.does}的模型，这个接口会报错；先在<Link to="/providers" className={link}>供应商页</Link>添加</span>
+      )}
+    </span>
+  );
+}
 // the card's two parts share a label column, so their labels line up
 const part = "grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-4 gap-y-3.5 px-3.5 py-3.5 max-sm:grid-cols-1";
 
@@ -127,8 +159,8 @@ export function ConnectSection({ flavor, onFlavor, endpoint: e, onEndpoint, addr
                   <SelectContent align="start">
                     {addresses.map((a) => (
                       <SelectItem key={a.url} value={a.url}>
-                        <span className="font-mono text-xs">{f.base(a.url)}</span>
-                        <span className="text-muted-foreground">{a.who}</span>
+                        <span className="min-w-0 flex-1 truncate font-mono text-xs">{f.base(a.url)}</span>
+                        <span className="shrink-0 pl-3 text-muted-foreground">{a.who}</span>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -186,8 +218,8 @@ export function ConnectSection({ flavor, onFlavor, endpoint: e, onEndpoint, addr
                     <SelectContent align="start">
                       {on.map((k) => (
                         <SelectItem key={k.id} value={k.id}>
-                          <span>{k.name || "未命名"}</span>
-                          <span className="font-mono text-2xs text-muted-foreground">{k.masked}</span>
+                          <span className="min-w-0 flex-1 truncate">{k.name || "未命名"}</span>
+                          <span className="shrink-0 pl-3 font-mono text-2xs text-muted-foreground">{k.masked}</span>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -203,21 +235,11 @@ export function ConnectSection({ flavor, onFlavor, endpoint: e, onEndpoint, addr
           </Row>
           <Row
             label="模型"
-            hint={!models.length ? undefined : e.pick === "decide" ? "决策模型，写作「供应商 ID/模型」；点下方列表里的决策模型即放入示例" : "模型 ID 写作「供应商 ID/模型」或路由组的 ID；点下方列表里的模型即放入示例"}
+            hint={e.media ? "请求不写 model 时用这个模型；写了 model 就按写的走" : !models.length ? undefined : e.pick === "decide" ? "决策模型，写作「供应商 ID/模型」；点下方列表里的决策模型即放入示例" : "模型 ID 写作「供应商 ID/模型」或路由组的 ID；点下方列表里的模型即放入示例"}
           >
             <Line>
               {e.media ? (
-                <span className={cn(slot, "text-xs text-muted-foreground")}>
-                  不写 model，用
-                  {e.media.at === "mcp" ? (
-                    <>
-                      {" "}<Link to="/mcp" className={link}>MCP 页</Link>内置工具
-                    </>
-                  ) : (
-                    <Link to="?settings=models" className={link}>设置 › 模型</Link>
-                  )}
-                  里选的{e.media.what}模型
-                </span>
+                <MediaModel media={e.media} />
               ) : models.length ? (
                 <>
                   <ModelPicker models={models.map((m) => ({ id: m.id, name: m.name, providerName: m.providerName, provider: m.group ? "" : m.id.split("/")[0], icon: m.icon ?? "" }))} onPick={(r) => onPick(models.find((m) => m.id === r.id)!)}>

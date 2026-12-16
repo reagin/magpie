@@ -64,11 +64,16 @@ function ContextMenuSub(props: React.ComponentProps<typeof ContextMenuPrimitive.
   return <ContextMenuPrimitive.Sub data-slot="context-menu-sub" {...props} />
 }
 
-function ContextMenuSubTrigger({ className, children, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
+// hint is the row's value, at the end with the chevron as
+// DropdownMenuSubTrigger's is
+function ContextMenuSubTrigger({ className, hint, children, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger> & { hint?: React.ReactNode }) {
   return (
     <ContextMenuPrimitive.SubTrigger data-slot="context-menu-sub-trigger" className={cn(item, "data-[state=open]:bg-accent data-[state=open]:text-accent-foreground", className)} {...props}>
       {children}
-      <ChevronRightIcon className="ml-auto size-4" />
+      <span className="ml-auto flex shrink-0 items-center gap-2 pl-3">
+        {hint != null && <span className="text-xs text-muted-foreground tabular-nums">{hint}</span>}
+        <ChevronRightIcon className="size-4" />
+      </span>
     </ContextMenuPrimitive.SubTrigger>
   )
 }

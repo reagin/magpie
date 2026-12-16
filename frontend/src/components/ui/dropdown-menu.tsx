@@ -201,13 +201,19 @@ function DropdownMenuSub({
   return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />
 }
 
+// hint is the row's value (a count, the current choice), set at the end
+// with the chevron as one group: every row's value then lines up in one
+// column whatever its label, which a value of the caller's own pushed
+// right beside the chevron's own push never does (the two split the room)
 function DropdownMenuSubTrigger({
   className,
   inset,
+  hint,
   children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
   inset?: boolean
+  hint?: React.ReactNode
 }) {
   return (
     <DropdownMenuPrimitive.SubTrigger
@@ -221,7 +227,10 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRightIcon className="ml-auto size-4" />
+      <span className="ml-auto flex shrink-0 items-center gap-2 pl-3">
+        {hint != null && <span className="text-xs text-muted-foreground tabular-nums">{hint}</span>}
+        <ChevronRightIcon className="size-4" />
+      </span>
     </DropdownMenuPrimitive.SubTrigger>
   )
 }

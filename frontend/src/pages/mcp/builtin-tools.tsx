@@ -1,22 +1,24 @@
 import { useState, type ReactNode } from "react";
-import { AudioLines, Clapperboard, Globe, Image as ImageIcon, ScanEye, type LucideIcon } from "lucide-react";
+import { AudioLines, Clapperboard, Globe, Image as ImageIcon, MonitorPlay, ScanEye, Speech, type LucideIcon } from "lucide-react";
 import type { ModelRef } from "@/api/groups.api";
 import type { SettingsState } from "@/api/settings.api";
 import { List, ListRow, ListSkeleton, RowEditor, SectionLabel } from "@/components/list";
-import { ChoiceField, modelChoices, NumberField, ToggleField, type Choice } from "@/components/settings-form";
+import { ChoiceField, modelChoices, NumberField, TextField, ToggleField, type Choice } from "@/components/settings-form";
 import { StatusMark } from "@/components/status-mark";
 import { useSettingSave, useSettings } from "@/hooks/use-settings";
 import { effortWord } from "@/utils/effort-word";
 import { SearchAPIs } from "./search-apis";
 
-type Key = "searcher" | "imageGen" | "videoGen" | "vision" | "speechToText";
+type Key = "searcher" | "speechToText" | "textToSpeech" | "vision" | "imageGen" | "videoGen" | "videoVision";
 
 // Tool is one of magpie's own tools as its row shows it: the setting its
 // model is picked with, the tools it gives agents, and which of them says
 // whether it is listed now (MCPState.own)
 type Tool = { key: Key; name: string; icon: LucideIcon; tools: string; own: string; about: string; choices: Choice[] };
 
-// the tools by what they work on: the web, speech, images, videos
+// the tools by what they work on: the web, speech, images, videos, and
+// for each the one that reads it before the one that makes it, but for
+// videos, made far more than watched
 function toolsOf(s: SettingsState): Tool[] {
   const models = (m: ModelRef[], auto?: string) => modelChoices(m, auto);
   return [
@@ -30,10 +32,12 @@ function toolsOf(s: SettingsState): Tool[] {
       // off here is no search model, the search APIs alone
       choices: models(s.searchChoices.flatMap((c) => c.models), s.searchAuto).map((c) => (c.value === "off" ? { ...c, label: "只用搜索 API" } : c)),
     },
-    { key: "speechToText", name: "语音转文字", icon: AudioLines, tools: "transcribe_audio", own: "transcribe_audio", about: "把录音、语音消息转成文字；与设置 › 模型 › 语音转文字是同一个模型", choices: models(s.speechToTextModels, s.speechToTextAuto) },
+    { key: "speechToText", name: "语音转文字", icon: AudioLines, tools: "speech_to_text", own: "speech_to_text", about: "把录音、语音消息转成文字；与设置 › 模型 › 语音转文字是同一个模型", choices: models(s.speechToTextModels, s.speechToTextAuto) },
+    { key: "textToSpeech", name: "文字转语音", icon: Speech, tools: "text_to_speech", own: "text_to_speech", about: "把文字读成音频文件，链接保留一小时；与设置 › 模型 › 文字转语音是同一个模型", choices: models(s.textToSpeechModels, s.textToSpeechAuto) },
     { key: "vision", name: "识图", icon: ScanEye, tools: "analyze_image", own: "analyze_image", about: "看图回答；也替不支持图片的模型描述图片", choices: models(s.visionModels, s.visionAuto) },
     { key: "imageGen", name: "生图", icon: ImageIcon, tools: "generate_image", own: "generate_image", about: "按提示词生成或修改图片", choices: models(s.imageGenModels, s.imageGenAuto) },
-    { key: "videoGen", name: "视频", icon: Clapperboard, tools: "generate_video", own: "generate_video", about: "按提示词或图片生成短视频", choices: models(s.videoGenModels, s.videoGenAuto) },
+    { key: "videoGen", name: "视频生成", icon: Clapperboard, tools: "generate_video", own: "generate_video", about: "按提示词或图片生成短视频", choices: models(s.videoGenModels, s.videoGenAuto) },
+    { key: "videoVision", name: "视频分析", icon: MonitorPlay, tools: "analyze_video", own: "analyze_video", about: "看视频回答：录屏、演示、问题复现，按时间点说明；只列出能看视频的模型", choices: models(s.videoVisionModels ?? [], s.videoVisionAuto) },
   ];
 }
 
@@ -69,9 +73,24 @@ function Short({ children }: { children: ReactNode }) {
 
 const minutes = { min: 1, max: 60, empty: 5, unit: "分钟" };
 
+// the languages speech_to_text may be told are spoken, by ISO-639-1 code
+const languages: Choice[] = [
+  { value: "", label: "自动识别" },
+  { value: "zh", label: "中文" },
+  { value: "en", label: "英语" },
+  { value: "ja", label: "日语" },
+  { value: "ko", label: "韩语" },
+  { value: "fr", label: "法语" },
+  { value: "de", label: "德语" },
+  { value: "es", label: "西班牙语" },
+];
+
+// the formats text_to_speech reads into, mp3 its default
+const formats: Choice[] = ["mp3", "wav", "opus", "aac", "flac"].map((f) => ({ value: f === "mp3" ? "" : f, label: f }));
+
 // BuiltinTools are magpie's own tools the router gives beside the servers:
-// web search, speech to text, image recognition and generation, video
-// generation. Each row is
+// web search, speech to text and text to speech, image recognition and
+// generation, video generation and recognition. Each row is
 // its tools, whether they are listed now, and the model it runs on, picked
 // in place; it opens to the rest of its settings, each saved as it
 // changes. A tool with no model, or turned off, isn't listed to agents.
@@ -111,6 +130,23 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
           </div>
         </Field>
       </>
+    ),
+    speechToText: (
+      <Short>
+        <Field label="识别语言" hint="Agent 没指定语言时告诉模型说的是哪种语言；指定后识别更快更准">
+          <ChoiceField select label="识别语言" value={s.speechLanguage} onChange={(v) => save("speechLanguage", v)} choices={languages} className="w-40" />
+        </Field>
+      </Short>
+    ),
+    textToSpeech: (
+      <Short>
+        <Field label="声音" hint="Agent 没指定声音时使用。各家声音名不同；alloy、nova 等 OpenAI 的声音在其他模型上换成相近的声音">
+          <TextField label="默认声音" value={s.speechVoice} onCommit={(v) => save("speechVoice", v)} placeholder="alloy" className="w-40" />
+        </Field>
+        <Field label="格式" hint="Agent 没指定格式时生成的音频格式">
+          <ChoiceField label="音频格式" value={s.speechFormat} onChange={(v) => save("speechFormat", v)} choices={formats} />
+        </Field>
+      </Short>
     ),
     imageGen: (
       <Short>

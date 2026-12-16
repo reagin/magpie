@@ -45,7 +45,7 @@ func (s *Server) transcribe(path, operation string) http.HandlerFunc {
 			// a form that names no model is served by Settings › Models
 			// › Speech's pick, as an image request's is by Images'
 			if a.model = AudioModel(catalog.ServesTranscription); a.model == "" {
-				writeError(w, provider.Chat, 400, audioUnset(catalog.ServesTranscription, "name the model: the form's \"model\" is a magpie model id, provider/model (openai/whisper-1, groq/whisper-large-v3)"))
+				writeError(w, provider.Chat, 400, audioUnset(catalog.ServesTranscription, "magpie has no model that turns speech into text: add a provider with one (OpenAI, Groq, DashScope, a ChatGPT subscription…), or name the model: the form's \"model\" is a magpie model id, provider/model (openai/whisper-1, groq/whisper-large-v3)"))
 				return
 			}
 			a.unnamed = true

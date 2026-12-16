@@ -117,7 +117,9 @@ function SelectItem({
       data-slot="select-item"
       className={cn(
         menuItem,
-        "w-full pr-8 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        // the text fills the row, so a value after a name (flex-1) ends
+        // every row in one column
+        "w-full pr-8 *:[span]:last:flex *:[span]:last:min-w-0 *:[span]:last:flex-1 *:[span]:last:items-center *:[span]:last:gap-2",
         className
       )}
       {...props}

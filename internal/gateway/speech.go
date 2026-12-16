@@ -42,7 +42,7 @@ func (s *Server) speak(w http.ResponseWriter, r *http.Request) {
 		// a request that names no model is served by Settings › Models ›
 		// Speech's pick, as an image request's is by Images'
 		if asked = AudioModel(catalog.ServesSpeech); asked == "" {
-			writeError(w, provider.Chat, 400, audioUnset(catalog.ServesSpeech, "name the model: \"model\" is a magpie model id, provider/model (openai/gpt-4o-mini-tts, groq/playai-tts)"))
+			writeError(w, provider.Chat, 400, audioUnset(catalog.ServesSpeech, "magpie has no model that reads text aloud: add a provider with one (OpenAI, Gemini, DashScope, Volcengine…), or name the model: \"model\" is a magpie model id, provider/model (openai/gpt-4o-mini-tts, groq/playai-tts)"))
 			return
 		}
 	}

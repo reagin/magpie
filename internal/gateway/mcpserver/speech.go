@@ -1,13 +1,27 @@
 package mcpserver
 
-// SpeechPath is where the speech to text MCP server is served.
+import "github.com/yetone/magpie/internal/settings"
+
+// SpeechPath is where the speech MCP server is served: speech to text
+// and text to speech.
 const SpeechPath = "/mcp/magpie/speech"
 
 // SpeechServerName is the server's name, as its initialize and the
 // Library name it.
 const SpeechServerName = "magpie-speech"
 
-const TranscribeTool = "transcribe_audio"
+const (
+	SpeechToTextTool = "speech_to_text"
+	TextToSpeechTool = "text_to_speech"
+)
+
+// SpeakTextMost is the longest text text_to_speech reads aloud in one
+// call, in characters: what OpenAI's /v1/audio/speech takes.
+const SpeakTextMost = 4096
+
+// SpeakFormats are the audio formats text_to_speech answers in, the first
+// its default.
+var SpeakFormats = settings.SpeechFormats
 
 // AudioFileMax is the largest audio the tool takes, however it is given
 // (a file, a URL, a data URL): what OpenAI's /v1/audio/transcriptions
@@ -34,7 +48,7 @@ var AudioTypes = map[string]string{
 	".webm": "audio/webm",
 }
 
-var TranscribeSchema = map[string]any{
+var SpeechToTextSchema = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
 		"audio": map[string]any{
@@ -51,4 +65,34 @@ var TranscribeSchema = map[string]any{
 		},
 	},
 	"required": []string{"audio"},
+}
+
+var TextToSpeechSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"text": map[string]any{
+			"type":        "string",
+			"description": "What to read aloud, up to 4096 characters.",
+		},
+		"voice": map[string]any{
+			"type":        "string",
+			"description": "The voice: one the model has (alloy, nova and the other OpenAI voices are read in the nearest voice of models that lack them). Optional: the user's default voice.",
+		},
+		"format": map[string]any{
+			"type":        "string",
+			"enum":        SpeakFormats,
+			"description": "The audio file's format. Optional: the user's default (mp3 unless they changed it).",
+		},
+		"speed": map[string]any{
+			"type":        "number",
+			"minimum":     0.25,
+			"maximum":     4,
+			"description": "How fast to read, 1 the model's normal pace. Optional.",
+		},
+		"instructions": map[string]any{
+			"type":        "string",
+			"description": "How to read it: tone, emotion, accent or pace (\"warm and calm\"), for models that take it. Optional.",
+		},
+	},
+	"required": []string{"text"},
 }

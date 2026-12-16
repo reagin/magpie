@@ -126,6 +126,16 @@ export type SettingsState = {
   textToSpeech: string;
   textToSpeechAuto?: string;
   textToSpeechModels: ModelRef[];
+  // the defaults of magpie's speech tools: the language speech_to_text
+  // names (ISO-639-1, "" for the model to tell), and the voice and format
+  // text_to_speech reads in ("" for alloy and mp3)
+  speechLanguage?: string;
+  speechVoice?: string;
+  speechFormat?: string;
+  // the model analyze_video watches with, as vision is for images
+  videoVision: string;
+  videoVisionAuto?: string;
+  videoVisionModels: ModelRef[];
 
   searcher: string;
   searchAuto?: string;

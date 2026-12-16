@@ -867,6 +867,20 @@ type Settings struct {
 	// find any more is kept and said, and the first one serves meanwhile.
 	SpeechToText string `json:"speechToText,omitempty"`
 	TextToSpeech string `json:"textToSpeech,omitempty"`
+	// SpeechLanguage is the language magpie's speech_to_text tool tells
+	// the model is spoken when the agent names none: an ISO-639-1 code
+	// (zh, en), or empty for the model to tell.
+	SpeechLanguage string `json:"speechLanguage,omitempty"`
+	// SpeechVoice and SpeechFormat are the voice and the audio format
+	// magpie's text_to_speech tool reads in when the agent names none:
+	// empty for alloy, which each vendor's own speech reads in its nearest
+	// voice, and for mp3.
+	SpeechVoice  string `json:"speechVoice,omitempty"`
+	SpeechFormat string `json:"speechFormat,omitempty"`
+	// VideoVision is the model magpie's analyze_video tool watches videos
+	// with: a model's id, "off", or empty for the first one that takes
+	// video a provider that is on serves (gateway.videoSeer).
+	VideoVision string `json:"videoVision,omitempty"`
 	// ImageTimeout is how long, in minutes, a vendor is given to draw an
 	// image and send it (neighbads on X: a slow image endpoint needs more
 	// than 5): from 1 to ImageTimeoutMost, 0 for ImageTimeoutDefault.
@@ -2763,6 +2777,24 @@ func Defaults() Settings {
 	return Settings{DockSettled: true, VideoGenOwn: true}.normal()
 }
 
+// SpeechFormats are the audio formats text_to_speech reads aloud in, the
+// first its default (SpeechFormat).
+var SpeechFormats = []string{"mp3", "wav", "opus", "aac", "flac"}
+
+// languageCode is whether v is an ISO-639 language code: two or three
+// lowercase letters.
+func languageCode(v string) bool {
+	if len(v) < 2 || len(v) > 3 {
+		return false
+	}
+	for _, c := range v {
+		if c < 'a' || c > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
 // settleVideo reads a VideoGen written before it had its own "off"
 // (VideoGenOwn unset) as that magpie did: with image generation off, an
 // empty one is off.
@@ -3634,6 +3666,19 @@ func saveOwn(s Settings, recording, reads bool) error {
 	s.VideoGen = strings.TrimSpace(s.VideoGen)
 	if s.VideoGen != "" && s.VideoGen != "off" && !strings.Contains(s.VideoGen, "/") {
 		return fmt.Errorf("the video generation model must be a model's id such as grok/grok-imagine-video, or off, not %q", s.VideoGen)
+	}
+	s.VideoVision = strings.TrimSpace(s.VideoVision)
+	if s.VideoVision != "" && s.VideoVision != "off" && !strings.Contains(s.VideoVision, "/") {
+		return fmt.Errorf("the video recognition model must be a model's id such as gemini/gemini-3-flash, or off, not %q", s.VideoVision)
+	}
+	if s.SpeechLanguage = strings.ToLower(strings.TrimSpace(s.SpeechLanguage)); s.SpeechLanguage != "" && !languageCode(s.SpeechLanguage) {
+		return fmt.Errorf("the speech language must be an ISO-639-1 code such as zh or en, not %q", s.SpeechLanguage)
+	}
+	if s.SpeechVoice = strings.TrimSpace(s.SpeechVoice); len(s.SpeechVoice) > 64 {
+		return fmt.Errorf("a voice's name is at most 64 characters, not %d", len(s.SpeechVoice))
+	}
+	if s.SpeechFormat = strings.ToLower(strings.TrimSpace(s.SpeechFormat)); s.SpeechFormat != "" && !slices.Contains(SpeechFormats, s.SpeechFormat) {
+		return fmt.Errorf("the speech format must be one of %s, not %q", strings.Join(SpeechFormats, ", "), s.SpeechFormat)
 	}
 	rules, err := redact.CheckRules(s.RedactRules)
 	if err != nil {

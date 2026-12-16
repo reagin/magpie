@@ -11,7 +11,8 @@ const nameOf = (m: ModelRef) => (m.providerName ? `${m.name} · ${m.providerName
 // the list reads alike.
 export function modelChoices(models: ModelRef[], auto: string | undefined, off = true): Choice[] {
   const picked = auto ? models.find((m) => m.id === auto) : undefined;
-  const out: Choice[] = [{ value: "", label: auto ? `自动（${picked ? nameOf(picked) : auto}）` : "自动" }];
+  // with nothing to pick from, Automatic says so, beside the row's 未配置
+  const out: Choice[] = [{ value: "", label: auto ? `自动（${picked ? nameOf(picked) : auto}）` : models.length ? "自动" : "自动（暂无可用模型）" }];
   if (off) out.push({ value: "off", label: "关闭" });
   for (const m of models) out.push({ value: m.id, label: nameOf(m) });
   return out;

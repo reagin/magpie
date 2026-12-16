@@ -77,10 +77,7 @@ export function AccountMenu() {
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="h-8 px-2.5">
-            <span className="flex-1">外观</span>
-            <span className="text-muted-foreground">{themes.find((t) => t.value === theme)?.label}</span>
-          </DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger className="h-8 px-2.5" hint={themes.find((t) => t.value === theme)?.label}>外观</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-36">
             <DropdownMenuRadioGroup value={theme} onValueChange={(t) => saveLook({ theme: t as Theme })}>
               {themes.map((t) => <DropdownMenuRadioItem key={t.value} value={t.value}>{t.label}</DropdownMenuRadioItem>)}

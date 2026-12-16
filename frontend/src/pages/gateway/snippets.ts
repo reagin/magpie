@@ -3,8 +3,8 @@
 // Python and Node.js, laid out as the vendors' own docs lay theirs out.
 // Each protocol has its endpoints: OpenAI's chat and its media APIs
 // (audio, images, videos), whose requests name no model, the gateway
-// making them with the one picked in the MCP page's built-in tools or in
-// Settings (media). System One asks a decision model, not a chat model,
+// making them with the one picked in the MCP page's built-in tools
+// (media). System One asks a decision model, not a chat model,
 // and no SDK speaks it.
 // The shell and curl examples are written for the shell picked: a POSIX
 // one (bash, zsh) or PowerShell, whose plain curl is Invoke-WebRequest, so
@@ -22,6 +22,9 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 type Call = { path: string; headers: string[]; body: Json; form?: { file: string; fields: Record<string, string> }; out?: string };
 
 // Endpoint is one request a protocol takes, with its examples
+// the settings that pick a media endpoint's model
+export type MediaSetting = "speechToText" | "textToSpeech" | "imageGen" | "videoGen";
+
 export type Endpoint = {
   id: string;
   name: string;
@@ -29,9 +32,9 @@ export type Endpoint = {
   note?: string;
   pick: Pick;
   // a media endpoint's model where none is named: the setting that picks
-  // it, and where that setting is (the MCP page's built-in tools, or the
-  // models section of Settings)
-  media?: { what: string; at: "mcp" | "settings" };
+  // it in the MCP page's built-in tools, that row's name, and what its
+  // models do
+  media?: { setting: MediaSetting; tool: string; does: string };
   // no SDK takes it, so no variables set it up
   noEnv?: boolean;
   call: (m: string, k: string) => Call;
@@ -115,7 +118,7 @@ console.log(r.choices[0].message.content);`,
         name: "语音转文字",
         note: "以 multipart 表单上传音频（/audio/translations 译成英文）",
         pick: "media",
-        media: { what: "语音转文字", at: "mcp" },
+        media: { setting: "speechToText", tool: "语音转文字", does: "语音转文字" },
         call: (_, k) => ({ path: "/audio/transcriptions", headers: [bearer(k)], body: null, form: { file: "memo.mp3", fields: { language: "zh" } } }),
         python: (b, _, k) => `${openaiClient.python(b, k)}
 with open("memo.mp3", "rb") as f:
@@ -135,7 +138,7 @@ console.log(r.text);`,
         name: "文字转语音",
         note: "朗读文字，返回音频（默认 mp3）",
         pick: "media",
-        media: { what: "文字转语音", at: "settings" },
+        media: { setting: "textToSpeech", tool: "文字转语音", does: "文字转语音" },
         call: (_, k) => ({ path: "/audio/speech", headers: [bearer(k)], body: { input: "你好，我是喜鹊", voice: "alloy" }, out: "speech.mp3" }),
         python: (b, _, k) => `${openaiClient.python(b, k)}
 with client.audio.speech.with_streaming_response.create(
@@ -158,7 +161,7 @@ fs.writeFileSync("speech.mp3", Buffer.from(await r.arrayBuffer()));`,
         name: "图片",
         note: "生成或修改图片，返回 base64",
         pick: "media",
-        media: { what: "生图", at: "mcp" },
+        media: { setting: "imageGen", tool: "生图", does: "生图" },
         call: (_, k) => ({ path: "/images/generations", headers: [bearer(k)], body: { prompt: "a magpie on a branch, watercolor", size: "1024x1024" } }),
         python: (b, _, k) => `import base64
 ${openaiClient.python(b, k)}
@@ -181,7 +184,7 @@ fs.writeFileSync("magpie.png", Buffer.from(r.data[0].b64_json, "base64"));`,
         name: "视频",
         note: "提交后按 id 查询，完成后下载 mp4",
         pick: "media",
-        media: { what: "视频", at: "mcp" },
+        media: { setting: "videoGen", tool: "视频生成", does: "生成视频" },
         noEnv: true,
         call: (_, k) => ({ path: "/videos", headers: [bearer(k)], body: { prompt: "a magpie taking off from a branch, slow motion" } }),
         python: (b, _, k) => `import time

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // speechPost sends one JSON-RPC body to the speech to text MCP server
@@ -28,14 +29,14 @@ func speechPost(h http.Handler, addr, body string) *httptest.ResponseRecorder {
 	return w
 }
 
-// transcribeCall is a tools/call of transcribe_audio with args.
+// transcribeCall is a tools/call of speech_to_text with args.
 func transcribeCall(args map[string]string) string {
-	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": map[string]any{"name": mcpserver.TranscribeTool, "arguments": args}})
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": map[string]any{"name": mcpserver.SpeechToTextTool, "arguments": args}})
 	return string(b)
 }
 
 // magpie's speech to text is an MCP server of its own: an agent lists one
-// transcribe_audio tool and calls it with audio as a file on this computer
+// speech_to_text tool and calls it with audio as a file on this computer
 // or a data URL, and the model Settings picks answers through
 // /v1/audio/transcriptions, its language and prompt passed on.
 func TestSpeechMCPTranscribes(t *testing.T) {
@@ -48,7 +49,7 @@ func TestSpeechMCPTranscribes(t *testing.T) {
 		t.Fatalf("initialize: %+v", init)
 	}
 	list := readMCP(t, speechPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != mcpserver.TranscribeTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"audio"}) {
+	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != mcpserver.SpeechToTextTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"audio"}) {
 		t.Fatalf("tools/list: %+v", list)
 	}
 
@@ -109,6 +110,90 @@ func TestSpeechMCPRefusals(t *testing.T) {
 	}
 	m := readMCP(t, speechPost(h, here, transcribeCall(map[string]string{"audio": "data:audio/webm;base64," + base64.StdEncoding.EncodeToString(voice)})))
 	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "Speech to text is off") {
+		t.Fatalf("off: %+v", m)
+	}
+}
+
+// speakCall is a tools/call of text_to_speech with args.
+func speakCall(args map[string]any) string {
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": map[string]any{"name": mcpserver.TextToSpeechTool, "arguments": args}})
+	return string(b)
+}
+
+// text_to_speech reads text aloud with the model Settings picks, through
+// /v1/audio/speech: in the voice and format the agent asks, else the
+// user's defaults (alloy and mp3 when they set none), and the audio is
+// kept for an hour at a URL the answer gives. Only the tool whose model
+// exists is listed. What can't be read is said, and nothing is sent.
+func TestSpeechMCPSpeaks(t *testing.T) {
+	s, sp := speakerUp(t)
+	st := settings.Load()
+	st.SpeechVoice = "coral"
+	if err := settings.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	h := lanGuard(s.Handler())
+	const here = "127.0.0.1:50000"
+
+	list := readMCP(t, speechPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != mcpserver.TextToSpeechTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"text"}) {
+		t.Fatalf("tools/list with a speech model alone: %+v", list)
+	}
+
+	w := speechPost(h, here, speakCall(map[string]any{"text": "你好，我是喜鹊", "speed": 1.5, "instructions": "warm"}))
+	m := readMCP(t, w)
+	if m.Result.IsError || len(m.Result.Content) != 1 || !strings.Contains(m.Result.Content[0].Text, "Read aloud with voice/gpt-4o-mini-tts as mp3") {
+		t.Fatalf("text_to_speech: %+v", m)
+	}
+	sent, _ := sp.got()
+	var vendor map[string]any
+	if len(sent) != 1 || json.Unmarshal(sent[0], &vendor) != nil || vendor["model"] != "gpt-4o-mini-tts" || vendor["input"] != "你好，我是喜鹊" ||
+		vendor["voice"] != "coral" || vendor["response_format"] != "mp3" || vendor["speed"] != 1.5 || vendor["instructions"] != "warm" {
+		t.Fatalf("vendor was sent %s", sent)
+	}
+	var meta struct {
+		Result struct {
+			Meta map[string][]mcpserver.MadeFile `json:"_meta"`
+		}
+	}
+	json.Unmarshal(w.Body.Bytes(), &meta)
+	files := meta.Result.Meta[mcpserver.FilesMeta]
+	if len(files) != 1 || !strings.Contains(files[0].URL, mcpserver.ImageFiles) || !strings.HasSuffix(strings.Split(files[0].URL, "?")[0], ".mp3") || !strings.Contains(m.Result.Content[0].Text, files[0].URL) {
+		t.Fatalf("files %+v", files)
+	}
+	r := httptest.NewRequest(http.MethodGet, files[0].URL, nil)
+	r.RemoteAddr = here
+	got := httptest.NewRecorder()
+	h.ServeHTTP(got, r)
+	if got.Code != 200 || got.Header().Get("Content-Type") != "audio/mpeg" || !bytes.Equal(got.Body.Bytes(), mp3) {
+		t.Fatalf("the audio's URL: %d %q, %d bytes", got.Code, got.Header().Get("Content-Type"), got.Body.Len())
+	}
+
+	// the agent's own voice and format over the defaults
+	readMCP(t, speechPost(h, here, speakCall(map[string]any{"text": "hi", "voice": "nova", "format": "wav"})))
+	if sent, _ = sp.got(); len(sent) != 2 || !bytes.Contains(sent[1], []byte(`"voice":"nova"`)) || !bytes.Contains(sent[1], []byte(`"response_format":"wav"`)) {
+		t.Fatalf("vendor was sent %s", sent[len(sent)-1])
+	}
+
+	for name, args := range map[string]map[string]any{
+		"no text":      {"text": "  "},
+		"too long":     {"text": strings.Repeat("长", mcpserver.SpeakTextMost+1)},
+		"a format":     {"text": "hi", "format": "ogg"},
+		"a fast speed": {"text": "hi", "speed": 9},
+	} {
+		if m := readMCP(t, speechPost(h, here, speakCall(args))); !m.Result.IsError {
+			t.Errorf("%s: %+v", name, m)
+		}
+	}
+	if sent, _ = sp.got(); len(sent) != 2 {
+		t.Fatalf("refused calls reached the vendor: %d bodies", len(sent))
+	}
+
+	pickSpeech(t, "", "off")
+	if list = readMCP(t, speechPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)); len(list.Result.Tools) != 0 {
+		t.Fatalf("listed while off: %+v", list)
+	}
+	if m = readMCP(t, speechPost(h, here, speakCall(map[string]any{"text": "hi"}))); !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "Text to speech is off") {
 		t.Fatalf("off: %+v", m)
 	}
 }

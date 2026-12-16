@@ -82,10 +82,7 @@ export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger
           <DropdownMenuContent align="start" className="min-w-40">
             {dims.map((d) => (
               <DropdownMenuSub key={d.key}>
-                <DropdownMenuSubTrigger>
-                  {d.label}
-                  <span className="ml-auto pl-3 text-2xs text-muted-foreground tabular-nums">{d.options.length}</span>
-                </DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger hint={d.options.length}>{d.label}</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="min-w-52">
                   <DropdownMenuRadioGroup value={filter[d.key] ?? ""} onValueChange={(v) => onChange(d.key, v || null)}>
                     <DropdownMenuRadioItem value="">{/^[A-Za-z]/.test(d.label) ? `全部 ${d.label}` : `全部${d.label}`}</DropdownMenuRadioItem>
@@ -93,7 +90,7 @@ export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger
                       <DropdownMenuRadioItem key={o.id} value={o.id} title={o.id}>
                         {o.icon && <ProviderIcon name={o.icon} className="size-3.5" />}
                         <span className="min-w-0 flex-1 truncate">{o.name}</span>
-                        {o.calls !== undefined && <span className="pl-3 text-2xs text-muted-foreground tabular-nums">{formatInt(o.calls)}</span>}
+                        {o.calls !== undefined && <span className="pl-3 text-xs text-muted-foreground tabular-nums">{formatInt(o.calls)}</span>}
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>

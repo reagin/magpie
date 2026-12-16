@@ -1857,7 +1857,17 @@ func extOf(mimeType string) string {
 		// Recraft's vector models at OpenRouter
 		return ".svg"
 	}
+	// text_to_speech's audio, kept beside the images (speech_mcp.go)
+	if ext, ok := audioExt[mimeType]; ok {
+		return ext
+	}
 	return ".png"
+}
+
+// audioExt is each audio type text_to_speech keeps, by its extension.
+var audioExt = map[string]string{
+	"audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "audio/aac": ".aac",
+	"audio/flac": ".flac", "audio/pcm": ".pcm", "audio/mp4": ".m4a", "audio/webm": ".webm",
 }
 
 // drawPrompt is the prompt with what an images API takes as parameters

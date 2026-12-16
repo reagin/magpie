@@ -9,8 +9,8 @@ import (
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
-// magpie's own servers in the Library (image, image recognition, speech
-// to text, web search) are programs that pass each call on to the gateway's own route
+// magpie's own servers in the Library (image, vision, speech, web
+// search) are programs that pass each call on to the gateway's own route
 // as this computer's: given to a caller from elsewhere they would draw,
 // look and search past its gateway key, so they were given to none
 // (HubServer's HereOnly and Program), and in Docker, where every caller is
@@ -20,8 +20,7 @@ import (
 // answered as the route answers it at its own address.
 
 // ownHub are magpie's own servers the hub gives beside the user's: web
-// search, image generation, image recognition and speech to text, each at
-// its own route,
+// search, image generation, vision and speech, each at its own route,
 // so one address gives an agent all its tools. Each is given while ownMCP
 // lists it, a tool of it that needs a model having one, and lists its
 // tools as its route lists them to the hub's caller (ownToolOn), held to

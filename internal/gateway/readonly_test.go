@@ -54,7 +54,7 @@ var readOnlyRefused = []string{
 	"PUT " + NativePath + "{provider}/{path...}", "PATCH " + NativePath + "{provider}/{path...}",
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
 	"POST " + claude.MCPPath + "{token}", "/mcp/{name}",
-	mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.ImagePath, mcpserver.ImageFiles + "{name}", mcpserver.ToolsPath, mcpserver.ToolsOne + "{plugin}",
+	mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.SpeechPath, mcpserver.ImagePath, mcpserver.ImageFiles + "{name}", mcpserver.ToolsPath, mcpserver.ToolsOne + "{plugin}",
 	mcpserver.HubPath + "{agent}", mcpserver.HubAll, codex.Path + "/", "GET " + codex.CatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "POST " + interactionsPath, "/",
 }

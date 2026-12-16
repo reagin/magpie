@@ -10,6 +10,7 @@ const SearchPath = "/mcp/magpie/web-search"
 var OwnServers = []struct{ Name, Path string }{
 	{"image", ImagePath},
 	{"vision", VisionPath},
+	{"speech", SpeechPath},
 	{"web-search", SearchPath},
 	{"tools", ToolsPath},
 }

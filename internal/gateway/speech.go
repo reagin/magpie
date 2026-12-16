@@ -116,14 +116,15 @@ func (sp *speechRequest) nativeAt(tr media.Transport, p provider.Provider, model
 // not read whole first (serveRetrieval).
 type streamedRetrieval interface{ streams() bool }
 
-// speechTail is how much of an answer's end is kept to read its usage:
-// gpt-4o-mini-tts's SSE ends with a speech.audio.done event that has it.
-const speechTail = 16 << 10
+// answerTail is how much of a streamed answer's end is kept to read its
+// usage: gpt-4o-mini-tts's SSE ends with a speech.audio.done event that
+// has it, gpt-4o-transcribe's with transcript.text.done.
+const answerTail = 16 << 10
 
 // copyAnswer copies an answer to w as it comes, flushing each read, and
-// gives the tokens its last event says it counted, and the error that cut
-// it short, if any.
-func copyAnswer(w http.ResponseWriter, body io.Reader) (in, out int, err error) {
+// gives its last event that tells its usage (for its billing), the tokens
+// that event counted, and the error that cut it short, if any.
+func copyAnswer(w http.ResponseWriter, body io.Reader) (last []byte, in, out int, err error) {
 	rc := http.NewResponseController(w)
 	var tail []byte
 	buf := make([]byte, 32<<10)
@@ -131,29 +132,29 @@ func copyAnswer(w http.ResponseWriter, body io.Reader) (in, out int, err error) 
 		n, rerr := body.Read(buf)
 		if n > 0 {
 			if _, werr := w.Write(buf[:n]); werr != nil {
-				return 0, 0, werr
+				return nil, 0, 0, werr
 			}
 			rc.Flush()
 			tail = append(tail, buf[:n]...)
-			if len(tail) > speechTail {
-				tail = append(tail[:0], tail[len(tail)-speechTail:]...)
+			if len(tail) > answerTail {
+				tail = append(tail[:0], tail[len(tail)-answerTail:]...)
 			}
 		}
 		if rerr == io.EOF {
 			break
 		}
 		if rerr != nil {
-			return 0, 0, rerr
+			return nil, 0, 0, rerr
 		}
 	}
-	in, out = speechUsage(tail)
-	return in, out, nil
+	last, in, out = usageEvent(tail)
+	return last, in, out, nil
 }
 
-// speechUsage is the usage an answer's last JSON line or SSE data line
-// says: {"type":"speech.audio.done","usage":{"input_tokens":…}}. Audio
-// bytes say none.
-func speechUsage(tail []byte) (int, int) {
+// usageEvent is an answer's last JSON line or SSE data line that tells its
+// usage ({"type":"speech.audio.done","usage":{"input_tokens":…}}), and the
+// tokens it counts. Audio bytes tell none.
+func usageEvent(tail []byte) ([]byte, int, int) {
 	lines := bytes.Split(tail, []byte("\n"))
 	for i := len(lines) - 1; i >= 0; i-- {
 		l := bytes.TrimSpace(lines[i])
@@ -168,8 +169,8 @@ func speechUsage(tail []byte) (int, int) {
 			} `json:"usage"`
 		}
 		if json.Unmarshal(l, &a) == nil {
-			return a.Usage.Input, a.Usage.Output
+			return l, a.Usage.Input, a.Usage.Output
 		}
 	}
-	return 0, 0
+	return nil, 0, 0
 }

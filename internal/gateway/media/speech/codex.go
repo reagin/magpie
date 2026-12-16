@@ -63,7 +63,7 @@ func codexTranscription(h Hearing, p provider.Provider) (*media.Ask, string) {
 			if json.Unmarshal(b, &res) != nil || res.Text == nil {
 				return nil, "", 0, 0, fmt.Errorf("the answer isn't ChatGPT's transcript: %.200s", b)
 			}
-			out, ctype := transcript(format, h.Language, *res.Text, nil)
+			out, ctype := h.transcript(format, *res.Text, nil)
 			return out, ctype, 0, 0, nil
 		},
 	}, ""

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Clapperboard, Globe, Image as ImageIcon, ScanEye, type LucideIcon } from "lucide-react";
+import { AudioLines, Clapperboard, Globe, Image as ImageIcon, ScanEye, type LucideIcon } from "lucide-react";
 import type { ModelRef } from "@/api/groups.api";
 import type { SettingsState } from "@/api/settings.api";
 import { List, ListRow, ListSkeleton, RowEditor, SectionLabel } from "@/components/list";
@@ -9,13 +9,14 @@ import { useSettingSave, useSettings } from "@/hooks/use-settings";
 import { effortWord } from "@/utils/effort-word";
 import { SearchAPIs } from "./search-apis";
 
-type Key = "searcher" | "imageGen" | "videoGen" | "vision";
+type Key = "searcher" | "imageGen" | "videoGen" | "vision" | "speechToText";
 
 // Tool is one of magpie's own tools as its row shows it: the setting its
 // model is picked with, the tools it gives agents, and which of them says
 // whether it is listed now (MCPState.own)
 type Tool = { key: Key; name: string; icon: LucideIcon; tools: string; own: string; about: string; choices: Choice[] };
 
+// the tools by what they work on: the web, speech, images, videos
 function toolsOf(s: SettingsState): Tool[] {
   const models = (m: ModelRef[], auto?: string) => modelChoices(m, auto);
   return [
@@ -29,9 +30,10 @@ function toolsOf(s: SettingsState): Tool[] {
       // off here is no search model, the search APIs alone
       choices: models(s.searchChoices.flatMap((c) => c.models), s.searchAuto).map((c) => (c.value === "off" ? { ...c, label: "只用搜索 API" } : c)),
     },
+    { key: "speechToText", name: "语音转文字", icon: AudioLines, tools: "transcribe_audio", own: "transcribe_audio", about: "把录音、语音消息转成文字；与设置 › 模型 › 语音转文字是同一个模型", choices: models(s.speechToTextModels, s.speechToTextAuto) },
+    { key: "vision", name: "识图", icon: ScanEye, tools: "analyze_image", own: "analyze_image", about: "看图回答；也替不支持图片的模型描述图片", choices: models(s.visionModels, s.visionAuto) },
     { key: "imageGen", name: "生图", icon: ImageIcon, tools: "generate_image", own: "generate_image", about: "按提示词生成或修改图片", choices: models(s.imageGenModels, s.imageGenAuto) },
     { key: "videoGen", name: "视频", icon: Clapperboard, tools: "generate_video", own: "generate_video", about: "按提示词或图片生成短视频", choices: models(s.videoGenModels, s.videoGenAuto) },
-    { key: "vision", name: "识图", icon: ScanEye, tools: "analyze_image", own: "analyze_image", about: "看图回答；也替不支持图片的模型描述图片", choices: models(s.visionModels, s.visionAuto) },
   ];
 }
 
@@ -68,7 +70,8 @@ function Short({ children }: { children: ReactNode }) {
 const minutes = { min: 1, max: 60, empty: 5, unit: "分钟" };
 
 // BuiltinTools are magpie's own tools the router gives beside the servers:
-// web search, image and video generation, image recognition. Each row is
+// web search, speech to text, image recognition and generation, video
+// generation. Each row is
 // its tools, whether they are listed now, and the model it runs on, picked
 // in place; it opens to the rest of its settings, each saved as it
 // changes. A tool with no model, or turned off, isn't listed to agents.

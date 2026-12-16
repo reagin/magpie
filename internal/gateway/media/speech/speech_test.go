@@ -49,3 +49,20 @@ func TestHearAtNativeTranscription(t *testing.T) {
 		})
 	}
 }
+
+// A native vendor answers whole; a request that asked for a stream gets
+// the whole transcript as OpenAI's events, a delta and the done that ends
+// it, and one that didn't gets the format it asked for.
+func TestNativeTranscriptAsAsked(t *testing.T) {
+	b, ctype := Hearing{Stream: true}.transcript("json", "你好，喜鹊", nil)
+	if ctype != "text/event-stream" || string(b) != "data: {\"delta\":\"你好，喜鹊\",\"type\":\"transcript.text.delta\"}\n\ndata: {\"text\":\"你好，喜鹊\",\"type\":\"transcript.text.done\"}\n\n" {
+		t.Fatalf("stream: %s %q", ctype, b)
+	}
+	if b, ctype = (Hearing{}).transcript("text", "hi", nil); ctype != "text/plain; charset=utf-8" || string(b) != "hi" {
+		t.Fatalf("text: %s %q", ctype, b)
+	}
+	d := 1.5
+	if b, _ = (Hearing{Language: "en"}).transcript("verbose_json", "hi", &d); !strings.Contains(string(b), `"duration":1.5`) || !strings.Contains(string(b), `"language":"en"`) {
+		t.Fatalf("verbose_json: %s", b)
+	}
+}

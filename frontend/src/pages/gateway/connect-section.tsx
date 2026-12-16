@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "cn";
 import type { Address } from "./gateway-addresses";
 import type { GatewayModel } from "./gateway-models";
-import { flavors, homeShell, langsFor, shells, snippet, type Flavor, type FlavorID, type Lang, type Shell } from "./snippets";
+import { flavors, homeShell, langsFor, shells, snippet, type Endpoint, type Flavor, type FlavorID, type Lang, type Shell } from "./snippets";
 
 // the choices made here, kept per browser
 const kept = {
@@ -39,6 +39,8 @@ const slot = "flex h-6 min-w-0 items-center pointer-coarse:h-11";
 // the model picker's trigger, drawn as a select's, as every picker here is
 const trigger = "flex h-6 max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md bg-pill pr-1.5 pl-[9px] text-xs text-text-secondary outline-none transition-colors hover:bg-pill-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-primary pointer-coarse:h-11";
 const link = "text-primary hover:underline";
+// the card's two parts share a label column, so their labels line up
+const part = "grid grid-cols-[5.25rem_minmax(0,1fr)] gap-x-4 gap-y-3.5 px-3.5 py-3.5 max-sm:grid-cols-1";
 
 // Row is one line of Connect: its name in the label column, with what to
 // do with its value in a help mark's tooltip beside it, and the value and
@@ -63,10 +65,12 @@ function Line({ children }: { children: ReactNode }) {
   return <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>;
 }
 
-// ConnectSection is how a client connects: the API it speaks, the address
-// it reaches the gateway at, the gateway key it sends, the model it asks,
-// and, once there is a key to put in it, a first request to copy.
-export function ConnectSection({ flavor, onFlavor, addresses, keys, chatModels, deciders, chat, decide, onPick }: { flavor: FlavorID; onFlavor: (id: FlavorID) => void; addresses: Address[]; keys: GatewayKey[]; chatModels: GatewayModel[]; deciders: GatewayModel[]; chat: string; decide: string; onPick: (m: GatewayModel) => void }) {
+// ConnectSection is how a client connects, in two parts. Where a request
+// goes: the protocol it speaks, the address it reaches the gateway at and
+// the endpoint it asks. Then what it carries: the gateway key it sends,
+// the model it asks and, once there is a key to put in it, the request to
+// copy; the endpoint picks the model and the request.
+export function ConnectSection({ flavor, onFlavor, endpoint: e, onEndpoint, addresses, keys, chatModels, deciders, chat, decide, onPick }: { flavor: FlavorID; onFlavor: (id: FlavorID) => void; endpoint: Endpoint; onEndpoint: (id: string) => void; addresses: Address[]; keys: GatewayKey[]; chatModels: GatewayModel[]; deciders: GatewayModel[]; chat: string; decide: string; onPick: (m: GatewayModel) => void }) {
   const [lang, setLang] = useState<Lang>(() => (kept.get("magpie.lang") as Lang) || "shell");
   const [shell, setShell] = useState<Shell>(() => (kept.get("magpie.snipOS") as Shell) || homeShell());
   const [addressWant, setAddressWant] = useState(() => kept.get("magpie.connectAddress"));
@@ -82,30 +86,30 @@ export function ConnectSection({ flavor, onFlavor, addresses, keys, chatModels, 
     enabled: !!key,
     staleTime: Infinity,
   });
-  const models = f.pick === "decide" ? deciders : f.pick === "chat" ? chatModels : [];
-  const model = (f.pick === "decide" ? decide : chat) || (f.pick === "decide" ? "provider/jev-latest" : "provider/model");
-  const langs = langsFor(f);
+  const models = e.pick === "decide" ? deciders : e.pick === "chat" ? chatModels : [];
+  const model = (e.pick === "decide" ? decide : chat) || (e.pick === "decide" ? "provider/jev-latest" : "provider/model");
+  const langs = langsFor(f, e);
   const shown = langs.some((l) => l.value === lang) ? lang : "curl";
   // the page shows the key masked, as everywhere else (it may be on a
   // shared screen), and the copy button takes it whole
-  const example = snippet(f, shown, shell, base, model, key?.masked ?? "");
+  const example = snippet(f, e, shown, shell, base, model, key?.masked ?? "");
   const ready = !!key && !!secret.data;
-  const exampleToCopy = ready ? snippet(f, shown, shell, base, model, secret.data ?? "") : undefined;
-  const path = f.call("", "").path;
+  const exampleToCopy = ready ? snippet(f, e, shown, shell, base, model, secret.data ?? "") : undefined;
+  const pathOf = (x: Endpoint) => x.call(model, "").path;
   return (
     <section className="flex flex-col gap-1.5">
       <SectionLabel>接入</SectionLabel>
       <List>
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3.5 px-3.5 py-3.5 max-sm:grid-cols-1">
-          <Row label="API" hint={f.note}>
+        <div className={part}>
+          <Row label="协议" hint={f.note}>
             <Segmented<FlavorID>
-              label="API"
+              label="协议"
               value={flavor}
               onChange={onFlavor}
               items={(Object.keys(flavors) as FlavorID[]).map((id) => ({ value: id, label: flavors[id].name }))}
             />
           </Row>
-          <Row label="API 地址" hint={f.baseEnv ? `填入 ${f.baseEnv}` : `请求发到 POST ${base}${path}`}>
+          <Row label="API 地址" hint={f.baseEnv ? `填入 ${f.baseEnv}` : "各接口都在这个地址之下"}>
             <Line>
               {addresses.length > 1 ? (
                 <Select
@@ -135,6 +139,36 @@ export function ConnectSection({ flavor, onFlavor, addresses, keys, chatModels, 
               {base && <CopyButton text={base} label="复制 API 地址" />}
             </Line>
           </Row>
+          <Row label="API 接口" hint={`${e.note ? `${e.note}；` : ""}请求发到 POST ${base}${pathOf(e)}`}>
+            <Line>
+              {f.endpoints.length > 1 ? (
+                <Select value={e.id} onValueChange={onEndpoint}>
+                  <SelectTrigger aria-label="API 接口" className="max-w-full min-w-0">
+                    <SelectValue>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0">{e.name}</span>
+                        <code className={cn(code, "text-muted-foreground")}>{pathOf(e)}</code>
+                      </span>
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent align="start">
+                    {f.endpoints.map((x) => (
+                      <SelectItem key={x.id} value={x.id}>
+                        {/* the names in one column, so the paths line up */}
+                        <span className="w-[4.5rem] shrink-0">{x.name}</span>
+                        <span className="font-mono text-2xs text-muted-foreground">{pathOf(x)}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <span className={slot}><code className={code}>{pathOf(e)}</code></span>
+              )}
+              {base && <CopyButton text={base + pathOf(e)} label="复制 API 接口地址" />}
+            </Line>
+          </Row>
+        </div>
+        <div className={part}>
           <Row label="网关密钥" hint={on.length ? (f.keyEnv ? `填入 ${f.keyEnv}，用量按密钥统计` : `放在 ${f.keyHeader} 请求头里，用量按密钥统计`) : undefined}>
             <Line>
               {on.length ? (
@@ -169,12 +203,20 @@ export function ConnectSection({ flavor, onFlavor, addresses, keys, chatModels, 
           </Row>
           <Row
             label="模型"
-            hint={!models.length ? undefined : f.pick === "decide" ? "决策模型，写作「供应商 ID/模型」；点下方列表里的决策模型即放入示例" : "模型 ID 写作「供应商 ID/模型」或路由组的 ID；点下方列表里的模型即放入示例"}
+            hint={!models.length ? undefined : e.pick === "decide" ? "决策模型，写作「供应商 ID/模型」；点下方列表里的决策模型即放入示例" : "模型 ID 写作「供应商 ID/模型」或路由组的 ID；点下方列表里的模型即放入示例"}
           >
             <Line>
-              {f.media ? (
+              {e.media ? (
                 <span className={cn(slot, "text-xs text-muted-foreground")}>
-                  不写 model，用 <Link to="/mcp" className={link}>MCP 页</Link>内置工具里选的{f.media}模型
+                  不写 model，用
+                  {e.media.at === "mcp" ? (
+                    <>
+                      {" "}<Link to="/mcp" className={link}>MCP 页</Link>内置工具
+                    </>
+                  ) : (
+                    <Link to="?settings=models" className={link}>设置 › 模型</Link>
+                  )}
+                  里选的{e.media.what}模型
                 </span>
               ) : models.length ? (
                 <>
@@ -188,9 +230,9 @@ export function ConnectSection({ flavor, onFlavor, addresses, keys, chatModels, 
                 </>
               ) : (
                 <span className={cn(slot, "text-xs text-muted-foreground")}>
-                  {f.pick === "decide" ? "还没有决策模型，先在" : "还没有模型，先在"}
+                  {e.pick === "decide" ? "还没有决策模型，先在" : "还没有模型，先在"}
                   <Link to="/providers" className={link}>供应商页</Link>
-                  {f.pick === "decide" ? "添加提供 Jev、Clef 的供应商" : "添加供应商"}
+                  {e.pick === "decide" ? "添加提供 Jev、Clef 的供应商" : "添加供应商"}
                 </span>
               )}
             </Line>

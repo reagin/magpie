@@ -1273,6 +1273,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc("/mcp/{name}", s.mcpProxy)
 	mux.HandleFunc(mcpserver.SearchPath, s.searchMCP)
 	mux.HandleFunc(mcpserver.VisionPath, s.visionMCP)
+	mux.HandleFunc(mcpserver.SpeechPath, s.speechMCP)
 	mux.HandleFunc(mcpserver.ImagePath, s.imageMCP)
 	mux.HandleFunc(mcpserver.ImageFiles+"{name}", s.imageMCPFile)
 	mux.HandleFunc(mcpserver.ToolsPath, s.toolsMCP)
@@ -1314,7 +1315,7 @@ var catalogSize stamped[struct{}, int]
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"name": "magpie", "version": Version, "models": catalogSize.get(struct{}{}, func() int { return len(provider.Catalog()) }), "window": Window,
-		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", mcpserver.OwnPath, mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.ImagePath, mcpserver.ToolsPath, mcpserver.HubAll, mcpserver.HubPath + "{agent}"}}
+		"apis": []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/systemone", "/v1beta/models/{model}:generateContent", interactionsPath, "/v1/images/generations", "/v1/images/edits", "/v1/videos", NativePath + "{provider}/{path}", "/v1/embeddings", "/v1/rerank", "/v1/decisions", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech", "/v1/realtime", "/v1/magpie/quotas", "/v1/magpie/quotas/history", AccountsPath, "/v1/magpie/usage", "/v1/magpie/usage/requests", "/v1/magpie/route", StatuslinePath, "/v1/magpie/trace", mcpserver.OwnPath, mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.SpeechPath, mcpserver.ImagePath, mcpserver.ToolsPath, mcpserver.HubAll, mcpserver.HubPath + "{agent}"}}
 	// whether this is the magpie that asked (selfproof.go): told to anyone,
 	// as it proves nothing to one without the secret
 	if n := r.URL.Query().Get(SelfParam); n != "" && len(n) <= 128 {

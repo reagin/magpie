@@ -21,9 +21,10 @@ import (
 // transcribe serves OpenAI's speech-to-text APIs (#2053):
 // POST /v1/audio/transcriptions and /v1/audio/translations. The body is the
 // multipart form OpenAI's take (file, model, language, prompt,
-// response_format…); it goes to the model's provider at its OpenAI-style
-// base + path as the client sent it, boundary and all, and the vendor's
-// answer comes back as it said it, in its own type (json, text, srt, vtt).
+// response_format, stream…); it goes to the model's provider at its
+// OpenAI-style base + path as the client sent it, boundary and all, and the
+// vendor's answer comes back as it said it, in its own type (json, text,
+// srt, vtt), a stream=true one's events as they come.
 // Only the form's model, the provider's own id of it, and a prompt masked
 // as the settings say are ever rewritten. It is routed, limited and
 // recorded as an embeddings call is (serveRetrieval).
@@ -69,6 +70,9 @@ type audioForm struct {
 	// language and format are the form's language and response_format,
 	// for a vendor asked in its own shape (DashScope's, media/speech)
 	language, format string
+	// stream: the form asked for the transcript's events as they come
+	// (gpt-4o-transcribe's stream=true)
+	stream bool
 	// masked is the prompt as it goes to a vendor, when masking changed it
 	masked *string
 }
@@ -91,7 +95,7 @@ func readAudioForm(ctype string, body []byte) (*audioForm, error) {
 			return nil, errors.New("the multipart form doesn't parse: " + err.Error())
 		}
 		switch p.FormName() {
-		case "model", "prompt", "language", "response_format":
+		case "model", "prompt", "language", "response_format", "stream":
 			if p.FileName() != "" {
 				continue
 			}
@@ -106,6 +110,8 @@ func readAudioForm(ctype string, body []byte) (*audioForm, error) {
 				a.prompt = string(v)
 			case "language":
 				a.language = strings.TrimSpace(string(v))
+			case "stream":
+				a.stream = strings.EqualFold(strings.TrimSpace(string(v)), "true")
 			default:
 				a.format = strings.TrimSpace(string(v))
 			}
@@ -203,8 +209,13 @@ func (a *audioForm) forModel(model string) ([]byte, string, error) {
 // nativeAt is the form in p's vendor's own shape, where it has one
 // (speech.HearAt).
 func (a *audioForm) nativeAt(_ media.Transport, p provider.Provider, model string) (*media.Ask, string) {
-	return speech.HearAt(speech.Hearing{Op: a.op, Language: a.language, Format: a.format, File: a.file}, p, model)
+	return speech.HearAt(speech.Hearing{Op: a.op, Language: a.language, Format: a.format, Stream: a.stream, File: a.file}, p, model)
 }
+
+// streams: a form that asked for a stream has its answer copied to the
+// client as it comes; a vendor asked in its own shape answers whole, as
+// the same events (speech.Hearing's Stream).
+func (a *audioForm) streams() bool { return a.stream }
 
 // answerType is the vendor's own: a transcript asked as text, srt or vtt
 // is no JSON.

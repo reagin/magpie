@@ -8,12 +8,14 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
 )
 
 // ownToolOn is whether a tool of magpie's own servers can do its work
 // now, and so is listed: web_search while something searches,
-// analyze_image while a model sees, generate_image while one draws,
+// analyze_image while a model sees, transcribe_audio while one turns
+// speech into text, generate_image while one draws,
 // generate_video while one makes videos and generation_result while
 // either does. One turned off in Settings is not on either. web_fetch
 // and the plugin tools need no model. A client that calls a tool left
@@ -25,6 +27,8 @@ func ownToolOn(tool string) bool {
 	case mcpserver.VisionTool:
 		_, ok := seer()
 		return ok
+	case mcpserver.TranscribeTool:
+		return AudioModel(catalog.ServesTranscription) != ""
 	case mcpserver.GenerateImageTool:
 		_, ok := drawer()
 		return ok
@@ -37,12 +41,16 @@ func ownToolOn(tool string) bool {
 	return true
 }
 
-// ownMCP are magpie's own MCP servers that are on now: each while one of
-// its tools is.
+// ownMCP are magpie's own MCP servers that are on now, each while one of
+// its tools is, by what they work on: the web, speech, images (and videos),
+// then the plugins' tools.
 func ownMCP() []mcpserver.OwnMCP {
 	out := []mcpserver.OwnMCP{}
 	if canSearch() {
 		out = append(out, mcpserver.OwnMCP{Name: "magpie-web-search", Title: "Magpie Web Search", Path: mcpserver.SearchPath})
+	}
+	if ownToolOn(mcpserver.TranscribeTool) {
+		out = append(out, mcpserver.OwnMCP{Name: mcpserver.SpeechServerName, Title: speechTitle, Path: mcpserver.SpeechPath})
 	}
 	if ownToolOn(mcpserver.VisionTool) {
 		out = append(out, mcpserver.OwnMCP{Name: "magpie-vision", Title: "Magpie Image Recognition", Path: mcpserver.VisionPath})
@@ -84,6 +92,8 @@ func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
 			s.Tools = []string{mcpserver.SearchTool, fetchMCPTool}
 		case "magpie-vision":
 			s.Tools = []string{mcpserver.VisionTool}
+		case mcpserver.SpeechServerName:
+			s.Tools = []string{mcpserver.TranscribeTool}
 		case mcpserver.ImageServerName:
 			s.Tools = []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool, mcpserver.GenerationResultTool}
 		case "magpie-tools":
@@ -100,7 +110,7 @@ func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
 
 // ownTools are the tools of magpie's own servers that need a model, in a
 // fixed order for ownState.
-var ownTools = []string{mcpserver.SearchTool, mcpserver.VisionTool, mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool}
+var ownTools = []string{mcpserver.SearchTool, mcpserver.VisionTool, mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool, mcpserver.TranscribeTool}
 
 // ownState is which of ownTools are on now, for the hub's Version.
 func ownState() string {
@@ -127,7 +137,7 @@ func OwnToolsOn() map[string]bool {
 }
 
 // OwnUnready is why magpie's own server name (Magpie Web Search, Magpie
-// Image Recognition, Magpie Image) can't answer yet, in English for the
+// Image Recognition, Magpie Speech to Text, Magpie Image) can't answer yet, in English for the
 // Library's Discover to say on its row: "" while ownMCP lists it, and for
 // any other name. Until then it lists none of the tools that need a model
 // (ownToolOn); one called all the same says how to set it up.
@@ -147,6 +157,14 @@ func OwnUnready(name string) string {
 			return "Image recognition is off in Extensions → MCP → Built-in tools: its tool is not listed until a model is picked there"
 		}
 		return "No model that sees images is set up yet: it reads images once a provider with one is added, and lists no tool until then"
+	case mcpserver.SpeechServerName:
+		if ownToolOn(mcpserver.TranscribeTool) {
+			return ""
+		}
+		if AudioOff(catalog.ServesTranscription) {
+			return "Speech to text is off in Extensions → MCP → Built-in tools: its tool is not listed until a model is picked there"
+		}
+		return "No model that turns speech into text is set up yet: it transcribes once a provider with one is added, and lists no tool until then"
 	case mcpserver.ImageServerName:
 		if _, ok := drawer(); ok {
 			return ""

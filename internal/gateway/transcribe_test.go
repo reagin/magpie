@@ -50,7 +50,15 @@ func (sc *scribe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"error":{"message":"`+err.Error()+`"}}`)
 		return
 	}
-	// what OpenAI answers: JSON by default, the bare text when asked
+	// what OpenAI answers: JSON by default, the bare text when asked, and
+	// gpt-4o-transcribe's events for stream=true
+	if r.FormValue("stream") == "true" {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"type\":\"transcript.text.delta\",\"delta\":\"Hello\"}\n\n")
+		w.(http.Flusher).Flush()
+		io.WriteString(w, "data: {\"type\":\"transcript.text.done\",\"text\":\"Hello from the magpie.\",\"usage\":{\"type\":\"tokens\",\"input_tokens\":14,\"input_token_details\":{\"text_tokens\":0,\"audio_tokens\":14},\"output_tokens\":7,\"total_tokens\":21}}\n\n")
+		return
+	}
 	if r.FormValue("response_format") == "text" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, "Hello from the magpie.\n")
@@ -260,5 +268,34 @@ func TestTranscriptionPromptRedacted(t *testing.T) {
 	vals, audio := formOf(t, types[0], sent[0])
 	if !bytes.Equal(audio, voice) || vals["model"] != "whisper-1" || !strings.HasPrefix(vals["prompt"], "key ") {
 		t.Fatalf("vendor's form %v, %d audio bytes", vals, len(audio))
+	}
+}
+
+// stream=true (gpt-4o-transcribe) goes to the vendor as asked and its
+// events come back as they come, in their own type; the last one's usage
+// is the call's in the ledger.
+func TestTranscriptionStreamsEvents(t *testing.T) {
+	s, sc := scribed(t)
+	body, ctype := audioFormBody(t, "model", "ears/whisper-1", "stream", "true")
+	code, hdr, raw := postAudio(t, s, "/v1/audio/transcriptions", ctype, body)
+	if code != 200 || hdr.Get("Content-Type") != "text/event-stream" || !strings.Contains(raw, `"transcript.text.delta"`) || !strings.Contains(raw, `"transcript.text.done"`) {
+		t.Fatalf("%d %s %s", code, hdr.Get("Content-Type"), raw)
+	}
+	sent, types := sc.got("/v1/audio/transcriptions")
+	if len(sent) != 1 {
+		t.Fatalf("vendor was sent %d bodies", len(sent))
+	}
+	if vals, _ := formOf(t, types[0], sent[0]); vals["stream"] != "true" {
+		t.Fatalf("vendor's form %v", vals)
+	}
+	var recs []usage.Record
+	for i := 0; i < 50; i++ {
+		if recs = usage.Load(time.Time{}); len(recs) >= 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(recs) != 1 || recs[0].Input != 14 || recs[0].Output != 7 || recs[0].Status != 200 || recs[0].Error != "" {
+		t.Fatalf("usage %+v", recs)
 	}
 }

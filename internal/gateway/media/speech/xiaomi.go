@@ -98,7 +98,7 @@ func xiaomiTranscription(h Hearing, base, model string) (*media.Ask, string) {
 				return nil, "", 0, 0, errors.New("Xiaomi MiMo ASR returned no transcript")
 			}
 			ask.TranscriptionSeconds = res.Usage.Duration
-			out, ctype := transcript(format, h.Language, chatContentText(content), res.Usage.Duration)
+			out, ctype := h.transcript(format, chatContentText(content), res.Usage.Duration)
 			return out, ctype, res.Usage.Input, res.Usage.Output, nil
 		},
 	}

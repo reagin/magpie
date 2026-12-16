@@ -246,7 +246,7 @@ func dashScopeTranscription(h Hearing, p provider.Provider, model string) (*medi
 			if res.Usage.Duration != nil {
 				duration = *res.Usage.Duration
 			}
-			out, ctype := transcript(format, h.Language, text, &duration)
+			out, ctype := h.transcript(format, text, &duration)
 			return out, ctype, 0, 0, nil
 		}}
 	return &ask, ""

@@ -423,7 +423,7 @@ func volcTranscription(h Hearing, p provider.Provider, resource string) (*media.
 				duration = *res.Info.Duration / 1000
 				ask.TranscriptionSeconds = &duration
 			}
-			out, ctype := transcript(format, h.Language, res.Result.Text, &duration)
+			out, ctype := h.transcript(format, res.Result.Text, &duration)
 			return out, ctype, 0, 0, nil
 		}}
 	return &ask, ""

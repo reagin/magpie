@@ -406,7 +406,9 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			w.Header().Set("Content-Type", req.answerType(got))
 			w.WriteHeader(code)
 			var cut error
-			in, outTokens, cut = copyAnswer(w, res.Body)
+			// the event with its usage stands for the answer in its
+			// billing (mediaUse)
+			b, in, outTokens, cut = copyAnswer(w, res.Body)
 			res.Body.Close()
 			call.Millis = time.Since(start).Milliseconds()
 			if cut != nil {

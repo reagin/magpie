@@ -10,7 +10,7 @@ import { ConnectSection } from "./connect-section";
 import { gatewayAddresses } from "./gateway-addresses";
 import { gatewayModels, type GatewayModel } from "./gateway-models";
 import { ModelsSection } from "./models-section";
-import { flavors, type FlavorID } from "./snippets";
+import { endpointOf, flavors, type FlavorID } from "./snippets";
 
 // the API Connect's examples speak, and the models they use (a chat model
 // and a decision model), kept per browser
@@ -67,9 +67,18 @@ export function GatewayPage() {
     const v = kept("magpie.flavor");
     return v in flavors ? (v as FlavorID) : "openai";
   });
+  // the endpoint asked, within the protocol: another protocol starts at
+  // its first
+  const [endpointWant, setEndpointWant] = useState(() => kept("magpie.endpoint"));
+  const endpoint = endpointOf(flavors[flavor], endpointWant);
+  const aim = (id: string) => {
+    setEndpointWant(id);
+    keep("magpie.endpoint", id);
+  };
   const speak = (id: FlavorID) => {
     setFlavor(id);
     keep("magpie.flavor", id);
+    aim("");
   };
   const [chatWant, setChatWant] = useState(() => kept("magpie.model"));
   const [decideWant, setDecideWant] = useState(() => kept("magpie.decideModel"));
@@ -81,18 +90,18 @@ export function GatewayPage() {
     if (m.decides) {
       setDecideWant(m.id);
       keep("magpie.decideModel", m.id);
-      if (flavors[flavor].pick !== "decide") speak("systemone");
+      if (endpoint.pick !== "decide") speak("systemone");
     } else {
       setChatWant(m.id);
       keep("magpie.model", m.id);
-      if (flavors[flavor].pick !== "chat") speak("openai");
+      if (endpoint.pick !== "chat") speak("openai");
     }
   };
-  const inExample = flavors[flavor].pick === "decide" ? decide : flavors[flavor].pick === "chat" ? chat : "";
+  const inExample = endpoint.pick === "decide" ? decide : endpoint.pick === "chat" ? chat : "";
   return (
     <Page>
       <GatewayCard models={providers.data ? models.length : null} url={addresses[0]?.url ?? ""} failed={providers.isError} loaded={!!providers.data} />
-      <ConnectSection flavor={flavor} onFlavor={speak} addresses={addresses} keys={keys.data?.keys ?? []} chatModels={chatModels} deciders={deciders} chat={chat} decide={decide} onPick={pick} />
+      <ConnectSection flavor={flavor} onFlavor={speak} endpoint={endpoint} onEndpoint={aim} addresses={addresses} keys={keys.data?.keys ?? []} chatModels={chatModels} deciders={deciders} chat={chat} decide={decide} onPick={pick} />
       <ModelsSection models={models} picked={inExample} onPick={pick} />
     </Page>
   );

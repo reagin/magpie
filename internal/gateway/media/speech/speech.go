@@ -45,10 +45,12 @@ func HearAt(h Hearing, p provider.Provider, model string) (*media.Ask, string) {
 }
 
 // Hearing is a transcription request as the vendors' own shapes read it:
-// the API asked (transcriptions or translations), the form's language and
-// response_format, and its file, read only when a vendor needs it.
+// the API asked (transcriptions or translations), the form's language,
+// response_format and stream, and its file, read only when a vendor needs
+// it.
 type Hearing struct {
 	Op, Language, Format string
+	Stream               bool
 	File                 func() (audio []byte, name, ctype string, err error)
 }
 
@@ -74,7 +76,19 @@ func (h Hearing) nativeFile() (audio []byte, name, ctype string, err error) {
 
 // transcript returns the requested OpenAI response shape. The language is
 // the request's hint, and duration is present when the vendor reports it.
-func transcript(format, language, text string, duration *float64) ([]byte, string) {
+// A request that asked for a stream gets OpenAI's events of the whole
+// transcript at once: one transcript.text.delta and the
+// transcript.text.done that ends it.
+func (h Hearing) transcript(format, text string, duration *float64) ([]byte, string) {
+	if h.Stream {
+		var b []byte
+		for _, ev := range []map[string]string{{"type": "transcript.text.delta", "delta": text}, {"type": "transcript.text.done", "text": text}} {
+			line, _ := json.Marshal(ev)
+			b = append(append(append(b, "data: "...), line...), "\n\n"...)
+		}
+		return b, "text/event-stream"
+	}
+	language := h.Language
 	switch format {
 	case "text":
 		return []byte(text), "text/plain; charset=utf-8"

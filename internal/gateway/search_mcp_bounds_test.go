@@ -22,6 +22,7 @@ func TestOwnMCPRejectsOversizedBody(t *testing.T) {
 		limit int
 	}{
 		{"vision", mcpserver.VisionPath, mcpserver.VisionBody},
+		{"speech", mcpserver.SpeechPath, mcpserver.SpeechBody},
 		{"search", mcpserver.SearchPath, 1 << 20},
 		{"tools", mcpserver.ToolsPath, mcpserver.ToolsBody},
 		{"hub", mcpserver.HubPath + "claude", mcpserver.HubBody},

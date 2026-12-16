@@ -31,6 +31,12 @@ function url(path: string, query?: Query) {
 }
 
 async function send<T>(path: string, init: RequestInit, query?: Query): Promise<T> {
+  return (await request<T>(path, init, query)).body;
+}
+
+// request is send with the answer's headers, which say more for some
+// endpoints than their body does
+async function request<T>(path: string, init: RequestInit, query?: Query): Promise<{ body: T; headers: Headers }> {
   const res = await fetch(url(path, query), { credentials: "same-origin", ...init });
   const type = res.headers.get("Content-Type") ?? "";
   const body: unknown = type.includes("application/json") ? await res.json().catch(() => null) : await res.text();
@@ -43,11 +49,16 @@ async function send<T>(path: string, init: RequestInit, query?: Query): Promise<
     const code = "code" in obj && typeof obj.code === "string" ? obj.code : undefined;
     throw new ApiError(res.status, message, code, body);
   }
-  return body as T;
+  return { body: body as T, headers: res.headers };
 }
 
 export function get<T>(path: string, query?: Query, signal?: AbortSignal): Promise<T> {
   return send<T>(path, { method: "GET", signal }, query);
+}
+
+// getWithHeaders is get with the answer's headers
+export function getWithHeaders<T>(path: string, query?: Query, signal?: AbortSignal): Promise<{ body: T; headers: Headers }> {
+  return request<T>(path, { method: "GET", signal }, query);
 }
 
 export function post<T>(path: string, body: unknown = {}, query?: Query): Promise<T> {

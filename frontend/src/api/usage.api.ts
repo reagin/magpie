@@ -1,4 +1,4 @@
-import { get, post } from "./client";
+import { get, getWithHeaders, post } from "./client";
 
 // Period is a preset, a rolling window ending now ("last:24h"), or days
 // picked as "2026-10-01..2026-10-07", both included (usageapi.PeriodOf)
@@ -283,19 +283,26 @@ export function setModelPrice(model: string, price: Price | null) {
 // QuotaWindow is one allowance a subscription account reports: used is a
 // percent; a text window is its display alone; startsAt is when it began,
 // where its length is known; runsOut of what is left, in unit, is lost at
-// runsOutAt, apart from the reset (credits that come in packages)
-export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; unit?: string; runsOutAt?: string; runsOut?: number };
+// runsOutAt, apart from the reset (credits that come in packages); aside
+// is a window shown beside the account's own (a pool's), not its allowance
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; aside?: boolean; unit?: string; runsOutAt?: string; runsOut?: number };
 // Allowance is a subscription account's allowances, or a key's balance
-// (provider.SubscriptionQuota)
-export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; error?: string; readError?: string; asOf?: string };
+// (provider.SubscriptionQuota): until is when the plan's paid time ends,
+// which renew says it renews at ("auto"), or not ("off"); held is a
+// ChatGPT account the Codex app sends nothing to now; off an account its
+// provider turned off or paused; readAt when what it shows was read
+export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; renew?: string; held?: boolean; off?: boolean; error?: string; readError?: string; asOf?: string; readAt?: string };
 
-// getAllowances is every card. asked is the user's own read (the Usage
-// page opened, or every page refreshed by hand: all, which runs each
-// saved Claude account's /usage too): the vendors are asked even while
+// getAllowances is every card, and whether a read under way will replace
+// one of them (X-Magpie-Reading), for the page to ask again once it has
+// landed. asked is the user's own read (the Usage or Providers page
+// opened, or every page refreshed by hand: all, which runs each saved
+// Claude account's /usage too): the vendors are asked even while
 // allowances are read only when asked, where otherwise what was read last
 // comes back.
-export function getAllowances(asked: false | { all: boolean }, signal?: AbortSignal) {
-  return get<Allowance[]>("usage/quotas", asked ? { asked: "1", all: asked.all ? "1" : undefined } : undefined, signal);
+export async function getAllowances(asked: false | { all: boolean }, signal?: AbortSignal) {
+  const { body, headers } = await getWithHeaders<Allowance[]>("usage/quotas", asked ? { asked: "1", all: asked.all ? "1" : undefined } : undefined, signal);
+  return { cards: body, reading: headers.get("X-Magpie-Reading") === "1" };
 }
 
 // refreshAllowance reads one card again, a provider's, or one account's

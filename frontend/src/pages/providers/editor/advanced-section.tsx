@@ -69,7 +69,8 @@ function HeadersField({ rows, set }: { rows: [string, string][]; set: (v: [strin
           <TextButton tone="danger" title="删除请求头" aria-label="删除请求头" onClick={() => set(rows.filter((_, j) => j !== i))}>×</TextButton>
         </div>
       ))}
-      <div><TextButton onClick={() => set([...rows, ["", ""]])}>＋ 添加请求头</TextButton></div>
+      {/* on a field's line, level with the label */}
+      <div className="flex min-h-[27px] items-center"><TextButton onClick={() => set([...rows, ["", ""]])}>＋ 添加请求头</TextButton></div>
     </div>
   );
 }

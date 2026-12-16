@@ -11,6 +11,7 @@ import { allowancesKey, useAllowances } from "@/hooks/use-allowances";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
 import { formatInt, formatPct, formatTokens } from "@/utils/format";
+import { planName, windowElapsed } from "@/utils/quota";
 
 const at = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -46,16 +47,6 @@ function lapseOf(w: QuotaWindow): { text: string; soon: boolean } | null {
 const meter = (used: number) => (used >= 90 ? "bg-destructive" : used >= 70 ? "bg-warning" : "bg-chart-1");
 const said = (used: number) => (used >= 90 ? "text-destructive" : used >= 70 ? "text-warning" : "text-text-secondary");
 
-// how far through its time a window is, 0 to 1, where its start and reset
-// are both known
-function elapsedOf(w: QuotaWindow): number | null {
-  if (!w.startsAt || !w.resetsAt || w.unlimited || w.notReadSince) return null;
-  const a = new Date(w.startsAt).getTime();
-  const b = new Date(w.resetsAt).getTime();
-  if (!(b > a)) return null;
-  return Math.max(0, Math.min(1, (Date.now() - a) / (b - a)));
-}
-
 // one window: its name and the share used over a thin bar, a tick on the
 // bar where its time has got to, so use ahead of the time reads at a
 // glance, and under it when it starts over
@@ -70,7 +61,7 @@ function Window({ w }: { w: QuotaWindow }) {
   }
   const used = Math.max(0, Math.min(100, w.used));
   const unknown = !!w.notReadSince;
-  const elapsed = elapsedOf(w);
+  const elapsed = windowElapsed(w);
   const sub = [w.display, resetOf(w)].filter(Boolean).join(" · ");
   const lapse = lapseOf(w);
   return (
@@ -160,7 +151,7 @@ function Refresh({ a }: { a: Allowance }) {
 const day = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 
 function Account({ a }: { a: Allowance }) {
-  const plan = [a.plan, a.until && `有效期至${day.format(new Date(a.until))}`].filter(Boolean).join(" · ");
+  const plan = [a.plan && planName(a.plan), a.until && `有效期至${day.format(new Date(a.until))}`].filter(Boolean).join(" · ");
   return (
     <Card icon={a.icon} name={a.name} who={a.user} plan={plan} action={<Refresh a={a} />}>
       {a.windows.length > 0 && <div className="grid grid-cols-1 gap-x-3.5 gap-y-2 @[17rem]:grid-cols-2">{a.windows.map((w) => <Window key={w.name} w={w} />)}</div>}

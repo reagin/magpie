@@ -21,6 +21,7 @@ import { useArrive } from "@/hooks/use-arrive";
 import { usePicking } from "@/hooks/use-picking";
 import { AddPanel } from "./add-panel";
 import { ProviderSheet, type Editing } from "./editor";
+import { cardOf, columnsOf } from "./provider-facts";
 import { ProviderRow } from "./provider-row";
 import { ProvidersSummary } from "./providers-summary";
 import { useProviderChange, useProviders } from "./use-providers";
@@ -53,9 +54,16 @@ export function ProvidersPage() {
   const providers = q.data?.providers ?? [];
   // what each served today, and what its accounts have left
   const usage = useQuery({ queryKey: ["usage", "summary", "today"], queryFn: ({ signal }) => getUsage("today", signal), refetchInterval: 30_000 });
-  const allowances = useAllowances();
+  // opening the page asks the vendors, as the Usage page does, so the
+  // rows' allowances are the accounts' as they are now
+  const allowances = useAllowances(true);
   const todayOf = useMemo(() => new Map((usage.data?.providers ?? []).map((s) => [s.id, s])), [usage.data]);
   const allowanceOf = (id: string) => (allowances.data ?? []).filter((a) => a.provider === id);
+  // the rows' end columns any provider fills, so none takes room for nothing
+  const cols = columnsOf(
+    providers.map((p) => ({ p, today: todayOf.get(p.id), card: cardOf(p, allowanceOf(p.id)) })),
+    allowances.isPending,
+  );
   const byID = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
   const ids = useMemo(() => providers.map((p) => p.id), [providers]);
   const arrive = useArrive(q.isSuccess ? ids : null);
@@ -87,6 +95,8 @@ export function ProvidersPage() {
       onToggle={(on) => toggle.mutate({ id: p.id, on })}
       today={todayOf.get(p.id)}
       allowances={allowanceOf(p.id)}
+      allowancesLoading={allowances.isPending}
+      cols={cols}
     />
   );
 

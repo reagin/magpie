@@ -34,7 +34,9 @@ const TALL = 96;
 // keeps it under the field. A hint marked keep (a state, an id to type
 // by) stays in sight everywhere.
 // labelClassName moves the label down to the first line of a control
-// that sits inside a box of its own.
+// that sits inside a box of its own. A checkbox that is the field's
+// control (Tick) stands on a line as tall as a field, so its words sit
+// level with the label as a field's do.
 export function Field({ label, hint, keep, children, className, labelClassName, htmlFor }: { label: ReactNode; hint?: ReactNode; keep?: boolean; children: ReactNode; className?: string; labelClassName?: string; htmlFor?: string }) {
   const id = useId();
   const ctl = useRef<HTMLDivElement>(null);
@@ -91,7 +93,7 @@ export function Field({ label, hint, keep, children, className, labelClassName, 
       <label htmlFor={htmlFor} onPointerEnter={enter} onPointerLeave={leave} className={cn("pt-[5px] text-right text-xs leading-[17px] whitespace-nowrap text-text-secondary max-sm:-mb-1.5 max-sm:pt-0 max-sm:text-left", labelClassName)}>
         {label}
       </label>
-      <div ref={ctl} role="group" aria-describedby={hint ? id : undefined} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={hide} onFocus={focus} onBlur={hide} className={cn("min-w-0", className)}>
+      <div ref={ctl} role="group" aria-describedby={hint ? id : undefined} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={hide} onFocus={focus} onBlur={hide} className={cn("min-w-0 [&>label:first-child]:min-h-[27px]", className)}>
         {children}
         {hint && <Hint id={id} className={cn(tip && "[@media(hover:hover)]:sr-only")}>{hint}</Hint>}
       </div>

@@ -210,7 +210,7 @@ export function deleteProviders(ids: string[]) {
 
 // QuotaWindow is one allowance an account has, as its vendor reports it
 // aside: a window shown beside the account's own (a pool's), not its allowance
-export type QuotaWindow = { name: string; used: number; unlimited?: boolean; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; aside?: boolean };
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; aside?: boolean };
 // SubscriptionQuota is an account's reading: its windows, plan and end, or why there is none
 export type SubscriptionQuota = { windows: QuotaWindow[]; plan?: string; user?: string; until?: string; error?: string; balance?: string };
 

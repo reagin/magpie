@@ -1,55 +1,46 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, GripVertical, Plus } from "lucide-react";
+import { Check, Gauge, GripVertical, LogOut, MoreHorizontal, Plus, Star, Trash2 } from "lucide-react";
 import { getLoginUsage, loginAction, providerAction, type Login, type QuotaWindow, type SubscriptionQuota } from "@/api/providers.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { QuotaMeter } from "@/components/quota-meter";
 import { SortableList, type Handle } from "@/components/sortable-list";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
+import { planName, windowLength, windowLines, windowName, windowElapsed } from "@/utils/quota";
 import { SignInBox, subscriptions, useSignIn } from "../sign-in";
 import { useProviderChange } from "../use-providers";
 import type { EditorProvider } from "./draft";
-import { UsageCap } from "./usage-cap";
+import { AccountCaps } from "./usage-cap";
 
 // AccountsField is a subscription's accounts in its editor, as the
 // original's renderAccounts lists them: each one ticked on or off, the one
-// the agent is signed in to first, its plan, allowance and state; Make
-// first, Sign in again and Remove on its line; dragged into the order the
+// the agent is signed in to first; its plan and state, when its plan ends,
+// and its allowance windows as meters under it; Sign in again on its line
+// when it lapsed, the rest in its more menu; dragged into the order the
 // gateway tries them; another added under them, its sign-in drawn there.
 
-const WINDOWS: Record<string, string> = { "5 hours": "5 小时", "5h": "5 小时", "7 days": "7 天", Weekly: "每周", Daily: "每日", Month: "本月", Monthly: "每月", Credits: "积分", credits: "积分", "Extra usage": "额外用量" };
+const DAY = 86_400_000;
 
 // dayOf is a date as a plan's end says it (1月7日); timeOf adds the hour
 const dayOf = (t: string) => new Date(t).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
 const timeOf = (t: string) => new Date(t).toLocaleString("zh-CN", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-// in: how long until t, as a window's reset says it
-function untilText(t: string) {
-  const ms = new Date(t).getTime() - Date.now();
-  if (!(ms > 0)) return "";
-  const m = Math.round(ms / 6e4);
-  if (m < 60) return `${m} 分钟后重置`;
-  const h = Math.round(m / 60);
-  if (h < 48) return `${h} 小时后重置`;
-  return `${dayOf(t)}重置`;
-}
+// the windows a row's meters show, shortest first: the on-demand ones
+// (aside) are not the allowance
+const shownWindows = (q?: SubscriptionQuota) =>
+  (q?.windows ?? []).filter((w) => !w.aside).sort((x, y) => (windowLength(x) ?? Infinity) - (windowLength(y) ?? Infinity));
 
-// Meter is one allowance window: its name, a bar filled as it is used,
-// from success to danger, the share used and when it resets
-function Meter({ w }: { w: QuotaWindow }) {
-  const name = WINDOWS[w.name] ?? w.name;
-  if (w.text || w.unlimited) {
-    return <span className="whitespace-nowrap">{name} {w.unlimited ? "不限" : w.display}</span>;
-  }
-  if (w.notReadSince) return <span className="whitespace-nowrap" title="窗口已重置，之后还没读到新的用量">{name} 未读到</span>;
-  const used = Math.max(0, Math.min(100, w.used));
+// Plain is a window read as words, not a share (unlimited, a count with no
+// total): its name and what it says, standing where a meter would
+function Plain({ w }: { w: QuotaWindow }) {
+  const name = windowName(w.name);
+  const said = w.unlimited ? "不限" : (w.display ?? "");
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={w.resetsAt ? untilText(w.resetsAt) : undefined}>
-      {name}
-      <span className="h-1 w-10 overflow-hidden rounded-full bg-pill" aria-hidden>
-        <span className={cn("block h-full rounded-full", used < 70 ? "bg-success" : used < 90 ? "bg-warning" : "bg-destructive")} style={{ width: `${used}%` }} />
-      </span>
-      <span className="tabular-nums">{Math.round(used)}%</span>
+    <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-1.5 text-2xs text-muted-foreground" title={`${name} · ${said}`}>
+      <span className="truncate">{name}</span>
+      <span className="truncate tabular-nums">{said}</span>
     </span>
   );
 }
@@ -61,6 +52,8 @@ export function AccountsField({ p }: { p: EditorProvider }) {
   const sub = subscriptions.find((s) => s.agent === a.agent);
   const signIn = useSignIn(() => {});
   const [removing, setRemoving] = useState<Removing | null>(null);
+  // the account whose caps are open
+  const [capsOf, setCapsOf] = useState<string | null>(null);
   // the accounts magpie keeps; a single-account CLI's (Cursor) is its sign-in alone
   const kept = !!a.logins?.length;
   const all: Login[] = kept ? a.logins! : a.user ? [{ agent: a.agent, user: a.user, plan: a.plan, active: true, on: true }] : [];
@@ -105,15 +98,22 @@ export function AccountsField({ p }: { p: EditorProvider }) {
       if (l.active) act.mutate({ action: l.paused ? "on" : "off", user: l.user });
       else act.mutate({ action: on ? "off" : "on", user: l.user });
     };
+    // a state worth a word: the tick already says the one in use is on
     const status = lapsed(l) ? "需要重新登录"
-      : l.active ? (l.paused ? "已暂停" : back ? "暂为首选" : ls.length > 1 ? "首选" : "使用中")
+      : l.active ? (l.paused ? "已暂停" : back ? "暂为首选" : ls.length > 1 ? "首选" : "")
       : l.offUntil ? `${timeOf(l.offUntil)} 恢复使用`
       : l.accessOnly ? "仅 magpie" : "";
     // the one in use alone is signed out of; another one is removed, the agent moving to the next
     const only = l.active && ls.length === 1;
     const until = l.until || q?.until;
+    const left = until ? new Date(until).getTime() - Date.now() : NaN;
+    const windows = shownWindows(q);
+    const capOf = (w: QuotaWindow) => p.accountWindowCaps?.[key]?.[w.name.trim().toLowerCase()];
+    const amountOf = (w: QuotaWindow) => p.accountWindowAmounts?.[key]?.[w.name.trim().toLowerCase()];
+    const capped = windows.filter((w) => !w.text && !w.unlimited);
+    const switchable = !l.active && !lapsed(l) && !l.token && !l.accessOnly;
     return (
-      <div className={cn("flex flex-col gap-1 py-2 pr-2 pl-[11px]", !on && "text-muted-foreground")}>
+      <div className={cn("flex flex-col gap-1.5 py-2 pr-1.5 pl-[11px]", !on && "text-muted-foreground")}>
         <div className="flex min-h-6 items-center gap-2">
           {handle?.(<GripVertical className="size-3.5 text-text-faint" />)}
           <button
@@ -131,38 +131,63 @@ export function AccountsField({ p }: { p: EditorProvider }) {
           >
             {on && <Check className="size-2.5" strokeWidth={3} />}
           </button>
-          <span className={cn("min-w-0 truncate text-[12.5px] select-text", on && "text-foreground")}>{l.user}</span>
-          {l.plan && <span className="shrink-0 rounded-full px-1.5 text-[10.5px] leading-4 text-text-secondary ring-1 ring-border ring-inset">{l.plan}</span>}
-          {status && <span className={cn("shrink-0 text-[11px]", lapsed(l) ? "text-warning" : "text-text-secondary")} title={lapsed(l) ? l.lapsed : undefined}>{status}</span>}
-          <UsageCap id={p.id} account={l.user} label={`${l.user} 的用量上限`} cap={p.accountCaps?.[key]} />
+          <span className={cn("min-w-0 truncate text-[12.5px] select-text", on && "text-foreground")} title={l.user}>{l.user}</span>
+          {l.plan && <span className="shrink-0 rounded-full px-1.5 text-[10.5px] leading-4 text-text-secondary ring-1 ring-border ring-inset">{planName(l.plan)}</span>}
+          {status && <span className={cn("shrink-0 text-[11px] whitespace-nowrap", lapsed(l) ? "text-destructive" : "text-text-secondary")} title={lapsed(l) ? l.lapsed : undefined}>{status}</span>}
           <span className="flex-1" />
+          {until && (
+            <span className={cn("shrink-0 text-[11px] whitespace-nowrap tabular-nums", left <= 0 ? "text-destructive" : left <= 7 * DAY ? "text-warning" : "text-text-faint")}
+              title={left > 0 ? `订阅 ${Math.ceil(left / DAY)} 天后到期` : "订阅已到期"}>
+              {left <= 0 ? "已到期" : `${dayOf(until)}到期`}
+            </span>
+          )}
           {lapsed(l) && sub && (
             <AccountButton onClick={() => (l.token ? signIn.ask(sub, "token") : signIn.begin(sub, { where: true, user: l.user }))}>重新登录</AccountButton>
           )}
-          {!l.active && !lapsed(l) && !l.token && !l.accessOnly && (
-            <AccountButton title={`让 ${a.agentName} 登录到这个账号`} onClick={() => act.mutate({ action: "switch", user: l.user })}>设为首选</AccountButton>
-          )}
-          <AccountButton danger title={only ? `让 ${a.agentName} 退出这个账号` : "magpie 移除这个账号的登录信息；账号本身不受影响"} onClick={() => setRemoving({ l, signOut: only })}>
-            {only ? "退出登录" : "移除"}
-          </AccountButton>
+          <AccountCaps id={p.id} account={l.user} cap={p.accountCaps?.[key]} open={capsOf === l.user} onOpenChange={(o) => setCapsOf(o ? l.user : null)}
+            windows={capped.map((w) => ({ name: w.name, cap: capOf(w), amount: amountOf(w) }))}>
+            <span className="shrink-0">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <AccountButton className="px-1" aria-label={`${l.user} 更多操作`} title="更多操作"><MoreHorizontal className="size-3.5" /></AccountButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onCloseAutoFocus={(e) => capsOf === l.user && e.preventDefault()}>
+                  {switchable && (
+                    <DropdownMenuItem title={`让 ${a.agentName} 登录到这个账号`} onSelect={() => act.mutate({ action: "switch", user: l.user })}>
+                      <Star className="size-4" />设为首选
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => setCapsOf(l.user)}><Gauge className="size-4" />用量上限…</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onSelect={() => setRemoving({ l, signOut: only })}>
+                    {only ? <LogOut className="size-4" /> : <Trash2 className="size-4" />}
+                    {only ? "退出登录" : "移除"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </span>
+          </AccountCaps>
         </div>
         {!lapsed(l) && (
-          <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground", handle ? "pl-[46px]" : "pl-6")}>
+          <div className={cn("pr-1.5 text-2xs text-muted-foreground", handle ? "pl-[46px]" : "pl-6")}>
             {usage.isPending ? <span>正在读取额度…</span>
               : usage.isError ? <span className="text-warning" title={usage.error.message}>读取额度失败</span>
-              : q?.error ? <span title={q.error} className="truncate">{q.error}</span>
-              : q?.windows?.some((w) => !w.aside) ? q.windows.filter((w) => !w.aside).map((w, i) => {
-                const windowKey = w.name.trim().toLowerCase();
-                return w.unlimited || w.text ? <Meter key={`${w.name}-${i}`} w={w} /> : (
-                  <UsageCap key={`${w.name}-${i}`} id={p.id} account={l.user} window={w.name}
-                    label={`${WINDOWS[w.name] ?? w.name}窗口的用量上限`} cap={p.accountWindowCaps?.[key]?.[windowKey]} amount={p.accountWindowAmounts?.[key]?.[windowKey]}>
-                    <Meter w={w} />
-                  </UsageCap>
-                );
-              })
+              : q?.error ? <span title={q.error} className="block truncate text-warning">{q.error}</span>
+              : windows.length ? (
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-5 gap-y-1.5">
+                  {windows.map((w, i) => {
+                    if (w.unlimited || w.text) return <Plain key={`${w.name}-${i}`} w={w} />;
+                    const winCap = capOf(w);
+                    const cap = winCap === 100 ? null : (winCap || p.accountCaps?.[key] || null);
+                    return (
+                      <QuotaMeter key={`${w.name}-${i}`} name={windowName(w.name)} share={w.notReadSince ? null : w.used / 100}
+                        elapsed={windowElapsed(w)} cap={cap ? cap / 100 : null} title={windowLines(w, cap, amountOf(w)).join("\n")} />
+                    );
+                  })}
+                </div>
+              )
               : q?.balance ? <span>余额 {q.balance}</span>
               : <span>暂无额度信息</span>}
-            {until && <span className="whitespace-nowrap">{dayOf(until)}到期</span>}
           </div>
         )}
       </div>

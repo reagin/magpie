@@ -8,7 +8,7 @@ import { useArrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
 import { useProviderChange } from "../use-providers";
 import { EdInput, TextButton } from "@/components/editor-dialog";
-import { UsageCap } from "./usage-cap";
+import { CapPill } from "./usage-cap";
 
 type Key = Provider["keyList"][number];
 
@@ -100,7 +100,7 @@ export function KeysField({ p }: { p: Provider }) {
             </>
           )}
           {k.offUntil && <span className={using}>{new Date(k.offUntil).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 恢复使用</span>}
-          {k.usageCap && <UsageCap id={p.id} account={k.id} label={`${keyShown(k)} 的用量上限`} cap={p.accountCaps?.[k.id]} />}
+          {k.usageCap && <CapPill id={p.id} account={k.id} label={`${keyShown(k)} 的用量上限`} cap={p.accountCaps?.[k.id]} />}
           <span className="flex-1" />
           <span className="flex shrink-0 items-center gap-0.5">
             {(!k.on || several) && (

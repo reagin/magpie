@@ -11,7 +11,7 @@
   --foreground: #1c1c21;
   --card: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: rgba(255, 255, 255, 0.94);
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
   --surface-2: #f9f9fb;
   --pill: #f1f1f4;
@@ -74,7 +74,7 @@
   --background: #1a1a1e;
   --foreground: #ededf1;
   --card: #232327;
-  --popover: rgba(38, 38, 43, 0.96);
+  --popover: #26262b;
   --surface-2: #1f1f23;
   --pill: #2d2d33;
   --pill-hover: #36363d;
@@ -338,7 +338,6 @@
     padding: 5px 10px;
     background: var(--popover);
     box-shadow: var(--shadow-popover);
-    backdrop-filter: blur(18px) saturate(1.4);
     color: var(--text-secondary);
     font-size: 12px;
     line-height: 1.45;

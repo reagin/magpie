@@ -42,7 +42,7 @@ func appearanceOf(s settings.Settings) appearance {
 	accent := cmp.Or(s.Accent, defaultAccent)
 	if c, ok := parseHex(accent); ok {
 		light := accentVars(c, false) + ";" + tintVars(c, lightSurfaces, false)
-		dark := accentVars(c, true) + ";" + tintVars(c, darkSurfaces, true) + ";" + popVar(c)
+		dark := accentVars(c, true) + ";" + tintVars(c, darkSurfaces, true)
 		// above the page's own :root and .dark (globals.css) whatever
 		// order the stylesheets come in
 		a.CSS = fmt.Sprintf(":root:not(.dark){%s}\n:root.dark{%s}\n", light, dark)
@@ -215,12 +215,11 @@ type surface struct {
 }
 
 // The themes' grounds (app.css :root and its dark blocks, and body.panel's
-// own in each theme). The light theme's cards stay white, as on a Mac.
+// own in each theme). The light theme's cards and menus stay white, as on
+// a Mac; a menu's ground is solid, so nothing under it shows through.
 var (
 	lightSurfaces = []surface{{"--background", lightBg}, {"--surface-2", rgb{0xf9, 0xf9, 0xfb}}, {"--pill", rgb{0xf1, 0xf1, 0xf4}}, {"--pill-hover", lightPick}, {"--border", rgb{0xe3, 0xe3, 0xe8}}, {"--hairline", rgb{0xec, 0xec, 0xf0}}}
-	darkSurfaces  = []surface{{"--background", darkBg}, {"--card", darkCard}, {"--surface-2", rgb{0x1f, 0x1f, 0x23}}, {"--pill", rgb{0x2d, 0x2d, 0x33}}, {"--pill-hover", rgb{0x36, 0x36, 0x3d}}, {"--border", rgb{0x33, 0x33, 0x39}}, {"--hairline", rgb{0x2c, 0x2c, 0x32}}}
-	// --pop-bg, a menu's ground, is translucent: rgba(38, 38, 43, .96)
-	darkPop = rgb{38, 38, 43}
+	darkSurfaces  = []surface{{"--background", darkBg}, {"--card", darkCard}, {"--surface-2", rgb{0x1f, 0x1f, 0x23}}, {"--pill", rgb{0x2d, 0x2d, 0x33}}, {"--pill-hover", rgb{0x36, 0x36, 0x3d}}, {"--border", rgb{0x33, 0x33, 0x39}}, {"--hairline", rgb{0x2c, 0x2c, 0x32}}, {"--popover", rgb{0x26, 0x26, 0x2b}}}
 	// how much of the colour's hue the grounds take: enough that the dark
 	// theme reads as the colour's, not grey (CHENGJIAHEGOXIS on X, 「目前我
 	// 个人感觉深色比较灰」), and only a breath of it on the light theme
@@ -333,12 +332,6 @@ func tintVars(c rgb, surfaces []surface, dark bool) string {
 		parts = append(parts, s.name+":"+ground(s.base, c, dark).hex())
 	}
 	return strings.Join(parts, ";")
-}
-
-// popVar is the dark theme's menu ground, tinted as its other grounds are.
-func popVar(c rgb) string {
-	p := ground(darkPop, c, true)
-	return fmt.Sprintf("--popover:rgba(%d,%d,%d,.96)", int(math.Round(p[0])), int(math.Round(p[1])), int(math.Round(p[2])))
 }
 
 // appearanceRoutes serve the look's stylesheet and the wallpaper, and take

@@ -19,7 +19,7 @@ import (
 // the headers they send: "This account only allows Codex official
 // clients", "only accessible via the official Claude CLI". The gateway
 // lets those headers go on to a provider reached with a key, as the agent
-// sent them (gateway.go: fromCodex, fromClaudeCode), so the agent's own
+// sent them (the gateway's client_agent.go: fromCodex, fromClaudeCode), so the agent's own
 // requests are served, while a test request, magpie's own, was turned away
 // and said the provider didn't work (耍赖天都爱 on Discord). A test can be
 // asked as one of them asks instead (TestAs): on the API that agent's

@@ -22,6 +22,7 @@
 //	mvpkg -dir internal/gateway testhome                                       the source file each test file tests most
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
+//	mvpkg -dir internal/gateway moved old.go                                   a file split only moved code
 package main
 
 import (
@@ -125,6 +126,10 @@ func main() {
 	}
 	if flag.Arg(0) == "fix" {
 		fixImports(flag.Args()[1:])
+		return
+	}
+	if flag.Arg(0) == "moved" {
+		checkMoved(*dir, flag.Arg(1))
 		return
 	}
 	if flag.Arg(0) == "docs" {

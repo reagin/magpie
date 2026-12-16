@@ -283,7 +283,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var texts = map[string]string{}
 	for _, f := range []string{
-		"internal/gateway/gateway.go", "internal/gateway/fallback.go", "internal/gateway/anthropic.go",
+		"internal/gateway/serve.go", "internal/gateway/fallback.go", "internal/gateway/anthropic.go",
 		"internal/provider/provider.go", "internal/settings/settings.go",
 		"internal/platform/notices/THIRD_PARTY_NOTICES", "README.md",
 		"go.sum",
@@ -319,7 +319,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	// with no break at all, as a model writes a long paragraph, JSON or
 	// minified code on one line (#1489's run-on loops are found by how
 	// few its words are)
-	for _, f := range []string{"internal/gateway/gateway.go", "internal/platform/notices/THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
+	for _, f := range []string{"internal/gateway/serve.go", "internal/platform/notices/THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
 		texts[f+" on one line"] = strings.Join(strings.Fields(texts[f]), " ")
 	}
 	var records strings.Builder
@@ -655,16 +655,16 @@ func TestLoopAfterTextIsNotAskedAgain(t *testing.T) {
 }
 
 // A long reply that doesn't loop goes through whole, on every protocol:
-// magpie's own gateway.go as the model's reasoning, 4,900 lines of code
-// with its braces, returns and comments.
+// magpie's own serve.go as the model's reasoning, real code with its
+// braces, returns and comments.
 func TestLongReplyThatDoesNotLoopGoesThrough(t *testing.T) {
-	src, err := os.ReadFile("gateway.go")
+	src, err := os.ReadFile("serve.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// ~1000 lines of real Go, several times the guard's window, and small
 	// enough that -race on a loaded CI runner streams it well inside
-	// askStream's bound (all of gateway.go took over 20s on macOS CI)
+	// askStream's bound (a whole 14,000-line file took over 20s on macOS CI)
 	src = src[:bytes.LastIndexByte(src[:40<<10], '\n')+1]
 	for _, x := range loopAsks {
 		t.Run(x.name, func(t *testing.T) {

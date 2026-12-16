@@ -263,7 +263,7 @@ type Request struct {
 	// tell (hsiangron on X: both were left out)
 	Tier string
 
-	// OwnTier is set for such a provider (gateway.go, as each attempt is
+	// OwnTier is set for such a provider (forward_translated.go, as each attempt is
 	// built); one that turns the field away is asked again without it
 	// (optionalFields)
 	OwnTier bool

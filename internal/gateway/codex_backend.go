@@ -89,7 +89,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		// turn showed as no model, "magpie · 0 on")
 		noteAsked(r.Context(), model)
 		// normalize Codex's "fast" word before the configured tier override,
-		// as /v1/responses does (gateway.go)
+		// as /v1/responses does (handle.go)
 		body = fastTier(body)
 		// the service tier set for Codex, in place of the one it asked
 		body = codexTiered(r, body, model)

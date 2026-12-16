@@ -121,7 +121,7 @@ func TestCompactRuleWords(t *testing.T) {
 
 // A compaction a rule sent to a model of its own isn't a turn of the
 // conversation: when it answers, the conversation stays where it was
-// (gateway.go guards answered with !hit.Compact), so when it breaks off
+// (serve.go guards answered with !hit.Compact), so when it breaks off
 // mid-reply the stick must be left alone too — unanswered forgot it
 // whatever the request was, and the agent's next turn, after a compaction
 // that failed, was told to go by routing again instead of the account that

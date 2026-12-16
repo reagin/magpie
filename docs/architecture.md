@@ -122,10 +122,18 @@ docs/                   部署、接入、开发与代码结构的文档
 
 ## 4. 拆分方法
 
-先判断要不要拆：
+拆分有两种：在包内把大文件拆成几个文件，只搬动声明；把一部分代码拆成子包，要改名、导出和改写引用。每个阶段做完是一个能单独审查和回滚的提交。
+
+本节的 `mvpkg` 是 `tools/mvpkg` 编出的程序。它是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。用之前先安装到 `$(go env GOPATH)/bin`：
+
+```bash
+go install -C tools/mvpkg .
+```
+
+### 何时拆
 
 - 一个源文件超过 2000 行，或一个函数超过 300 行，就检查它是否装了不止一件事；是的话按职责拆开。行数只是提醒，拆分的边界按职责划，不按行数平均切。
-- 生成的代码、`third_party`，以及 `usage` 里决定调用缓存键的文件不拆（见本节第 3 步）。
+- 生成的代码、`third_party`，以及 `usage` 里决定调用缓存键的文件不拆（见「拆成子包」第 3 步）。
 
 列出超过 2000 行的源文件：
 
@@ -133,7 +141,29 @@ docs/                   部署、接入、开发与代码结构的文档
 git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' total$' | sort -rn | awk '$1 > 2000'
 ```
 
-把代码拆成子包时，每个阶段都按这三步做，做完是一个能单独审查和回滚的提交：
+### 在包内拆文件
+
+1. 给每个声明定好去处：一件事一个文件，文件名沿用包里已有的前缀（`client_*`、`stream_*`、`effort_*`）。包级变量按文件名的顺序初始化，所以先确认要搬的变量初始化时没有副作用，文件里也没有 `init`。
+2. 用 `mvpkg -relocate` 逐个文件搬过去：
+
+   ```bash
+   mvpkg -dir internal/gateway -relocate 'Server,New,Server.ListenAndServe' -into server.go
+   ```
+
+   声明连同它的文档注释、上方单独成段的注释和行尾注释一起搬走。新文件先拿到原文件的全部导入，别名和同名的包都照原样，再去掉用不到的，所以不会导入错包。
+3. 删掉原来只为长文件服务的分节标题。用 `grep -rn '旧文件名'` 找出注释和测试里按文件名指向原文件的地方，改成新文件；把源文件当测试素材读的测试（`loop_guard_test.go`）换成仍然够长的文件。
+4. 核对只是搬动：`moved` 子命令拿拆分前的文件对照包里现在的文件，列出原文没有原样出现的声明和注释。除了有意删掉的分节标题，应当一条也没有：
+
+   ```bash
+   git show HEAD:internal/gateway/gateway.go > /tmp/gateway.old.go
+   mvpkg -dir internal/gateway moved /tmp/gateway.old.go
+   ```
+
+   然后编译，运行 `go vet ./...` 和全量测试。
+
+### 拆成子包
+
+每个阶段都按这三步做：
 
 1. 先在原包里解耦，每一步都保持编译通过：
    - 把散落在各处的同类函数归到一个文件（`mvpkg -relocate`）；
@@ -145,8 +175,6 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' to
 3. 运行 `go vet ./...` 和全量测试（`go run ./tools/testshard ./...`，见[开发与上游同步](development.md#测试)）。`internal/usage` 里 `rowSource` 嵌入的文件决定调用缓存的键：这些文件的字节一变，每个用户升级后都要重读全部调用分片，`TestRowSourceKeyMovesOnPurpose` 会报红。搬迁改到这些文件时，在原包留一个转发（`provider.EffortFamily`），让它们保持原样。然后再同步文档：本文的目录结构、分层表和阶段表。最后运行 `mvpkg -dir . docs`，它核对目录结构与分层表里写到的目录和包都确实存在。
 
 找下一块可拆的代码时，先运行 `mvpkg -dir internal/gateway graph`：它列出每个文件用到包里哪些别的文件，依赖少、彼此相连的一组文件就是现成的子包。一组文件里既有协议又有 `Server` 上的方法时，运行 `mvpkg -dir internal/gateway -files a.go,b.go movable`：它列出这些文件里不依赖留下代码的声明（类型连同方法算一个整体），加 `MVPKG_BYFILE=1` 按文件分开列出。先用 `-relocate` 把每个文件可移的部分收进一个临时文件，再整体搬进子包，子包里的文件与网关里留下的文件同名对应（`backend/codex/socket.go` 对 `codex_socket.go`）。混在一个测试文件里的单元测试用 `testsplit` 分出来，随代码一起搬走。
-
-`tools/mvpkg` 是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。
 
 ## 5. 阶段
 
@@ -164,7 +192,7 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' to
 | 10 | `platform/proc`：判断能否启动 wsl.exe 的部分拆成 `platform/wsl`（proc 造的每条命令都先问它，所以它不在 `proc` 之下，和在发行版里跑命令的 `wslrun` 并列）；找出占着端口的进程、判断它是不是 magpie、端口被谁或被系统保留拆成 `proc/listen`；像用户自己的 shell 那样找程序（登录 shell 的 PATH 与环境、node 版本管理器、mise 包装、版本号）拆成 `proc/tool`。`listen` 与 `tool` 建在 `proc` 之上；结束进程（`Terminate`、`Kill`、信号）、进程树、探测、内存读数留在 `proc` | 已完成 |
 | 11 | `plugin`、`usage`：评估后不拆。`plugin` 里成组的文件（`bun*`、`dist*`、`git*`、`readme_*`）都要用 `store.go` 的 `Entry`、`Dir`，包里其余部分又反过来用它们，拆开得先为两边设计接口，已按文件名前缀成组。`usage` 的 `request_*`、`log_*` 几乎都在 `rowSource`、`logSource` 的嵌入列表里，搬走会改调用缓存的键 | 已完成 |
 | 12 | 测试提速：新增 `tools/testshard`，把测试分批放进多个进程同时运行；测试里 Codex 旁路调用等待回合的时间从 5 秒缩短为 100 毫秒 | 已完成 |
-| 13 | 拆 `gateway.go`（1.4 万行）：按职责拆成十来个文件，只搬动声明，不改代码 | 待做 |
+| 13 | 拆 `gateway.go`：1.4 万行按职责拆成 27 个文件（`server.go`、`serve.go`、`passthrough.go`、`forward.go`、`models_list.go`、`refused_fields.go`、`error_reply.go` 等），只搬动声明；`gateway.go` 只留版本、地址与运行状态。`serve.go` 和 `passthrough.go` 各是一个超长函数，留到阶段 16 | 已完成 |
 | 14 | 拆 `gateway` 里其余超过 2000 行的文件（`claude_subscription.go`、`fallback.go`、`routing.go`、`codex_backend.go` 等），同样只搬动声明 | 待做 |
 | 15 | 拆其他包里超过 2000 行的文件（`provider/models.go`、`settings/settings.go` 等）；`usage/request_page.go` 决定调用缓存的键，不拆 | 待做 |
 | 16 | 拆超过 300 行的函数，先拆 `serve`（4341 行）和 `passthrough`（1779 行）：一次请求的状态收进一个结构体，各个步骤成为它的方法 | 待做 |

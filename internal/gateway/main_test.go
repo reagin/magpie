@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/yetone/magpie/internal/bridge/claudecode"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
@@ -154,6 +155,11 @@ func isolatedTests(m *testing.M) (int, error) {
 	// and no rest waits on a reading in the background: it would ask a
 	// test's fake upstream after the test ended (#2036, CodeAlex52)
 	awaitAllowance = func(context.Context, string, string) bool { return false }
+	// a Codex side call (a title, a commit message) whose turn the test
+	// never sends takes the last model at once, not after the 5s a real
+	// one waits for its conversation's next turn: a test of that wait
+	// sets its own (codex_follow_test.go)
+	codex.SideWait = 100 * time.Millisecond
 	// no route writes a request body in place while it is held
 	fastjson.GuardHeld()
 	return fastjson.HeldWrittenAfter(m.Run()), nil

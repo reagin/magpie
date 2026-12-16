@@ -1,6 +1,6 @@
 # 开发与上游同步
 
-本文说明本地开发的方式，以及怎样跟进上游 [yetone/magpie](https://github.com/yetone/magpie)。代码怎样分包见[代码结构](architecture.md)，管理页的界面规则见 [DESIGN.md](../DESIGN.md)。
+本文说明本地开发与测试的方式，以及怎样跟进上游 [yetone/magpie](https://github.com/yetone/magpie)。代码怎样分包见[代码结构](architecture.md)，管理页的界面规则见 [DESIGN.md](../DESIGN.md)。
 
 ## 本地开发
 
@@ -30,6 +30,35 @@ DEV_HOME=/path/to/magpie-dev-home
 MAGPIE_ADMIN_USER=admin
 MAGPIE_ADMIN_PASSWORD='至少 12 位的密码'
 ```
+
+## 测试
+
+| 什么时候 | 命令 |
+| --- | --- |
+| 改了一个包，只测这个包 | `go test ./internal/gateway/wire/` |
+| 提交前，跑全量测试 | `go run ./tools/testshard ./...` |
+| 重跑一个失败的测试 | `go test -count=1 -run '^TestName$' ./internal/gateway/` |
+| 提交前，做静态检查 | `go vet ./...` |
+
+全量测试用 `tools/testshard`，不用 `go test ./...`。`internal/gateway` 的测试会改 `HOME`、替换包级变量，不能在同一个进程里并行，`go test` 只能逐个运行它们，光这一个包就要二十分钟以上；`testshard` 把测试分给多个进程同时运行，在 10 核的机器上全量测试约 4 分钟。它只运行测试，不做 `go test` 附带的 vet 检查，所以提交前还要单独运行 `go vet ./...`。
+
+`testshard` 的参数是要测试的包，默认 `./...`。选项：
+
+| 选项 | 作用 | 默认 |
+| --- | --- | --- |
+| `-n` | 同时运行的进程数。测试大多在等待，进程再多也不会更快 | CPU 核数 |
+| `-run` | 只运行名字匹配这个正则表达式的顶层测试，不能挑选子测试 | 全部 |
+| `-tags` | 构建标签，同 `go test -tags` | 无 |
+| `-timeout` | 一批测试最长运行多久，超时的一批按失败处理 | `10m` |
+
+每个包测完输出一行 `ok`。有测试失败时，先打印失败的测试从 `=== RUN` 到 `--- FAIL` 之间的输出，再打印这个包的 `FAIL` 行；进程中途退出（panic、超时）时，打印进程输出的最后 80 行和没有运行到的测试数。有任何失败时退出码为 1。
+
+它的工作方式：
+
+- 给每个包编译一个测试程序，按每个测试上次的耗时把顶层测试分成几批，所有包的批次放进同一个队列，耗时长的先运行。上次测试耗时最长的包最先编译，编好一个包就开始运行它的测试，不必等其余的包编译完。
+- 每个测试的耗时记在用户缓存目录下的 `magpie/testshard.json`（macOS 上是 `~/Library/Caches`，Linux 上是 `~/.cache`）。这些耗时只用来分批：删掉后，下一次运行分得不均匀、会慢一些，测试结果不受影响。
+
+一个测试在全量测试里失败、单独重跑却通过，通常是它依赖的时序在多个进程同时运行时被打乱了。按普通的失败处理：查清它在等什么，不要靠重跑让它通过。
 
 ## 与上游同步
 

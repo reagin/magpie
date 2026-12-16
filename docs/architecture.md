@@ -75,6 +75,7 @@ frontend/               管理页前端（Vite + React），构建到 dist/ 后�
   public/icons/           供应商图标
 third_party/            go.mod 替换的第三方库
 tools/mvpkg/            拆分大包用的改写工具（独立模块，不进入主程序）
+tools/testshard/        全量测试的运行器：把测试分批放进多个进程同时运行（用法见开发文档）
 docs/                   部署、接入、开发与代码结构的文档
 ```
 
@@ -121,7 +122,18 @@ docs/                   部署、接入、开发与代码结构的文档
 
 ## 4. 拆分方法
 
-每个阶段都按这三步做，做完是一个能单独审查和回滚的提交：
+先判断要不要拆：
+
+- 一个源文件超过 2000 行，或一个函数超过 300 行，就检查它是否装了不止一件事；是的话按职责拆开。行数只是提醒，拆分的边界按职责划，不按行数平均切。
+- 生成的代码、`third_party`，以及 `usage` 里决定调用缓存键的文件不拆（见本节第 3 步）。
+
+列出超过 2000 行的源文件：
+
+```bash
+git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' total$' | sort -rn | awk '$1 > 2000'
+```
+
+把代码拆成子包时，每个阶段都按这三步做，做完是一个能单独审查和回滚的提交：
 
 1. 先在原包里解耦，每一步都保持编译通过：
    - 把散落在各处的同类函数归到一个文件（`mvpkg -relocate`）；
@@ -130,7 +142,7 @@ docs/                   部署、接入、开发与代码结构的文档
    - 拆分混了两层内容的结构体，先拆它的字面量（`mvpkg splitlit`），再拆类型；
    - 把下沉代码对上层类型的引用改成通用接口，共用的测试数据移到 `gwtest`。
 2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用、撞名、会被局部变量遮住的包名、外面写的不带字段名的结构体字面量（用 `keyed` 子命令补上字段名）、要导出的内嵌字段，和导出后会遮住内嵌类型提升上来的同名字段或方法的成员（这种情况能编译通过，原来读提升字段的地方会悄悄改读新字段；`shadows` 子命令列出模块里所有这样的遮挡，搬迁前后对比）。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包；模块里其他导入原包的包（测试也算）用到搬走的名字的地方一并改写；某个文件已经导入了另一个同名的包时，新包以「原包名+子包名」的别名导入（`providercodex`）。留下的代码里写着与搬走的匿名结构体相同的类型时编译会失败，给它起个名字（`claude.Window`）。搬走的文件用 `//go:embed` 嵌入的文件随它一起搬走。子包要导入原包时（父包是共用基础的情况）加 `-up`：搬走的代码用到留下的名字时改成带包名的写法，没导出的就导出，而留下的代码不能再用搬走的名字。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉（`-in` 给出导入方的目录；文件的代码里还有同名的标识符时，那是别的东西——字段、方法、局部变量——这个文件的注释不改；只有一个驼峰的名字，如 `apiKey`，只在代码用到新名字的文件里改，以免改到文件格式里的同名字段），再用 `docnames` 把文档注释开头的名字改成导出后的写法。只测子包的测试用 `movetests` 移进子包。搬完后名字里不再重复包名：写 `codex.SetAutoReset`，不写 `codex.SetCodexAutoReset`。`names` 子命令列出包级名字；`rename` 按类型信息改名，导入这个包的其他包（测试也算）一并改写，内嵌这个类型的字段名也跟着改；新名字在某处用到它的地方已经是局部变量、文件导入的包名或内置名时不改（加 `MVPKG_SKIP=1` 时跳过并说明，否则报错）。去掉厂商词后只剩一个小写单词的名字（如 `cursorGet`）保留前缀，以免和同名的局部变量混淆。导出的名字按 Go 的写法拼缩写（`id` 导出为 `ID`，`apiKey` 为 `APIKey`）。原来没导出的字段导出后会被 `encoding/json` 等编码器读写，没有标签时连 `Unmarshal` 也会填它：`encoded` 子命令列出编码器可能碰到的（直接交给编码器，或转成接口值的）结构体里没有 json 标签的导出字段，搬迁导出的字段出现在里面时给它加 `json:"-"`，保持原来的编码结果。
-3. 运行 `go vet` 和全量测试。`internal/usage` 里 `rowSource` 嵌入的文件决定调用缓存的键：这些文件的字节一变，每个用户升级后都要重读全部调用分片，`TestRowSourceKeyMovesOnPurpose` 会报红。搬迁改到这些文件时，在原包留一个转发（`provider.EffortFamily`），让它们保持原样。然后再同步文档：本文的目录结构、分层表和阶段表。最后运行 `mvpkg -dir . docs`，它核对目录结构与分层表里写到的目录和包都确实存在。
+3. 运行 `go vet ./...` 和全量测试（`go run ./tools/testshard ./...`，见[开发与上游同步](development.md#测试)）。`internal/usage` 里 `rowSource` 嵌入的文件决定调用缓存的键：这些文件的字节一变，每个用户升级后都要重读全部调用分片，`TestRowSourceKeyMovesOnPurpose` 会报红。搬迁改到这些文件时，在原包留一个转发（`provider.EffortFamily`），让它们保持原样。然后再同步文档：本文的目录结构、分层表和阶段表。最后运行 `mvpkg -dir . docs`，它核对目录结构与分层表里写到的目录和包都确实存在。
 
 找下一块可拆的代码时，先运行 `mvpkg -dir internal/gateway graph`：它列出每个文件用到包里哪些别的文件，依赖少、彼此相连的一组文件就是现成的子包。一组文件里既有协议又有 `Server` 上的方法时，运行 `mvpkg -dir internal/gateway -files a.go,b.go movable`：它列出这些文件里不依赖留下代码的声明（类型连同方法算一个整体），加 `MVPKG_BYFILE=1` 按文件分开列出。先用 `-relocate` 把每个文件可移的部分收进一个临时文件，再整体搬进子包，子包里的文件与网关里留下的文件同名对应（`backend/codex/socket.go` 对 `codex_socket.go`）。混在一个测试文件里的单元测试用 `testsplit` 分出来，随代码一起搬走。
 
@@ -151,3 +163,10 @@ docs/                   部署、接入、开发与代码结构的文档
 | 9 | `admin/api`：`providers.go` 按职责拆开（路由、单个动作的处理、JSON 结构、单个服务商的信息、休息原因、输入解析、登录），同一主题的文件用同一前缀（`provider_*`、`signin_*`、`model_*`、`group_*`） | 已完成 |
 | 10 | `platform/proc`：判断能否启动 wsl.exe 的部分拆成 `platform/wsl`（proc 造的每条命令都先问它，所以它不在 `proc` 之下，和在发行版里跑命令的 `wslrun` 并列）；找出占着端口的进程、判断它是不是 magpie、端口被谁或被系统保留拆成 `proc/listen`；像用户自己的 shell 那样找程序（登录 shell 的 PATH 与环境、node 版本管理器、mise 包装、版本号）拆成 `proc/tool`。`listen` 与 `tool` 建在 `proc` 之上；结束进程（`Terminate`、`Kill`、信号）、进程树、探测、内存读数留在 `proc` | 已完成 |
 | 11 | `plugin`、`usage`：评估后不拆。`plugin` 里成组的文件（`bun*`、`dist*`、`git*`、`readme_*`）都要用 `store.go` 的 `Entry`、`Dir`，包里其余部分又反过来用它们，拆开得先为两边设计接口，已按文件名前缀成组。`usage` 的 `request_*`、`log_*` 几乎都在 `rowSource`、`logSource` 的嵌入列表里，搬走会改调用缓存的键 | 已完成 |
+| 12 | 测试提速：新增 `tools/testshard`，把测试分批放进多个进程同时运行；测试里 Codex 旁路调用等待回合的时间从 5 秒缩短为 100 毫秒 | 已完成 |
+| 13 | 拆 `gateway.go`（1.4 万行）：按职责拆成十来个文件，只搬动声明，不改代码 | 待做 |
+| 14 | 拆 `gateway` 里其余超过 2000 行的文件（`claude_subscription.go`、`fallback.go`、`routing.go`、`codex_backend.go` 等），同样只搬动声明 | 待做 |
+| 15 | 拆其他包里超过 2000 行的文件（`provider/models.go`、`settings/settings.go` 等）；`usage/request_page.go` 决定调用缓存的键，不拆 | 待做 |
+| 16 | 拆超过 300 行的函数，先拆 `serve`（4341 行）和 `passthrough`（1779 行）：一次请求的状态收进一个结构体，各个步骤成为它的方法 | 待做 |
+| 17 | 把 `gateway` 里不依赖 `Server` 的代码拆成子包（`classify`、`history`、`codeassist`、`textcalls`、`stepsignals`、Gemini 格式转换），单元测试随代码搬走 | 待做 |
+| 18 | 去掉测试之间共享的包级状态：`fresh()` 每次清空的缓存改由 `Server` 持有，配置目录由调用方传入、不再从 `HOME` 推出；之后测试可以在一个进程里并行 | 待做 |

@@ -284,6 +284,9 @@ type Provider struct {
 	// it is turned away as having waited too long (#892). 0 waits as long
 	// as it takes.
 	QueueWait int `json:"queueWait,omitempty"`
+	// NoQueue skips a full concurrency lane immediately. QueueLimit and
+	// QueueWait are kept for when queueing is enabled again.
+	NoQueue bool `json:"noQueue,omitempty"`
 	// MaxRPM is how many requests a minute each of its keys or accounts
 	// sends the vendor, over a rolling 60 seconds (coeo91 on Discord:
 	// OpenRouter's free models take 20 a minute, which a limit at once
@@ -517,10 +520,8 @@ type Provider struct {
 	// host to HTTP for a while once it refuses the handshake, as
 	// chatgpt.com is; SocketOn tries it every time and falls back without
 	// that; SocketOff is HTTP alone. "", the default, is auto for ChatGPT
-	// and a key's provider at an https Responses URL, HTTP alone elsewhere
-	// (SocketMode). ChatGPT and a provider of a key with a Responses URL
-	// take it (TakesSocket), and a Copilot account takes off (#9074). Set
-	// with `magpie provider set <id> socket=`.
+	// and OpenAI's HTTPS API, HTTP alone elsewhere (SocketMode). A provider
+	// of a key with a Responses URL can opt in (TakesSocket).
 	Socket string `json:"socket,omitempty"`
 
 	// NativeCompaction has Codex's compaction_trigger go to the provider
@@ -1451,6 +1452,7 @@ func accountSettings(a, pk Provider) Provider {
 	a.MaxConcurrency, a.PinUpstream = pk.MaxConcurrency, pk.PinUpstream
 	a.MaxAccounts = pk.MaxAccounts
 	a.AccountConcurrency, a.QueueLimit, a.QueueWait = pk.AccountConcurrency, pk.QueueLimit, pk.QueueWait
+	a.NoQueue = pk.NoQueue
 	a.AccountWeights = pk.AccountWeights
 	a.MaxRPM = pk.MaxRPM
 	a.MaxSessions = pk.MaxSessions

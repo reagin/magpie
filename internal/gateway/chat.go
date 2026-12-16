@@ -220,9 +220,38 @@ func readChat(body []byte, facts bool) (*Request, error) {
 			Function struct {
 				Name string `json:"name"`
 			} `json:"function"`
+			AllowedTools struct {
+				Mode  string `json:"mode"`
+				Tools []struct {
+					Type     string `json:"type"`
+					Function struct {
+						Name string `json:"name"`
+					} `json:"function"`
+				} `json:"tools"`
+			} `json:"allowed_tools"`
 		}
-		if fastjson.Decode(c.ToolChoice, &o) == nil && o.Function.Name != "" {
-			r.ToolChoice = "name:" + o.Function.Name
+		if fastjson.Decode(c.ToolChoice, &o) == nil {
+			switch {
+			case o.Type == "allowed_tools":
+				if o.AllowedTools.Mode != "auto" && o.AllowedTools.Mode != "required" {
+					return nil, fmt.Errorf("invalid allowed_tools mode %q", o.AllowedTools.Mode)
+				}
+				allowed := make(map[string]bool, len(o.AllowedTools.Tools))
+				for _, tool := range o.AllowedTools.Tools {
+					if tool.Type == "function" && tool.Function.Name != "" {
+						allowed[tool.Function.Name] = true
+					}
+				}
+				// Rebuilt requests express the subset through their declarations.
+				r.Tools = slices.DeleteFunc(r.Tools, func(tool ir.Tool) bool { return !allowed[tool.Name] })
+				r.WebSearch, r.GoogleTools = false, nil
+				r.ToolChoice = o.AllowedTools.Mode
+				if len(r.Tools) == 0 && r.ToolChoice == "auto" {
+					r.ToolChoice = "none"
+				}
+			case o.Function.Name != "":
+				r.ToolChoice = "name:" + o.Function.Name
+			}
 		}
 	}
 	return r, nil
@@ -638,9 +667,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 					}
 					out += note
 				}
-				if p.IsError && wire.FailedAsText[host] {
-					out = "Error: " + out
-				}
+				out = wire.OpenAIToolResultText(out, p.IsError && host != "cursor")
 				tool := map[string]any{"role": "tool", "tool_call_id": codex.BoundCallID(p.CallID), "content": out}
 				if p.IsError && host == "cursor" {
 					// Cursor's plugin reads it, as the built-in told Cursor
@@ -714,7 +741,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 			if len(t.Schema) > 0 {
 				fn["parameters"] = t.Schema
 			}
-			if r.strictSaid {
+			if t.Strict || r.strictSaid {
 				fn["strict"] = t.Strict
 			}
 			tools = append(tools, map[string]any{"type": "function", "function": fn})

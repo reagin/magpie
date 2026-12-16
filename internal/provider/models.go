@@ -1614,13 +1614,15 @@ func (p Provider) PlanSpeakers() []catalog.Model {
 	return p.planMedia(func(r *Region) []string { return r.Speakers }, false, false, catalog.ServesSpeech)
 }
 
-// PlanTranscribers are the speech-to-text models the preset names, served
-// on /v1/audio/transcriptions.
+// PlanTranscribers are the speech-to-text models included in the provider's plan.
 func (p Provider) PlanTranscribers() []catalog.Model {
+	if p.TranscribesCodex() && !p.ServesNone() {
+		return []catalog.Model{{ID: p.ListedModelID(CodexTranscriber), Name: "Dictation", Provider: p.ID, Serves: catalog.ServesTranscription}}
+	}
 	return p.planMedia(func(r *Region) []string { return r.Transcribers }, false, false, catalog.ServesTranscription)
 }
 
-// PlanRetrieval are the preset's models of kind's (catalog.ServesEmbedding,
+// PlanRetrieval are the plan's models of kind's (catalog.ServesEmbedding,
 // ServesRerank, ServesSpeech or ServesTranscription), or its embedding and
 // rerank models for "".
 func (p Provider) PlanRetrieval(kind string) []catalog.Model {

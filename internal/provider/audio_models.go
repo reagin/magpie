@@ -2,6 +2,14 @@ package provider
 
 import "github.com/yetone/magpie/internal/provider/catalog"
 
+// CodexTranscriber names the dictation endpoint included with a ChatGPT subscription.
+const CodexTranscriber = "codex-transcribe"
+
+// TranscribesCodex reports whether p uses the Codex subscription backend.
+func (p Provider) TranscribesCodex() bool {
+	return p.Account != nil && p.Account.Agent == "codex" && !p.IsPlugin() && p.Base(Responses) != ""
+}
+
 // AudioModels are p's models made for /v1/audio/transcriptions and
 // /v1/audio/speech (#8073), apart from chat models that take or give
 // audio, by their local ids and names. A provider that is off keeps

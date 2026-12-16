@@ -139,13 +139,16 @@ func DrawArk(ctx context.Context, tr Transport, p provider.Provider, model strin
 	if err != nil {
 		return Drawn{}, http.StatusBadRequest, err
 	}
-	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+	sent := provider.UpstreamName(p, model)
+	body = fastjson.WithModel(body, sent)
 	url := cmp.Or(p.MediaBase(), strings.TrimRight(p.Base(provider.Chat), "/"), strings.TrimRight(p.Base(provider.Responses), "/")) + "/images/generations"
-	return tr.Each(ctx, max(d.N, 1), func(ctx context.Context) (Drawn, int, error) {
+	out, code, err := tr.Each(ctx, max(d.N, 1), func(ctx context.Context) (Drawn, int, error) {
 		b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 		if err != nil {
 			return Drawn{}, code, err
 		}
 		return ReadAnswer(tr, p, url, b, code)
 	})
+	out.SentModel = sent
+	return out, code, err
 }

@@ -119,6 +119,10 @@ func readLive(provider string) (liveFile, error) {
 func mendKinds(ms []Model, base string) {
 	for i := range ms {
 		m := &ms[i]
+		// Older lists kept MiMo ASR with the chat models.
+		if m.Serves == "" && IsMiMoASR(m.ID) {
+			m.Serves = ServesTranscription
+		}
 		if m.Draws && namesVideo(m.ID) && !slices.Contains(m.OutputModalities, "image") && !slices.Contains(m.OutputModalities, "text") {
 			m.Draws, m.Films = false, xaiFilms(base, m.ID)
 		}

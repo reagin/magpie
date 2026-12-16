@@ -401,7 +401,8 @@ func volcTranscription(h Hearing, p provider.Provider, resource string) (*media.
 		"request": map[string]any{"model_name": "bigmodel", "enable_itn": true, "enable_punc": true},
 	})
 	at := "ws" + strings.TrimPrefix(OpenSpeechRoot, "http") + "/api/v3/plan/sauc/bigmodel_nostream"
-	return &media.Ask{URL: at, Proto: provider.Chat,
+	var ask media.Ask
+	ask = media.Ask{URL: at, Proto: provider.Chat,
 		Exchange: func(ctx context.Context, client *http.Client) ([]byte, int, error) {
 			return sauExchange(ctx, client, at, volcSign(p, resource), full, audio)
 		},
@@ -411,23 +412,21 @@ func volcTranscription(h Hearing, p provider.Provider, resource string) (*media.
 					Text string `json:"text"`
 				} `json:"result"`
 				Info struct {
-					Duration float64 `json:"duration"`
+					Duration *float64 `json:"duration"`
 				} `json:"audio_info"`
 			}
 			if json.Unmarshal(b, &res) != nil {
 				return nil, "", 0, 0, fmt.Errorf("the answer isn't openspeech's transcript: %.200s", b)
 			}
-			text := res.Result.Text
-			switch format {
-			case "text":
-				return []byte(text), "text/plain; charset=utf-8", 0, 0, nil
-			case "verbose_json":
-				out, _ := json.Marshal(map[string]any{"task": "transcribe", "language": h.Language, "duration": res.Info.Duration / 1000, "text": text, "segments": []any{}})
-				return out, "application/json", 0, 0, nil
+			var duration float64
+			if res.Info.Duration != nil {
+				duration = *res.Info.Duration / 1000
+				ask.TranscriptionSeconds = &duration
 			}
-			out, _ := json.Marshal(map[string]string{"text": text})
-			return out, "application/json", 0, 0, nil
-		}}, ""
+			out, ctype := transcript(format, h.Language, res.Result.Text, &duration)
+			return out, ctype, 0, 0, nil
+		}}
+	return &ask, ""
 }
 
 // wavInfo is a WAV file's channels, bits a sample and rate.

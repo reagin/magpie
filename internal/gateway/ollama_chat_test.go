@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/provider"
 )
 
 // ollamaUpstream is a Chat Completions provider that keeps each request
@@ -153,6 +154,97 @@ func TestOllamaChatStreams(t *testing.T) {
 	last := lines[len(lines)-1]
 	if !last.Get("done").Bool() || last.Get("done_reason").String() != "stop" || last.Get("prompt_eval_count").Int() != 11 || last.Get("eval_count").Int() != 7 || last.Get("message.content").String() != "" {
 		t.Errorf("done line %s", last.Raw)
+	}
+}
+
+func TestOllamaToolResultsMustMatchPendingCalls(t *testing.T) {
+	fresh(t)
+	var got []string
+	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
+	h := lanGuard(New().Handler())
+	const history = `{"model":"plan/seer","stream":false,"messages":[{"role":"user","content":"Look up the temperature"},` +
+		`{"role":"assistant","tool_calls":[{"id":"call_local","function":{"name":"get_temperature","arguments":{}}}]},`
+	for _, tt := range []struct{ name, result string }{
+		{"unknown ID", `{"role":"tool","tool_call_id":"unknown","content":"22"}`},
+		{"unknown name", `{"role":"tool","tool_name":"get_humidity","content":"22"}`},
+		{"duplicate result", `{"role":"tool","tool_call_id":"call_local","content":"22"},{"role":"tool","tool_call_id":"call_local","content":"24"}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := ollamaCall(t, h, "/api/chat", history+tt.result+`]}`)
+			if w.Code != http.StatusBadRequest || !gjson.Get(w.Body.String(), "error").Exists() {
+				t.Fatalf("chat: %d %s", w.Code, w.Body)
+			}
+		})
+	}
+	if len(got) != 0 {
+		t.Fatalf("invalid histories reached upstream %d times", len(got))
+	}
+}
+
+func TestOllamaParallelToolResultsKeepImagesAfterTheResultGroup(t *testing.T) {
+	fresh(t)
+	var got []string
+	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
+	h := lanGuard(New().Handler())
+	w := ollamaCall(t, h, "/api/chat", `{"model":"plan/seer","stream":false,"messages":[`+
+		`{"role":"user","content":"look up two maps"},`+
+		`{"role":"assistant","tool_calls":[{"id":"map_a","function":{"name":"get_map","arguments":{"x":1}}},{"id":"map_b","function":{"name":"get_map","arguments":{"x":2}}}]},`+
+		`{"role":"tool","tool_call_id":"map_b","content":"second map","images":["data:image/png;base64,Yg=="]},`+
+		`{"role":"tool","tool_call_id":"map_a","content":"first map","images":["data:image/png;base64,YQ=="]}]}`)
+	if w.Code != http.StatusOK || len(got) != 1 {
+		t.Fatalf("chat: %d %s, %d upstream requests", w.Code, w.Body, len(got))
+	}
+	messages := gjson.Get(got[0], "messages")
+	for field, want := range map[string]string{
+		"2.tool_call_id": "map_b", "3.tool_call_id": "map_a", "4.role": "user",
+		"4.content.0.image_url.url": "data:image/png;base64,Yg==", "4.content.1.image_url.url": "data:image/png;base64,YQ==",
+	} {
+		if value := messages.Get(field).String(); value != want {
+			t.Errorf("messages.%s = %q, want %q (sent %s)", field, value, want, messages.Raw)
+		}
+	}
+}
+
+func TestOllamaToolResultsMatchCallsSplitAcrossAssistantMessages(t *testing.T) {
+	fresh(t)
+	var got []string
+	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
+	h := lanGuard(New().Handler())
+	w := ollamaCall(t, h, "/api/chat", `{"model":"plan/seer","stream":false,"messages":[`+
+		`{"role":"user","content":"look up two temperatures"},`+
+		`{"role":"assistant","tool_calls":[{"id":"call_a","function":{"name":"get_temperature","arguments":{"city":"A"}}}]},`+
+		`{"role":"assistant","tool_calls":[{"id":"call_b","function":{"name":"get_temperature","arguments":{"city":"B"}}}]},`+
+		`{"role":"tool","tool_call_id":"call_a","content":"22"},`+
+		`{"role":"tool","tool_call_id":"call_b","content":"24"}]}`)
+	if w.Code != http.StatusOK || len(got) != 1 {
+		t.Fatalf("chat: %d %s, %d upstream requests", w.Code, w.Body, len(got))
+	}
+	results := make(map[string]string)
+	for _, message := range gjson.Get(got[0], "messages").Array() {
+		if message.Get("role").String() == "tool" {
+			results[message.Get("tool_call_id").String()] = message.Get("content").String()
+		}
+	}
+	if len(results) != 2 || results["call_a"] != "22" || results["call_b"] != "24" {
+		t.Fatalf("results %v, want both actual tool results", results)
+	}
+}
+
+func TestOllamaLateToolResultUsesExplicitID(t *testing.T) {
+	upstream := &fake{t: t, ctype: "application/json", reply: `{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}`}
+	setup(t, provider.Anthropic, upstream)
+	h := lanGuard(New().Handler())
+	const history = `{"model":"fake/m1","stream":false,"messages":[` +
+		`{"role":"user","content":"look up A"},` +
+		`{"role":"assistant","tool_calls":[{"id":"call_a","function":{"name":"lookup","arguments":{}}}]},` +
+		`{"role":"user","content":"continue"},{"role":"assistant","content":"still waiting"},`
+	w := ollamaCall(t, h, "/api/chat", history+`{"role":"tool","tool_call_id":"call_a","content":"actual late result"}]}`)
+	if w.Code != http.StatusOK || !strings.Contains(string(upstream.got), "actual late result") {
+		t.Fatalf("chat: %d %s, upstream: %s", w.Code, w.Body, upstream.got)
+	}
+	w = ollamaCall(t, h, "/api/chat", history+`{"role":"tool","tool_name":"lookup","content":"unmatched result"}]}`)
+	if w.Code != http.StatusBadRequest || strings.Contains(string(upstream.got), "unmatched result") {
+		t.Fatalf("chat: %d %s, upstream: %s", w.Code, w.Body, upstream.got)
 	}
 }
 

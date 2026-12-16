@@ -94,7 +94,7 @@ type Route struct {
 	Session       string       `json:"session,omitempty"`       // the client's session id, never inferred from its model or account
 	TitleLink     *TitleLink   `json:"titleLink,omitempty"`     // digests only; display evidence, never account affinity
 	ParentMatched bool         `json:"parentMatched,omitempty"` // parent inferred for this view, not supplied by Codex
-	Usage         []RouteUsage `json:"usage,omitempty"`         // token tiers of billable tries; priced when read
+	Usage         []RouteUsage `json:"usage,omitempty"`         // pricing inputs and measured costs of billable tries
 	Kind          string       `json:"kind,omitempty"`          // what the call is for, as Call's
 	For           *CallFor     `json:"for,omitempty"`           // the request it was made for, as Call's
 	Model         string       `json:"model"`                   // as the agent asked
@@ -252,6 +252,9 @@ type RouteUsage struct {
 	// credits (WorkBuddy's usage.credit, #2512), the Routing page's as
 	// the Usage page's; nil when it said none (jiabubu on Discord)
 	Credits *float64 `json:"credits,omitempty"`
+	// OwnCost keeps the measured media charge, including a known zero.
+	OwnCost  *float64 `json:"cost,omitempty"`
+	Endpoint string   `json:"endpoint,omitempty"`
 	// Tier and TierServed: the service tier the try went out at and the
 	// one its reply said it ran at, as the ledger's row has them
 	// (usage.Record.TierSent, TierServed): a Fast or Ultrafast call costs
@@ -266,7 +269,7 @@ type RouteUsage struct {
 func (u RouteUsage) PricingRecord(at time.Time) usage.Record {
 	return usage.Record{Time: at, Provider: u.Provider, ProviderKeyID: u.ProviderKeyID, Model: u.Model, Input: u.Input,
 		Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Reasoning: u.Reasoning,
-		TierSent: u.Tier, TierServed: u.TierServed}
+		TierSent: u.Tier, TierServed: u.TierServed, Endpoint: u.Endpoint, OwnCost: u.OwnCost}
 }
 
 // GroupRef is the routing group a request asked for.

@@ -206,7 +206,8 @@ func dashScopeTranscription(h Hearing, p provider.Provider, model string) (*medi
 		}}}}},
 		"parameters": params,
 	})
-	return &media.Ask{URL: media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation", Body: body, Proto: provider.Chat,
+	var ask media.Ask
+	ask = media.Ask{URL: media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation", Body: body, Proto: provider.Chat,
 		Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 			var res struct {
 				Output struct {
@@ -221,7 +222,7 @@ func dashScopeTranscription(h Hearing, p provider.Provider, model string) (*medi
 					} `json:"choices"`
 				} `json:"output"`
 				Usage struct {
-					Duration float64 `json:"duration"`
+					Duration *float64 `json:"duration"`
 				} `json:"usage"`
 			}
 			if json.Unmarshal(b, &res) != nil {
@@ -240,16 +241,15 @@ func dashScopeTranscription(h Hearing, p provider.Provider, model string) (*medi
 				}
 				return nil, "", 0, 0, fmt.Errorf("the answer has no transcript: %.200s", b)
 			}
-			switch format {
-			case "text":
-				return []byte(text), "text/plain; charset=utf-8", 0, 0, nil
-			case "verbose_json":
-				out, _ := json.Marshal(map[string]any{"task": "transcribe", "language": h.Language, "duration": res.Usage.Duration, "text": text, "segments": []any{}})
-				return out, "application/json", 0, 0, nil
+			ask.TranscriptionSeconds = res.Usage.Duration
+			var duration float64
+			if res.Usage.Duration != nil {
+				duration = *res.Usage.Duration
 			}
-			out, _ := json.Marshal(map[string]string{"text": text})
-			return out, "application/json", 0, 0, nil
-		}}, ""
+			out, ctype := transcript(format, h.Language, text, &duration)
+			return out, ctype, 0, 0, nil
+		}}
+	return &ask, ""
 }
 
 // chatContentText is a chat message's content as text: a string, or its

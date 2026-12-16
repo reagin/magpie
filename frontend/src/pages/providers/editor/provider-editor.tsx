@@ -62,7 +62,7 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
   const [draft, setDraft] = useState<Draft>(() => (copy ? { ...base, id: slug(`${p.name} copy`), name: `${p.name} 副本` } : base));
   const set = (d: Partial<Draft>) => setDraft((x) => ({ ...x, ...d }));
   const dirty = copy || !same(draft, base);
-  const [adv, setAdv] = useState(() => advancedSet(base, takesBalanceQuery(p, custom)));
+  const [adv, setAdv] = useState(() => base.noQueue || advancedSet(base, takesBalanceQuery(p, custom)));
   const [more, setMore] = useState(() => endpointsSet(base));
   const [say, setSay] = useState<Say | null>(null);
   // the field a Save stopped at, a new object each Save so a second one focuses it again

@@ -225,7 +225,9 @@ func (s *Server) drawWorkBuddy(ctx context.Context, p provider.Provider, model s
 			b = env.Data
 		}
 	}
-	return imagegen.ReadAnswer(s.media(), p, url, b, code)
+	out, code, err := imagegen.ReadAnswer(s.media(), p, url, b, code)
+	out.SentModel = target
+	return out, code, err
 }
 
 // wbImageModel is an image or video model a WorkBuddy config lists, a

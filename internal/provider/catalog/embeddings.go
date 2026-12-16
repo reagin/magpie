@@ -22,8 +22,8 @@ import (
 	"sync/atomic"
 )
 
-// EmbeddingsPath is where Sync keeps models.dev's v2 embedding models,
-// beside its provider catalog.
+// EmbeddingsPath is where Sync keeps models.dev's filtered v2 catalog,
+// beside its provider catalog. The filename predates media pricing.
 func EmbeddingsPath() string {
 	return filepath.Join(filepath.Dir(CachePath()), "embeddings.json")
 }
@@ -32,11 +32,13 @@ func EmbeddingsPath() string {
 // embedding models, answered or not (labsTried).
 var embeddingsTried atomic.Bool
 
-// embeddingsURL is v2's embedding models beside the provider catalog
+const v2ModelTypes = "embedding,image,video,transcription,speech"
+
+// embeddingsURL is the filtered v2 catalog beside the provider catalog
 // modelsDevURL names, or "" when it names none (a test's own server root).
 func embeddingsURL() string {
 	if base, ok := strings.CutSuffix(modelsDevURL, "/api.json"); ok {
-		return base + "/experimental/v2.0/api.json?type=embedding"
+		return base + "/experimental/v2.0/api.json?type=" + v2ModelTypes
 	}
 	return ""
 }
@@ -63,27 +65,29 @@ type v2Model struct {
 		Context int `json:"context"`
 		Output  int `json:"output"`
 	} `json:"limit"`
-	Cost *struct {
-		Text *struct {
-			Input  *v2Part `json:"input"`
-			Output *v2Part `json:"output"`
-		} `json:"text"`
-	} `json:"cost"`
+	Cost map[string]json.RawMessage `json:"cost"`
+}
+
+type v2IO struct {
+	Input  *v2Part `json:"input"`
+	Output *v2Part `json:"output"`
 }
 
 type v2Part struct {
-	Price *float64 `json:"price"`
-	Unit  string   `json:"unit"`
+	Price     *float64     `json:"price"`
+	Unit      string       `json:"unit"`
+	Overrides []v2Override `json:"overrides"`
 }
 
 // price is the model's text price a million tokens: its input's, and its
 // output's or none. A model priced by another unit (Vertex's per
 // character), or with no input price, has none here.
 func (m v2Model) price() (*Price, bool) {
-	if m.Cost == nil || m.Cost.Text == nil {
+	var text v2IO
+	if json.Unmarshal(m.Cost["text"], &text) != nil {
 		return nil, false
 	}
-	in, out := m.Cost.Text.Input, m.Cost.Text.Output
+	in, out := text.Input, text.Output
 	if in == nil || in.Price == nil || in.Unit != "" || *in.Price < 0 {
 		return nil, false
 	}
@@ -148,7 +152,7 @@ func addEmbeddings(all map[string]mdProvider, v2 map[string]v2Provider) {
 	}
 }
 
-// syncEmbeddings fetches v2's embedding models into EmbeddingsPath,
+// syncEmbeddings fetches the filtered v2 catalog into EmbeddingsPath,
 // written whole through a rename. A failed fetch, or an answer that isn't
 // a catalog, keeps the one kept before.
 func syncEmbeddings(ctx context.Context) (bool, error) {
@@ -181,12 +185,13 @@ func syncEmbeddings(ctx context.Context) (bool, error) {
 	return keepFetched(EmbeddingsPath(), b)
 }
 
-// embeddingsMissing is labsMissing for the v2 embedding models: a catalog
-// kept before magpie read them has them fetched at once, not a day later.
+// embeddingsMissing also detects older v2 caches containing only embeddings.
 func embeddingsMissing() bool {
 	if embeddingsTried.Load() || embeddingsURL() == "" || Source() != CachePath() {
 		return false
 	}
-	_, err := os.Stat(EmbeddingsPath())
-	return err != nil
+	if _, err := os.Stat(EmbeddingsPath()); err != nil {
+		return true
+	}
+	return !loadedMedia().hasModels
 }

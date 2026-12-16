@@ -227,7 +227,7 @@ func finishGatewayModels(s *GatewaySession) {
 	})
 	for _, m := range s.Models {
 		s.Cost += m.Cost
-		if !m.Priced && m.Input+m.Output > 0 {
+		if !m.Priced {
 			s.Unpriced++
 		}
 	}
@@ -546,14 +546,8 @@ func countGateway(blocks []*rowChunk, since time.Time, nativeKeys map[string]boo
 			s.Last = end
 		}
 		p := priceOf(r)
-		cost, priced := 0.0, true
-		if r.Input+r.Output > 0 {
-			if p == nil {
-				priced = false
-			} else {
-				cost = r.CostAt(*p)
-			}
-		}
+		cost, priced := r.pricedCost(p)
+		priced = priced || !r.billable()
 		tokens := sessions.Tokens{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, CacheWrite1h: r.CacheWrite1h}
 		model := r.Model // priced above by the id it was made under
 		if alias != nil {
@@ -606,12 +600,9 @@ func (m *GatewayModel) addRecord(r Record, p *catalog.Price) {
 	m.CacheRead += r.CacheRead
 	m.CacheWrite += r.CacheWrite
 	m.CacheWrite1h += r.CacheWrite1h
-	if r.Input+r.Output == 0 {
-		return
-	}
-	if p == nil {
+	if cost, ok := r.pricedCost(p); ok {
+		m.Cost += cost
+	} else if r.billable() {
 		m.Priced = false
-		return
 	}
-	m.Cost += r.CostAt(*p)
 }

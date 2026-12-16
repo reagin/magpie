@@ -153,9 +153,8 @@ func TestTraceNamesMovedAccount(t *testing.T) {
 	}
 }
 
-// A failed tool result reaches the plugins of Devin and Qoder as their
-// built-ins sent it, "Error: " first, and Cursor's as is_error, which its
-// plugin reads; no other chat upstream is told either.
+// Chat tool results carry failures in their text. Cursor's plugin can
+// consume is_error directly and receives the original result text.
 func TestPluginToolFailureSaid(t *testing.T) {
 	failed := &Request{
 		Request: ir.Request{
@@ -179,18 +178,13 @@ func TestPluginToolFailureSaid(t *testing.T) {
 		t.Fatalf("%s: no tool message in %v", host, m.Messages)
 		return nil
 	}
-	for _, host := range []string{"devin", "qoder", "qoder-cn"} {
+	for _, host := range []string{"devin", "qoder", "qoder-cn", "api.openai.com", "api.deepseek.com", "zed", provider.CommandCodePlanID} {
 		if got := tool(host); got["content"] != "Error: exit status 1" || got["is_error"] != nil {
 			t.Errorf("%s: %v", host, got)
 		}
 	}
 	if got := tool("cursor"); got["content"] != "exit status 1" || got["is_error"] != true {
 		t.Errorf("cursor: %v", got)
-	}
-	for _, host := range []string{"api.openai.com", "api.deepseek.com", "zed", provider.CommandCodePlanID} {
-		if got := tool(host); got["content"] != "exit status 1" || got["is_error"] != nil {
-			t.Errorf("%s: %v", host, got)
-		}
 	}
 }
 

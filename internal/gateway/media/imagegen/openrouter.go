@@ -22,13 +22,16 @@ func DrawOpenRouter(ctx context.Context, tr Transport, p provider.Provider, mode
 		return Drawn{}, http.StatusBadRequest, errors.New("OpenRouter's images API does not support a markup layer")
 	}
 	body, _ := json.Marshal(OpenRouterReq(model, d))
-	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+	sent := provider.UpstreamName(p, model)
+	body = fastjson.WithModel(body, sent)
 	url := strings.TrimRight(p.Base(provider.Chat), "/") + "/images"
 	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
 		return Drawn{}, code, err
 	}
-	return ReadAnswer(tr, p, url, b, code)
+	out, code, err := ReadAnswer(tr, p, url, b, code)
+	out.SentModel = sent
+	return out, code, err
 }
 
 // OpenRouterReq is d as OpenRouter's Image API takes it.

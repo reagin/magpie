@@ -124,7 +124,8 @@ func geminiSpeech(req map[string]json.RawMessage, p provider.Provider, model str
 			"speechConfig":       map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": geminiVoice(str("voice"))}}},
 		},
 	}
-	path := provider.GeminiPath(p.GeminiURLModel(model, model), false)
+	sent := p.GeminiURLModel(model, model)
+	path := provider.GeminiPath(sent, false)
 	if p.GeminiRelay() {
 		ask["model"] = provider.GeminiPathModel(path)
 	}
@@ -132,8 +133,9 @@ func geminiSpeech(req map[string]json.RawMessage, p provider.Provider, model str
 	url := base + path
 	if p.IsVertex() {
 		url = base + provider.VertexWholePath(model)
+		sent = model
 	}
-	return &media.Ask{URL: url, Body: body, Proto: provider.Gemini, Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
+	return &media.Ask{URL: url, Body: body, Proto: provider.Gemini, SentModel: sent, Answer: func(_ context.Context, b []byte) ([]byte, string, int, int, error) {
 		return geminiAudio(b, format == "pcm")
 	}}, ""
 }

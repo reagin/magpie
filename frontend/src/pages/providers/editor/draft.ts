@@ -45,6 +45,7 @@ export type Draft = {
   // Advanced
   passErrors: boolean;
   streamOff: boolean;
+  socket: "" | "auto" | "on" | "off";
   fallback: string[];
   contexts: string;
   outputs: string;
@@ -56,6 +57,7 @@ export type Draft = {
   maxSessions: string;
   queueLimit: string;
   queueWait: string;
+  noQueue: boolean;
   firstToken: string;
   priceRate: string;
   topUpRate: string;
@@ -113,6 +115,8 @@ type Extra = {
   iconFrom?: string;
   passErrors?: boolean;
   streamOff?: boolean;
+  socket?: Draft["socket"];
+  takesSocket?: boolean;
   contexts?: Record<string, number>;
   outputs?: Record<string, number>;
   compacts?: Record<string, number>;
@@ -123,6 +127,7 @@ type Extra = {
   maxSessions?: number;
   queueLimit?: number;
   queueWait?: number;
+  noQueue?: boolean;
   firstToken?: number;
   priceRate?: number;
   topUpRate?: number;
@@ -253,10 +258,11 @@ export function draftOf(p: EditorProvider): Draft {
     key: "", api: baseAPIOf(p),
     chosen: pickedOf(p), none: !!p.noModels, best: !!p.bestInFamily, free: !!p.freeOnly, picking: false, typed: "",
     unlisted: !!p.unlisted, listOff: !!p.listOff, icon: p.icon ?? "", iconFrom: p.iconFrom ?? "",
-    passErrors: !!p.passErrors, streamOff: !!p.streamOff, fallback: [...(p.fallback ?? [])],
+    passErrors: !!p.passErrors, streamOff: !!p.streamOff, socket: p.socket ?? "", fallback: [...(p.fallback ?? [])],
     contexts: contextsText(p.contexts), outputs: contextsText(p.outputs), maxImages: maxImagesText(p.maxImages), compacts: contextsText(p.compacts),
     concurrency: num(p.maxConcurrency, true), maxAccounts: num(p.maxAccounts, true), maxRPM: num(p.maxRPM), maxSessions: num(p.maxSessions),
     queueLimit: num(p.queueLimit), queueWait: num(p.queueWait), firstToken: num(p.firstToken), priceRate: num(p.priceRate), topUpRate: num(p.topUpRate),
+    noQueue: p.noQueue ?? false,
     countFree: !!p.countFree, billing: p.billing ?? "",
     balanceURL: p.balanceURL ?? "", balancePath: p.balancePath ?? "", balanceMethod: p.balanceMethod ?? "", balanceToken: "",
     headers: Object.entries(p.headers ?? {}), extraBody: p.extraBody && Object.keys(p.extraBody).length ? JSON.stringify(p.extraBody, null, 2) : "",
@@ -403,6 +409,7 @@ export function saveBody(p: EditorProvider, d: Draft, custom: boolean): { body?:
     passUserAgent: d.passUserAgent,
   });
   if (p.takesPassErrors ?? custom) body.passErrors = d.passErrors;
+  if (d.socket || p.socket) body.socket = d.socket;
   // a custom provider's image and video address, sent once changed: left
   // out, the saved one stays
   if (custom && (d.mediaURL.trim() !== (p.mediaURL ?? "") || d.mediaAPI !== (p.mediaAPI ?? ""))) Object.assign(body, { mediaURL: d.mediaURL.trim(), mediaAPI: d.mediaAPI });
@@ -430,8 +437,10 @@ export function saveBody(p: EditorProvider, d: Draft, custom: boolean): { body?:
   const accounts = wholeOf(d.maxAccounts, 1000);
   if (accounts === undefined) return { error: { field: "max-accounts", message: "同时使用的账号数：0 到 1000 的整数" } };
   body.maxAccounts = accounts;
+  body.noQueue = d.noQueue;
   for (const [k, max, label] of [["queueLimit", 10000, "排队上限"], ["queueWait", 3600, "排队等待"], ["firstToken", 600, "迟迟不出字"], ["maxRPM", 10000, "每分钟请求数"], ["maxSessions", 1000, "同时会话数"]] as const) {
-    const v = wholeOf(d[k], max);
+    const value = d.noQueue && (k === "queueLimit" || k === "queueWait") ? String(p[k] ?? "") : d[k];
+    const v = wholeOf(value, max);
     if (v === undefined) return { error: { field: k, message: `${label}：0 到 ${max} 的整数` } };
     body[k] = v ?? 0;
   }

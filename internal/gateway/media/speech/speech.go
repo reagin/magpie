@@ -2,6 +2,9 @@ package speech
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/provider"
@@ -23,17 +26,22 @@ func SpeakAt(tr media.Transport, req map[string]json.RawMessage, p provider.Prov
 	return geminiSpeech(req, p, model)
 }
 
-// HearAt asks a DashScope plan's qwen-audio ASR model on its own API,
-// and a Volcengine Agent Plan's at openspeech (volcengine.go); any
-// other is asked at OpenAI's /audio/transcriptions as the form came.
+// HearAt adapts native transcription APIs. Other providers receive the
+// OpenAI multipart form as sent.
 func HearAt(h Hearing, p provider.Provider, model string) (*media.Ask, string) {
 	if res := VolcResource(p, model, catalog.ServesTranscription); res != "" {
 		return volcTranscription(h, p, res)
 	}
-	if !DashScopeAudio(p, model, catalog.ServesTranscription) {
-		return nil, ""
+	if DashScopeAudio(p, model, catalog.ServesTranscription) {
+		return dashScopeTranscription(h, p, model)
 	}
-	return dashScopeTranscription(h, p, model)
+	if p.TranscribesCodex() && catalog.ServesOf(p.OwnModelID(model)) == catalog.ServesTranscription {
+		return codexTranscription(h, p)
+	}
+	if base := xiaomiASRBase(p, model); base != "" {
+		return xiaomiTranscription(h, base, p.OwnModelID(model))
+	}
+	return nil, ""
 }
 
 // Hearing is a transcription request as the vendors' own shapes read it:
@@ -42,4 +50,42 @@ func HearAt(h Hearing, p provider.Provider, model string) (*media.Ask, string) {
 type Hearing struct {
 	Op, Language, Format string
 	File                 func() (audio []byte, name, ctype string, err error)
+}
+
+func (h Hearing) nativeFormat(vendor string) (format, refusal string) {
+	if h.Op == "translations" {
+		return "", vendor + " makes no translation: ask /v1/audio/transcriptions"
+	}
+	format = strings.ToLower(strings.TrimSpace(h.Format))
+	switch format {
+	case "", "json", "text", "verbose_json":
+		return format, ""
+	}
+	return "", fmt.Sprintf("response_format %q isn't supported by %s: use json (the default), text or verbose_json", h.Format, vendor)
+}
+
+func (h Hearing) nativeFile() (audio []byte, name, ctype string, err error) {
+	audio, name, ctype, err = h.File()
+	if err == nil && len(audio) == 0 {
+		err = errors.New(`the form has no "file": send the audio as its file part`)
+	}
+	return
+}
+
+// transcript returns the requested OpenAI response shape. The language is
+// the request's hint, and duration is present when the vendor reports it.
+func transcript(format, language, text string, duration *float64) ([]byte, string) {
+	switch format {
+	case "text":
+		return []byte(text), "text/plain; charset=utf-8"
+	case "verbose_json":
+		out := map[string]any{"task": "transcribe", "language": language, "text": text, "segments": []any{}}
+		if duration != nil {
+			out["duration"] = *duration
+		}
+		b, _ := json.Marshal(out)
+		return b, "application/json"
+	}
+	b, _ := json.Marshal(map[string]string{"text": text})
+	return b, "application/json"
 }

@@ -244,30 +244,35 @@ func minimaxDrawBody(model string, d Drawing) ([]byte, error) {
 }
 
 func drawMiniMax(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
+	sent := provider.UpstreamName(p, model)
 	if minimaxH3Image(model) {
 		body, path, err := MinimaxH3Body(model, d)
 		if err != nil {
 			return Drawn{}, http.StatusBadRequest, err
 		}
-		body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+		body = fastjson.WithModel(body, sent)
 		url := media.MiniMax.Root(p) + path
 		b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 		if err != nil {
 			return Drawn{}, code, err
 		}
-		return ReadAnswer(tr, p, url, b, code)
+		out, code, err := ReadAnswer(tr, p, url, b, code)
+		out.SentModel = sent
+		return out, code, err
 	}
 	body, err := minimaxDrawBody(model, d)
 	if err != nil {
 		return Drawn{}, http.StatusBadRequest, err
 	}
-	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+	body = fastjson.WithModel(body, sent)
 	url := media.MiniMax.Root(p) + "/v1/image_generation"
 	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
 		return Drawn{}, code, minimaxDrawError(code, b, err)
 	}
-	return readMiniMaxDrawing(tr, url, b, code)
+	out, code, err := readMiniMaxDrawing(tr, url, b, code)
+	out.SentModel = sent
+	return out, code, err
 }
 
 // minimaxDrawWhy is what a MiniMax error code means for a drawing, and the

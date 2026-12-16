@@ -91,8 +91,9 @@ func (sr *sideRoute) tryAt(c candidate, at time.Time) func(status int, err error
 }
 
 // end ends the route as the request ended: p and model the ones that had
-// it last, u what they counted. A route ends once; a second end is a no-op.
-func (sr *sideRoute) end(p provider.Provider, model string, status int, err error, u ir.Usage) {
+// it last, u what they counted, and cost the measured media charge, if known.
+// A route ends once; a second end is a no-op.
+func (sr *sideRoute) end(p provider.Provider, model string, status int, err error, u ir.Usage, endpoint string, cost *float64) {
 	if sr == nil {
 		return
 	}
@@ -113,6 +114,13 @@ func (sr *sideRoute) end(p provider.Provider, model string, status int, err erro
 			t.Error = err.Error()
 		}
 		t.Usage = routeUsage(t.Provider, model, keyID, u, "", "")
+		if cost != nil && u.Input+u.Output == 0 {
+			t.Usage = append(t.Usage, RouteUsage{Provider: t.Provider, Model: model, ProviderKeyID: keyID})
+		}
+		if len(t.Usage) > 0 {
+			last := &t.Usage[len(t.Usage)-1]
+			last.Endpoint, last.OwnCost = endpoint, cost
+		}
 	})
 }
 

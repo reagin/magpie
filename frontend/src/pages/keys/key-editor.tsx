@@ -18,7 +18,7 @@ import { shareOf } from "./key-facts";
 const maxLimits = 5;
 const at = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-type Draft = { name: string; limits: LimitDraft[]; cacheReads: boolean; end: string; at: string };
+type Draft = { name: string; limits: LimitDraft[]; cacheReads: boolean; end: string; at: string; noQueue: boolean };
 
 function draftOfKey(k?: GatewayKey): Draft {
   const ls = k ? limitsOf(k) : [];
@@ -28,6 +28,7 @@ function draftOfKey(k?: GatewayKey): Draft {
     cacheReads: ls.some((l) => l.cacheReads),
     end: k?.expires ?? "",
     at: k?.maxConcurrency ? String(k.maxConcurrency) : "",
+    noQueue: k?.noQueue ?? false,
   };
 }
 
@@ -140,6 +141,8 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
   const [busy, setBusy] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const dirty = JSON.stringify(d) !== JSON.stringify(initial);
+  const most = d.at.trim() ? Number(d.at) : 0;
+  const validConcurrency = Number.isInteger(most) && most >= 0 && most <= 1000;
   const set = (c: Partial<Draft>) => setD((x) => ({ ...x, ...c }));
 
   const fault = (field: string, message: string) => {
@@ -167,14 +170,13 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
     if (!name) return fault("name", "先起个名字");
     const limits = limitsFrom(d.limits, d.cacheReads);
     if (!Array.isArray(limits)) return fault(limits.field, limits.message);
-    const most = d.at.trim() ? Number(d.at) : 0;
-    if (!Number.isInteger(most) || most < 0 || most > 1000) return fault("at-once", "同时请求是 0 到 1000 之间的整数，留空不限");
+    if (!validConcurrency) return fault("at-once", "同时请求是 0 到 1000 之间的整数，留空不限");
     const expires = d.end || null;
     setSay(null);
     setBusy(true);
     try {
       if (!k) {
-        const st = await changeGatewayKey("add-key", { name, limits, expires, maxConcurrency: most });
+        const st = await changeGatewayKey("add-key", { name, limits, expires, maxConcurrency: most, noQueue: d.noQueue });
         keep(st.keys);
         onAdded(name, st.secret ?? "");
         return;
@@ -183,7 +185,9 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
       if (name !== initial.name) st = await changeGatewayKey("rename-key", { key: k.id, name });
       if (JSON.stringify([d.limits, d.cacheReads]) !== JSON.stringify([initial.limits, initial.cacheReads])) st = await changeGatewayKey("limits-key", { key: k.id, limits });
       if (d.end !== initial.end) st = await changeGatewayKey("expires-key", { key: k.id, expires });
-      if (d.at !== initial.at) st = await changeGatewayKey("concurrency-key", { key: k.id, maxConcurrency: most });
+      if (d.at !== initial.at || d.noQueue !== initial.noQueue) {
+        st = await changeGatewayKey("concurrency-key", { key: k.id, maxConcurrency: most, noQueue: d.noQueue !== initial.noQueue ? d.noQueue : undefined });
+      }
       if (st) keep(st.keys);
       onClose();
     } catch (e) {
@@ -234,8 +238,11 @@ function Editor({ k, onClose, onAdded, onRemove }: Props) {
       <Field label="到期" hint="到期后密钥停用，仍留在列表里，改到更晚的日期即可继续使用">
         <EndPicker value={d.end} onChange={(end) => { set({ end }); typed(); }} />
       </Field>
-      <Field label="同时请求" htmlFor="at-once" hint="这个密钥同一时间最多发出几个请求，多出的排队依次发出">
-        <UnitInput id="at-once" data-field="at-once" inputMode="numeric" unit="个" placeholder="不限" value={d.at} onChange={(e) => set({ at: e.target.value })} />
+      <Field label="同时请求" htmlFor="at-once" hint={d.noQueue && most > 0 ? "达到上限时立即返回 429" : "达到上限时排队，按顺序发出；留空不限"}>
+        <div className="flex items-center gap-2.5">
+          <UnitInput id="at-once" data-field="at-once" inputMode="numeric" unit="个" placeholder="不限" className="flex-1" value={d.at} onChange={(e) => set({ at: e.target.value })} />
+          {validConcurrency && most > 0 && <Tick className="shrink-0 whitespace-nowrap" checked={d.noQueue} onChange={(noQueue) => set({ noQueue })} title="达到上限时立即返回 429">不排队</Tick>}
+        </div>
       </Field>
     </EditorShell>
   );

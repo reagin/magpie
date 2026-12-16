@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -199,10 +200,9 @@ func anotherMagpieAddedByHand(t *testing.T, held bool) {
 // The marker comes by wire: the other magpie's keyLimited answers a 429
 // with remoteKeyLimitHeader, and what reaches restAfterMarked here is what
 // the relay kept of the upstream reply. The key's own limit there rests
-// the whole remote, not the model it was asked for — the opposite of that
-// model's own rate limit, which rests it alone
-// (TestRemoteMagpieQuotaRestsTheModel). So asked again, the remote's
-// models are behind the next member, neither of them asked.
+// the whole remote, while an unmarked rate limit rests just its model.
+// A timed key rest skips the remaining models on that remote in the same
+// turn and keeps them out of subsequent turns until the rest expires.
 func TestRemoteMagpieKeyLimitRestsTheRemote(t *testing.T) {
 	fresh(t)
 	forgetSinks(t)
@@ -236,19 +236,25 @@ func TestRemoteMagpieKeyLimitRestsTheRemote(t *testing.T) {
 	}))
 	t.Cleanup(remote.Close)
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "k",
-		Chat: remote.URL + "/v1", Models: []string{"glm/glm-5", "kimi/kimi-k3"}}); err != nil {
+		Chat: remote.URL + "/v1", Models: []string{"kimi/kimi-k3", "glm/glm-5", "qwen/qwen-3"}}); err != nil {
 		t.Fatal(err)
 	}
 	other := &keyed{}
 	serveOn(t, "other", "ko", []string{"m"}, other)
-	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"office/glm/glm-5", "office/kimi/kimi-k3", "other/m"}, Routing: provider.Ordered}); err != nil {
+	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"office/kimi/kimi-k3", "office/glm/glm-5", "office/qwen/qwen-3", "other/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
 	s := New()
-	// neither of the remote's models answers: the turn goes to the next
-	// member
+	// Kimi's model limit leaves GLM ready. GLM's timed key limit skips
+	// Qwen and sends the turn to the next provider (#10022).
 	if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from ko") {
 		t.Fatalf("the remote's key limit and its model's rate limit: %d %s", code, body)
+	}
+	mu.Lock()
+	firstAsked := slices.Clone(asked)
+	mu.Unlock()
+	if want := []string{"kimi/kimi-k3", "glm/glm-5"}; !slices.Equal(firstAsked, want) {
+		t.Errorf("first turn asked %v; want %v", firstAsked, want)
 	}
 	// the key's own limit there rests the remote whole; kimi's own rate
 	// limit rests kimi alone
@@ -261,12 +267,16 @@ func TestRemoteMagpieKeyLimitRestsTheRemote(t *testing.T) {
 	if _, ok := restOf("office/kimi/kimi-k3"); !ok {
 		t.Errorf("kimi's own rate limit there didn't rest kimi alone: %v", rests())
 	}
-	// asked again, the remote sits out whole: neither model is
+	// The remote sits out the next turn entirely.
 	mu.Lock()
 	asked = nil
 	mu.Unlock()
-	if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from ko") || len(asked) != 0 {
-		t.Fatalf("the remote's models were asked %v after its key limit: %d %s", asked, code, body)
+	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+	mu.Lock()
+	nextAsked := slices.Clone(asked)
+	mu.Unlock()
+	if code != 200 || !strings.Contains(body, "from ko") || len(nextAsked) != 0 {
+		t.Fatalf("second turn asked %v and returned %d %s; want only the other provider's answer", nextAsked, code, body)
 	}
 }
 

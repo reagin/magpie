@@ -37,15 +37,18 @@ func (s *Server) drawMuse(ctx context.Context, p provider.Provider, model string
 		}
 		input = []map[string]any{{"role": "user", "content": parts}}
 	}
-	body, _ := json.Marshal(map[string]any{"model": provider.UpstreamName(p, model), "input": input, "store": false})
+	sent := provider.UpstreamName(p, model)
+	body, _ := json.Marshal(map[string]any{"model": sent, "input": input, "store": false})
 	url := strings.TrimRight(p.Base(provider.Responses), "/") + "/responses"
-	return s.eachDrawing(ctx, max(d.N, 1), func(ctx context.Context) (imagegen.Drawn, int, error) {
+	out, code, err := s.eachDrawing(ctx, max(d.N, 1), func(ctx context.Context) (imagegen.Drawn, int, error) {
 		b, code, err := s.send(ctx, p, url, "application/json", body, true)
 		if err != nil {
 			return imagegen.Drawn{}, code, err
 		}
 		return readMuseAnswer(p, url, b, code)
 	})
+	out.SentModel = sent
+	return out, code, err
 }
 
 // readMuseAnswer is the images in a Responses answer: the

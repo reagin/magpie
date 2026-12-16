@@ -238,7 +238,10 @@ func (l *lanes) acquire(ctx context.Context, who string, limit int) (release fun
 	return release, err == nil
 }
 
-// take is acquire with at most queue waiting (0: no bound) for at most
+const noLaneQueue = -1
+
+// take is acquire with at most queue waiting (0: no bound, noLaneQueue:
+// refuse when full) for at most
 // wait (0: as long as it takes): errQueueFull, errQueueWait, or ctx's
 // error when it ended first, with no slot taken. waited is how long it
 // stood in the queue: 0 when a slot was free at once or there is no
@@ -249,6 +252,10 @@ func (l *lanes) acquire(ctx context.Context, who string, limit int) (release fun
 // which takes that one's slot): true leaves the queue with errMoved.
 func (l *lanes) take(ctx context.Context, who string, limit, queue int, wait time.Duration, move func() (bool, time.Time)) (release func(), waited time.Duration, err error) {
 	l.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		l.mu.Unlock()
+		return nil, 0, err
+	}
 	if l.m == nil {
 		l.m = map[string]*lane{}
 	}
@@ -274,7 +281,7 @@ func (l *lanes) take(ctx context.Context, who string, limit, queue int, wait tim
 		l.mu.Unlock()
 		return l.releaser(who, ln), 0, nil
 	}
-	if queue > 0 && len(ln.queue) >= queue {
+	if queue == noLaneQueue || queue > 0 && len(ln.queue) >= queue {
 		l.mu.Unlock()
 		return nil, 0, errQueueFull
 	}
@@ -529,6 +536,9 @@ func laneMessage(c candidate, err error, queued int64) string {
 	}
 	lim := c.p.LaneLimit()
 	if errors.Is(err, errQueueFull) {
+		if c.p.NoQueue {
+			return fmt.Sprintf("%s: its limit of %d concurrent requests is in use and it is set to queue none; try again shortly", c.label(), lim)
+		}
 		return fmt.Sprintf("%s: %d requests at once is its limit, and its queue is full (%d waiting); try again shortly", c.label(), lim, c.p.QueueLimit)
 	}
 	return fmt.Sprintf("%s: %d requests at once is its limit, and this one waited %.1fs for a free slot, as long as it may (%ds); try again shortly", c.label(), lim, float64(queued)/1000, c.p.QueueWait)

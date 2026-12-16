@@ -94,8 +94,7 @@ func pricedRoutes(routes []gateway.Route) []routeJSON {
 	}
 	routes = gw.ResolveTitleParents(routes)
 	out := make([]routeJSON, 0, len(routes))
-	// when the settings can't be read, no route is priced (unknown), never
-	// at the defaults' prices, which leave out any price the user set. The
+	// When settings can't be read, only recorded charges are known. The
 	// pricer reads them itself: it is in usage's ledger.go, which
 	// requests-v1.bin's key hashes (rowSource)
 	var priceOf func([]usage.Record) usage.Totals
@@ -125,15 +124,20 @@ func pricedRoutes(routes []gateway.Route) []routeJSON {
 		r.LastConvs = nil // the page names no session by them
 		r.Usage = cacheCounted(r.Usage)
 		recs := make([]usage.Record, len(r.Usage))
+		sum := usage.Totals{Calls: len(recs), Unpriced: len(recs)}
+		measured := false
 		for i, u := range r.Usage {
 			recs[i] = u.PricingRecord(r.Time)
+			if u.OwnCost != nil {
+				measured = true
+				sum.Cost += *u.OwnCost
+				sum.Unpriced--
+			}
 		}
-		sum := usage.Totals{Calls: len(recs), Unpriced: len(recs)}
 		if unread == nil {
 			sum = priceOf(recs)
 		}
-		// Old history and calls without token counts stay unknown, not free.
-		priced := sum.Calls > sum.Unpriced && sum.Input+sum.Output > 0
+		priced := sum.Calls > sum.Unpriced && (measured || sum.Input+sum.Output > 0)
 		name := ""
 		if r.Agent == "codex" {
 			id := r.Session
@@ -143,7 +147,7 @@ func pricedRoutes(routes []gateway.Route) []routeJSON {
 			name = titles[id]
 		}
 		alone := 0.0
-		if priced {
+		if priced && !measured {
 			alone = routeAlone(r.Model, recs, sum.Unpriced)
 		}
 		r.Agent = reported(r.Agent)

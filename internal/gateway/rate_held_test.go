@@ -1,11 +1,16 @@
 package gateway
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -135,6 +140,187 @@ func TestRateLimitedKeysHeldUntilTheirReset(t *testing.T) {
 				heldRetryAfter(t, rec)
 			})
 		}
+	}
+}
+
+func TestQueuedRequestRechecksTimedRateLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name, message, nextModel string
+		wantStatus, wantCalls    int
+	}{
+		{"account", "This request would exceed your account's rate limit.", "lim/sibling", 429, 1},
+		{"same model", "Rate limit reached for model limited-model", "lim/limited-model", 429, 1},
+		{"sibling model", "Rate limit reached for model limited-model", "lim/sibling", 200, 2},
+		{"group sibling", "Rate limit reached for model limited-model", "group/queued", 200, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fresh(t)
+			var calls atomic.Int32
+			entered, answer := make(chan struct{}), make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if calls.Add(1) == 1 {
+					close(entered)
+					select {
+					case <-answer:
+					case <-r.Context().Done():
+						return
+					}
+					w.Header().Set("Retry-After", "300")
+					w.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprintf(w, `{"type":"error","error":{"type":"rate_limit_error","message":%q}}`, tc.message)
+					return
+				}
+				var req struct{ Model string }
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "sibling" {
+					t.Errorf("second vendor request was for %q: %v", req.Model, err)
+				}
+				io.WriteString(w, `{"id":"message","type":"message","role":"assistant","model":"sibling","content":[{"type":"text","text":"pong"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+			}))
+			t.Cleanup(srv.Close)
+			one := 1
+			if err := provider.Save(provider.Provider{ID: "lim", Name: "lim", Anthropic: srv.URL, Models: []string{"limited-model", "sibling"}, Key: "key", MaxConcurrency: &one}); err != nil {
+				t.Fatal(err)
+			}
+			if err := provider.SaveGroup(provider.Group{ID: "queued", Name: "queued", Routing: provider.Ordered, Members: []string{"lim/limited-model", "lim/sibling"}}); err != nil {
+				t.Fatal(err)
+			}
+			s := New()
+			h := s.Handler()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			ask := func(model string) <-chan *httptest.ResponseRecorder {
+				reply := make(chan *httptest.ResponseRecorder, 1)
+				go func() {
+					body := `{"model":"` + model + `","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`
+					r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/messages", strings.NewReader(body))
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, r)
+					reply <- w
+				}()
+				return reply
+			}
+			first := ask("lim/limited-model")
+			select {
+			case <-entered:
+			case <-ctx.Done():
+				t.Fatal("first request didn't reach vendor")
+			}
+			queued := ask(tc.nextModel)
+			within(t, "second request enters the provider lane queue", func() bool {
+				for _, lane := range s.Lanes() {
+					if lane.Waiting == 1 {
+						return true
+					}
+				}
+				return false
+			})
+			close(answer)
+			if r := <-first; r.Code != http.StatusTooManyRequests {
+				t.Fatalf("first answered %d: %s", r.Code, r.Body)
+			}
+			r := <-queued
+			if n := int(calls.Load()); r.Code != tc.wantStatus || n != tc.wantCalls {
+				t.Fatalf("queued answered %d with %d vendor calls: %s", r.Code, n, r.Body)
+			}
+			if tc.wantStatus == 429 {
+				heldRetryAfter(t, r)
+			}
+		})
+	}
+}
+
+// A vendor's timed limit on a key or account also holds its other models
+// when a group has another credential ready (#10022).
+func TestGroupSkipsTimedAccountLimit(t *testing.T) {
+	const fable, opus = "claude-fable-5-2", "claude-opus-5-5"
+	const keyA, keyB = "key-a", "key-b"
+	for _, x := range []struct {
+		name      string
+		modelOnly bool
+		withSpare bool
+		want      []string
+	}{
+		{"account limit with spare", false, true, []string{"key-a/claude-fable-5-2", "key-b/claude-opus-5-5"}},
+		{"account limit without spare", false, false, []string{"key-a/claude-fable-5-2"}},
+		{"model limit", true, true, []string{"key-a/claude-fable-5-2", "key-a/claude-opus-5-5"}},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			fresh(t)
+			var mu sync.Mutex
+			var asked []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" {
+					http.NotFound(w, r)
+					return
+				}
+				var req struct {
+					Model string `json:"model"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				key := r.Header.Get("X-Api-Key")
+				mu.Lock()
+				asked = append(asked, key+"/"+req.Model)
+				mu.Unlock()
+
+				w.Header().Set("Content-Type", "application/json")
+				if key == keyA && (!x.modelOnly || req.Model == fable) {
+					message := "This request would exceed your account's rate limit."
+					if x.modelOnly {
+						message = "Rate limit reached for model " + fable
+					}
+					w.Header().Set("Retry-After", strconv.Itoa(int(limitedFor/time.Second)))
+					w.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprintf(w, `{"type":"error","error":{"type":"rate_limit_error","message":%q}}`, message)
+					return
+				}
+				fmt.Fprintf(w, `{"id":"msg_1","type":"message","role":"assistant","model":%q,"content":[{"type":"text","text":"pong"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`, req.Model)
+			}))
+			t.Cleanup(srv.Close)
+
+			err := provider.Save(provider.Provider{
+				ID: "relay", Name: "Relay", Anthropic: srv.URL, Models: []string{fable, opus},
+				Key: keyA, Keys: []provider.KeyAccount{{Key: keyB}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, b := provider.KeyID(keyA), provider.KeyID(keyB)
+			members := []string{"relay/" + fable + "#" + a, "relay/" + opus + "#" + a}
+			if x.withSpare {
+				members = append(members, "relay/"+opus+"#"+b)
+			}
+			if err := provider.SaveGroup(provider.Group{Name: "Chain", Routing: provider.Ordered, Members: members}); err != nil {
+				t.Fatal(err)
+			}
+
+			h := New().Handler()
+			ask := func() *httptest.ResponseRecorder {
+				return askGroup(h, "", "/v1/messages", `{"model":"group/chain","max_tokens":30,"messages":[{"role":"user","content":"hello"}]}`)
+			}
+			if x.withSpare {
+				if rec := ask(); rec.Code != http.StatusOK {
+					t.Fatalf("got %d, want a reply from a ready member: %s", rec.Code, rec.Body)
+				}
+			} else {
+				for range 2 {
+					rec := ask()
+					if rec.Code != http.StatusTooManyRequests {
+						t.Fatalf("got %d, want 429: %s", rec.Code, rec.Body)
+					}
+					heldRetryAfter(t, rec)
+				}
+			}
+			mu.Lock()
+			got := slices.Clone(asked)
+			mu.Unlock()
+			if !slices.Equal(got, x.want) {
+				t.Fatalf("upstream requests %v, want %v", got, x.want)
+			}
+		})
 	}
 }
 

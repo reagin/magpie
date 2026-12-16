@@ -864,19 +864,34 @@ func postTokenWith(ctx context.Context, tokenURL, ctype, bearer string, h http.H
 		if msg == "" {
 			msg = http.StatusText(resp.StatusCode)
 		}
-		return &tokenRefused{resp.StatusCode, msg}
+		code, _ := e.Error.(string)
+		return &tokenRefused{status: resp.StatusCode, msg: msg, oauthCode: code}
 	}
 	return json.Unmarshal(b, out)
 }
 
 // tokenRefused is a token endpoint's refusal, as postToken answers it.
 type tokenRefused struct {
-	status int
-	msg    string
+	status    int
+	msg       string
+	oauthCode string
 }
 
 func (e *tokenRefused) Error() string {
 	return fmt.Sprintf("the sign-in was refused (%d): %s", e.status, e.msg)
+}
+
+// googleSignInRefused requires Google's OAuth error code before telling the
+// user to sign in again. A proxy can return a bare 4xx of its own.
+func googleSignInRefused(err error) *tokenRefused {
+	var r *tokenRefused
+	if errors.As(err, &r) && (r.status == http.StatusBadRequest || r.status == http.StatusUnauthorized || r.status == http.StatusForbidden) {
+		switch r.oauthCode {
+		case "invalid_grant", "invalid_client":
+			return r
+		}
+	}
+	return nil
 }
 
 // claudeLogin is a Claude sign-in as magpie keeps it.

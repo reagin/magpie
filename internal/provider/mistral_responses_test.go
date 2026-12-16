@@ -71,10 +71,10 @@ func TestMistralResponsesBase(t *testing.T) {
 			t.Errorf("%s key: a socket turned on is used", c.key)
 		}
 	}
-	// another vendor's key provider is as it was
+	// A relay still carries native compaction and can opt in to the socket.
 	o := Provider{ID: "o", Key: "studio", Responses: "https://relay.example/v1"}
-	if !o.SocketByDefault() || !o.CarriesCompaction() {
-		t.Errorf("another relay: socket %v, compaction %v", o.SocketByDefault(), o.CarriesCompaction())
+	if o.SocketByDefault() || !o.TakesSocket() || !o.CarriesCompaction() {
+		t.Errorf("another relay: default socket %v, takes socket %v, compaction %v", o.SocketByDefault(), o.TakesSocket(), o.CarriesCompaction())
 	}
 }
 

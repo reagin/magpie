@@ -40,8 +40,8 @@ import (
 // AccountServes says whether the account or key ref (a signed-in
 // account's name, a key's KeyID) is let serve model: true when it has no
 // list of its own, and for a model no list can hold: one Codex calls by
-// itself (codexOwnHidden), or the vendor's own decision model beside its
-// chat models (decisionUnlisted).
+// itself (codexOwnHidden), Codex dictation, or the vendor's own decision
+// model beside its chat models (decisionUnlisted).
 //
 // A model the user lists by an id of theirs (SetModelID) is in the list
 // by that id, or by the vendor's own one a list kept from before has.
@@ -83,6 +83,9 @@ func (p Provider) listServes(ref, model string) bool {
 		return true
 	}
 	own := p.OwnModelID(model)
+	if own == CodexTranscriber && p.TranscribesCodex() {
+		return true // account model picks cover the subscription's chat list
+	}
 	if own != model && slices.Contains(ms, own) {
 		return true
 	}

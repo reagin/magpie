@@ -249,9 +249,15 @@ func (s *Server) keyLimit(w http.ResponseWriter, r *http.Request) {
 	// (key_slots.go), and its issuer's
 	if who.KeyID != "" && who.MaxConcurrency > 0 {
 		out["maxConcurrency"] = who.MaxConcurrency
+		if who.NoQueue {
+			out["noQueue"] = true
+		}
 	}
 	if who.KeyID != "" && who.Issuer != nil && who.Issuer.MaxConcurrency > 0 {
 		out["issuerMaxConcurrency"] = who.Issuer.MaxConcurrency
+		if who.Issuer.NoQueue {
+			out["issuerNoQueue"] = true
+		}
 	}
 	// "maxSessions", how many of its conversations may be active at once
 	// (session_cap.go), and its issuer's

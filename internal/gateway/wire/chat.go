@@ -215,10 +215,17 @@ func BuildHost(p provider.Provider) string {
 	return p.VendorHost()
 }
 
-// FailedAsText are the plugins whose vendor has no failed mark on a tool
-// result: the built-in said it in the text, "Error: " first (usage/sessions/devin/devin.go,
-// qoder.go), and so the chat request to the plugin says it there too.
-var FailedAsText = map[string]bool{"devin": true, "qoder": true, "qoder-cn": true}
+// OpenAIToolResultText carries a failed result in its content, since Chat
+// tool messages and Responses function outputs have no is_error field.
+func OpenAIToolResultText(text string, failed bool) string {
+	if !failed {
+		return text
+	}
+	if strings.TrimSpace(text) == "" {
+		return "Tool execution failed."
+	}
+	return "Error: " + text
+}
 
 // ChatReplaysReasoning is whether a Chat upstream wants a turn's reasoning
 // back in reasoning_content: DeepSeek's models wherever they are served

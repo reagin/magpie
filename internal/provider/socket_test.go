@@ -96,16 +96,17 @@ func TestSocketByDefaultOnOpenAI(t *testing.T) {
 		{ID: "relay", Key: "k", Responses: "https://relay.example/v1"},
 		{ID: "lookalike", Key: "k", Responses: "https://api.openai.com.example/v1"},
 	} {
-		if p.SocketMode() != SocketAuto {
-			t.Errorf("%s: %q by default, want auto", p.ID, p.SocketMode())
-		}
 		u := strings.TrimSuffix(p.Responses, "/") + "/responses"
+		if ok, _ := turn(p, u); ok || p.SocketMode() != "" || p.SocketByDefault() {
+			t.Errorf("%s: want HTTP by default", p.ID)
+		}
+		p.Socket = SocketAuto
 		req, err := http.NewRequestWithContext(p.Via(context.Background()), "POST", u, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if ok, shun := SocketTurn(req); !ok || !shun || !SocketRelay(req) {
-			t.Errorf("%s: %v %v relay %v, want a relay's turn that shuns", p.ID, ok, shun, SocketRelay(req))
+			t.Errorf("%s: %v %v relay %v, want an opted-in relay that shuns", p.ID, ok, shun, SocketRelay(req))
 		}
 		p.Socket = SocketOn
 		if req, _ := http.NewRequestWithContext(p.Via(context.Background()), "POST", u, nil); SocketRelay(req) {

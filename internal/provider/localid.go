@@ -195,6 +195,9 @@ func (p Provider) ModelIDs() map[string]string {
 // list doesn't have (typed in, or not fetched yet).
 func (p Provider) rawIDs() map[string]bool {
 	out := map[string]bool{}
+	if p.TranscribesCodex() && !p.ServesNone() {
+		out[CodexTranscriber] = true
+	}
 	for _, m := range p.available() {
 		out[m.ID] = true
 	}

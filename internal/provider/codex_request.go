@@ -36,7 +36,8 @@ func codexSign(token func(context.Context) (tok, accountID string, err error)) f
 		if !keepCodexClient(req.Header, ver) {
 			codexClientHeaders(req.Header, ver)
 		}
-		if body == nil {
+		// Dictation carries multipart audio and asks for a JSON transcript.
+		if body == nil || strings.HasPrefix(req.Header.Get("Content-Type"), "multipart/form-data;") {
 			return nil
 		}
 		req.Header.Set("Accept", "text/event-stream")

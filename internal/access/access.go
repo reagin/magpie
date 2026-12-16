@@ -217,9 +217,11 @@ type Key struct {
 	Issues bool `json:"issues,omitempty"`
 	// MaxConcurrency is how many of the key's requests may be in flight
 	// at once (young02036 on Discord); over it they wait in the key's
-	// queue and go out in order, as over a provider's MaxConcurrency.
+	// queue and go out in order unless NoQueue is set.
 	// 0 for no limit.
 	MaxConcurrency int `json:"maxConcurrency,omitempty"`
+	// NoQueue refuses requests that exceed MaxConcurrency with a 429.
+	NoQueue bool `json:"noQueue,omitempty"`
 	// MaxSessions is how many of the key's conversations may be active
 	// at once (gakiclin1 on X): one that had a request in the last
 	// SessionIdle. A request that would open one more is refused; one of
@@ -368,6 +370,7 @@ type Identity struct {
 	// (Key.MaxConcurrency), 0 for none; an issued key is held to its
 	// issuer's too (Issuer.MaxConcurrency).
 	MaxConcurrency int
+	NoQueue        bool // refuse requests past MaxConcurrency
 	// MaxSessions is the key's own cap on conversations active at once
 	// (Key.MaxSessions), 0 for none; an issued key is held to its
 	// issuer's too.
@@ -617,6 +620,9 @@ type Change struct {
 	// the new key: how many requests the key may have in flight at once,
 	// 0 for no limit.
 	MaxConcurrency int `json:"maxConcurrency,omitempty"`
+	// NoQueue sets the policy on add-key and concurrency-key. Omission
+	// preserves the saved policy on concurrency-key.
+	NoQueue *bool `json:"noQueue,omitempty"`
 	// MaxSessions is what "sessions-key" sets: how many conversations
 	// the key may have active at once, 0 for no limit.
 	MaxSessions int `json:"maxSessions,omitempty"`
@@ -685,6 +691,7 @@ func Update(action string, in Change) (string, error) {
 			return "", fmt.Errorf("Requests at once: a whole number from 0 to %d", MaxKeyConcurrency)
 		}
 		k.MaxConcurrency = in.MaxConcurrency
+		k.NoQueue = in.NoQueue != nil && *in.NoQueue
 		keys = append(keys, k)
 	} else {
 		i := slices.IndexFunc(keys, func(k Key) bool { return k.ID == in.Key })
@@ -834,6 +841,9 @@ func Update(action string, in Change) (string, error) {
 				return "", fmt.Errorf("Requests at once: a whole number from 0 to %d", MaxKeyConcurrency)
 			}
 			keys[i].MaxConcurrency = in.MaxConcurrency
+			if in.NoQueue != nil {
+				keys[i].NoQueue = *in.NoQueue
+			}
 		case "sessions-key":
 			if in.MaxSessions < 0 || in.MaxSessions > MaxKeySessions {
 				return "", fmt.Errorf("Sessions at once: a whole number from 0 to %d", MaxKeySessions)

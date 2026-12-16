@@ -87,6 +87,12 @@ type Drawn struct {
 	Revised string // the prompt as an images API rewrote it
 	Input   int
 	Output  int
+	// MediaTokens keeps the images API's split for per-modality pricing.
+	MediaTokens map[string]float64
+	// Resolution is the tier or size of the attempt that drew the images.
+	Resolution string
+	// SentModel is the model ID named by the successful attempt.
+	SentModel string
 }
 
 // Transport is Transport with several images drawn at once.

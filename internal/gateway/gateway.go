@@ -1884,6 +1884,9 @@ func videomakerObjects(r *http.Request) []map[string]any {
 // alone, as its chat list is (#2579).
 func retrievalObjects(r *http.Request, kind string) []map[string]any {
 	who, held := keyListHolds(r)
+	if !held {
+		who = access.Identity{}
+	}
 	named := mediaNamer(r)
 	path, ends := "/v1/embeddings", []string{"embeddings"}
 	switch kind {
@@ -1899,11 +1902,18 @@ func retrievalObjects(r *http.Request, kind string) []map[string]any {
 		if !p.On() || p.DecideOnly() {
 			continue
 		}
+		var canEmbed func(string) bool
+		if kind == catalog.ServesEmbedding {
+			canEmbed = embeddingKeyAllows(p, who)
+		}
 		for _, m := range servedModels(p, kind) {
 			if _, off := modelOff(p, m.ID, p.ID+"/"+m.ID); off || p.APIModelHidden(m.ID) {
 				continue
 			}
 			if held && (!modelAllowed(who, p, m.ID) || !accountServes(who, p, m.ID)) {
+				continue
+			}
+			if canEmbed != nil && !canEmbed(m.ID) {
 				continue
 			}
 			name, label := named(p.ID+"/"+m.ID, cmp.Or(m.Name, m.ID), p.Name)
@@ -4354,6 +4364,29 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	}()
 	nearBehind := map[string]bool{} // accounts near their cap moved behind the rest once
 	var nearInKey time.Duration     // the key's slot waited for before an account's turn near its cap
+	takeKeyBeforeCap := func() error {
+		if r.Context().Value(keyHoldKey{}) == nil {
+			return nil
+		}
+		hw := newHoldWriter(w, false)
+		hw.ctx, hw.alive, hw.streams = r.Context(), kept, streams
+		stop := hw.keepQueued()
+		defer stop()
+		waited, err := keySlot(r.Context())
+		nearInKey += waited
+		return err
+	}
+	keyRefused := func(err error) bool {
+		var full *keyQueueFull
+		if !errors.As(err, &full) || r.Context().Err() != nil {
+			return false
+		}
+		call.Status, call.Error, call.Usage.ErrType = http.StatusTooManyRequests, full.Error(), "gateway_key_concurrency"
+		writeKeySlotFull(w, r, kept, from, full)
+		call.Millis = time.Since(start).Milliseconds()
+		logged()
+		return true
+	}
 	// onWay takes back a turn counted out on its account from its
 	// near-cap check (lanes.plan) once its lane counts it, or it leaves
 	var onWay func()
@@ -4476,11 +4509,6 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				continue
 			}
 		}
-		if len(restLeft) > 0 {
-			// asked while it rests, as the one back soonest is, it isn't
-			// handed another request for a while (handOnEvery)
-			noteAskedResting(c)
-		}
 		if handed.release != nil && handed.who != c.who() {
 			handed.release()
 			handed.release = nil
@@ -4501,6 +4529,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			i--
 			continue
 		}
+		timedCandidates := cands[i:]
 		if i < len(cands)-1 {
 			_, _, spent := quotaHeld(cands[i:])
 			_, _, over := overloadHeld(cands[i:])
@@ -4511,7 +4540,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// is told so at once (#1772; hsjzg58958 on X; 希莉綾 on
 				// Discord)
 				cands = cands[:i+1]
+			} else if _, back, held := timedHeld([]candidate{c}); held {
+				// The rest covers this model, or its whole key or account.
+				skipped = append(skipped, c.label()+": resting until "+heldClock(back, time.Now()))
+				continue
 			}
+		}
+		if len(restLeft) > 0 {
+			// asked while it rests, as the one back soonest is, it isn't
+			// handed another request for a while (handOnEvery)
+			noteAskedResting(c)
 		}
 		if i < len(cands)-1 && overloadResting(c) {
 			// its vendor said it is overloaded, and its rest isn't over
@@ -4600,10 +4638,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// slot is taken first, as the near path below takes it, so a
 			// turn counted out never waits for a key slot a turn near the
 			// cap holds while it waits for the count to drop
-			waited, err := keySlot(r.Context())
-			nearInKey += waited
-			if err != nil {
-				call.Status, call.Error = canceled(r.Context())
+			if err := takeKeyBeforeCap(); err != nil {
+				if !keyRefused(err) {
+					call.Status, call.Error = canceled(r.Context())
+				}
 				break
 			}
 			s.nearCap.check.Lock()
@@ -4643,10 +4681,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// the account's turn it gave back, then waited for the key's,
 				// left each waiting for the other's till the agents hung up
 				// (ox0pine on X: a key held to one provider stuck in routing)
-				waited, err := keySlot(r.Context())
-				nearInKey += waited
+				err := takeKeyBeforeCap()
 				if err != nil {
-					call.Status, call.Error = canceled(r.Context())
+					if !keyRefused(err) {
+						call.Status, call.Error = canceled(r.Context())
+					}
 					break
 				}
 				done, ok := s.nearCap.tryTake(c.who())
@@ -5214,6 +5253,33 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// were refused (#256)
 		autoPicked := func() []copilot.AutoPick { return nil }
 		entryOf := func() (string, string) { return "", "" }
+		var earlyRest Rest
+		var spentBeforeTry bool
+		restAfterTry := func() Rest {
+			if vendorTimed(earlyRest) {
+				return earlyRest
+			}
+			return s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+		}
+		holdTimed := func(rested Rest, back time.Time) {
+			said := cmp.Or(rested.Error, http.StatusText(rested.Status))
+			what := "rate limited"
+			if rested.Why != failRate {
+				what = "out of its allowance"
+			}
+			msg := fmt.Sprintf("%s (%s: not asked again before %s)", said, what, heldClock(back, time.Now()))
+			held, heldBack, call.Status, call.Error = true, back, rested.Status, media.NameOnce(c.p, msg)
+			if wait := time.Until(back); wait > 0 {
+				hw.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+			}
+			noteMember(hw, r, c.p, c.model)
+			if rested.out != nil && from == provider.Responses {
+				// Codex reads usage_limit_reached with the backend's plan and reset.
+				writeCodexOut(hw, rested.outHeader, call.Status, msg, rested.out)
+			} else {
+				writeError(hw, from, call.Status, msg)
+			}
+		}
 		if said, ok := verifyHeld(c); ok && last {
 			// the account must be verified first (#152): the agent's
 			// reconnects are told so again, not sent on to a vendor that
@@ -5241,7 +5307,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// using this one rests that model of it alone (remoteModelRest)
 			noteMember(hw, r, c.p, c.model)
 			writeError(hw, from, call.Status, msg)
-		} else if rested, back, ok := timedHeld(cands[i:]); ok && last {
+		} else if rested, back, ok := timedHeld(timedCandidates); ok && last {
 			// it rests on a 429 till the time its vendor named, and so
 			// does every one that was left (hsjzg58958 on X: limited for
 			// 300 seconds, each account was asked again about every half a
@@ -5250,29 +5316,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// back as Retry-After. Set on the held answer too, so it isn't
 			// taken for a moment's limit and asked again in a second
 			// (passing) or in the patience's rounds (busy)
-			said := rested.Error
-			if said == "" {
-				said = http.StatusText(rested.Status)
-			}
-			what := "rate limited"
-			if rested.Why != failRate {
-				what = "out of its allowance"
-			}
-			msg := fmt.Sprintf("%s (%s: not asked again before %s)", said, what, heldClock(back, time.Now()))
-			held, heldBack, call.Status, call.Error = true, back, rested.Status, media.NameOnce(c.p, msg)
-			if wait := time.Until(back); wait > 0 {
-				hw.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-			}
-			noteMember(hw, r, c.p, c.model)
-			if rested.out != nil && from == provider.Responses {
-				// a ChatGPT account used up: Codex is told as the backend
-				// told it, usage_limit_reached with its plan, reset and
-				// windows, which it shows and doesn't retry
-				// (TestCodexEveryAccountOutToldAsTheBackend)
-				writeCodexOut(hw, rested.outHeader, call.Status, msg, rested.out)
-			} else {
-				writeError(hw, from, call.Status, msg)
-			}
+			holdTimed(rested, back)
 		} else if rested, back, ok := overloadHeld(cands[i:]); ok && last {
 			// its vendor said it is overloaded, and it rests so, as does
 			// every one that was left, or out of its allowance or limited
@@ -5393,7 +5437,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 						return true, time.Time{}
 					}
 				}
-				release, inLane, err = s.lanes.take(ctx, c.who(), c.p.LaneLimit(), c.p.QueueLimit, time.Duration(c.p.QueueWait)*time.Second, move)
+				queue := c.p.QueueLimit
+				if c.p.NoQueue {
+					queue = noLaneQueue
+				}
+				release, inLane, err = s.lanes.take(ctx, c.who(), c.p.LaneLimit(), queue, time.Duration(c.p.QueueWait)*time.Second, move)
 			}
 			if err == nil {
 				// the reply's reading has the turns come back by now
@@ -5431,7 +5479,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				continue
 			}
 			var inMinute time.Duration
-			if err == nil && c.p.RPMLimit() > 0 {
+			var rested Rest
+			var back time.Time
+			var cooled bool
+			if err == nil {
+				rested, back, cooled = timedHeld([]candidate{c})
+			}
+			if err == nil && !cooled && c.p.RPMLimit() > 0 {
 				// with a MaxRPM, it then waits for room in the minute, and
 				// goes counted in it; the requests it makes on the way
 				// count too (rpm.go)
@@ -5439,25 +5493,65 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					release()
 				} else {
 					ctx = s.paidFor(ctx, c.p, c.who())
+					rested, back, cooled = timedHeld([]candidate{c})
 				}
 			}
 			queuedAlive()
 			queued = (inKey + inLane + inMinute).Milliseconds()
+			if err != nil && keyRefused(err) {
+				stop()
+				s.trace.update(tr, func(t *Route) {
+					tt := &t.Tries[len(t.Tries)-1]
+					tt.Done, tt.Status, tt.Error, tt.Queued, tt.Millis = true, call.Status, call.Error, queued, time.Since(began).Milliseconds()
+				})
+				break
+			}
 			var tooMany *errRPM
 			if errors.Is(err, errQueueFull) || errors.Is(err, errQueueWait) || errors.As(err, &tooMany) {
 				laneErr = err
 			}
-			if err == nil {
+			if cooled {
+				// The previous occupant may have published a limit while this
+				// request waited for its lane. Return the slot without sending.
+				release()
+				if !last {
+					if allRested, firstBack, allHeld := timedHeld(cands[i:]); allHeld {
+						rested, back = allRested, firstBack
+						cands, last = cands[:i+1], true
+					} else {
+						stop()
+						s.trace.update(tr, func(t *Route) { t.Tries = t.Tries[:len(t.Tries)-1] })
+						if firstBegan.Equal(began) {
+							firstBegan, nearInKey = time.Time{}, inKey+inLane+inMinute
+						}
+						skipped = append(skipped, c.label()+": resting until "+heldClock(back, time.Now()))
+						continue
+					}
+				}
+				holdTimed(rested, back)
+			} else if err == nil {
 				if queued > 0 {
 					s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1].Queued = queued })
+				}
+				if isGroup && len(busyNow) > 0 {
+					// This try can publish its own rest before releasing the lane.
+					spentBeforeTry = spentAfter([]candidate{c})
 				}
 				func() {
 					// the slot is the vendor's until the reply is read to
 					// its end or the agent has gone: attempt returns then
 					defer release()
-					defer hw.watch()()
-					defer notePhase(ctx, "upstream")()
-					call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
+					func() {
+						defer hw.watch()()
+						defer notePhase(ctx, "upstream")()
+						call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
+					}()
+					if hw.code() == http.StatusTooManyRequests && hw.failed() && !hw.refused && !hw.turnedAway && !hw.modelState {
+						body := hw.errBody()
+						if !promptRefused(hw.code(), body) && !qwenPlanBusy(c.p, hw.code(), body) && !creditsAgain(c, hw.code(), body) {
+							earlyRest = s.restAfterFailure(c, hw.code(), hw.header, body, hw.sharedPool, true)
+						}
+					}
 				}()
 			}
 			stop()
@@ -6614,7 +6708,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				if f := failure(hw.code(), hw.errBody()); other == nil && f != failQuota && f != failCredit {
 					other = &Try{Status: call.Status, Error: call.Error, errType: call.Usage.ErrType}
 				}
-				rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+				rest := restAfterTry()
 				try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 				s.trace.update(tr, func(t *Route) {
 					t.Tries[len(t.Tries)-1] = try
@@ -6701,7 +6795,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// told in the agent's shape: nobody rests (wbModelState)
 				rest = modelMoment(failureOf(c, hw.code(), hw.errBody()), hw.code(), time.Now())
 			} else {
-				rest = s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+				rest = restAfterTry()
 			}
 			try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 			at := -1
@@ -6727,8 +6821,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// its allowance, asked only as the one back soonest, isn't: the
 		// members before it were asked again as the last that may answer
 		// (spentAfter) and the agent is told theirs
-		lastSpent := last && isGroup && len(busyNow) > 0 && !hw.passing && hw.failed() && !busyFor(c, hw.code(), hw.errBody()) &&
-			slices.Contains([]string{failQuota, failCredit}, failure(hw.code(), hw.errBody())) && !spentAfter([]candidate{c})
+		lastSpent := last && isGroup && len(busyNow) > 0 && !held && !spentBeforeTry && !hw.passing && hw.failed() && !busyFor(c, hw.code(), hw.errBody()) &&
+			slices.Contains([]string{failQuota, failCredit}, failure(hw.code(), hw.errBody()))
 		if _, same := passingFor(c, hw.code(), hw.header, hw.errBody(), again); last && patience > 0 && !protected && !sameRefusal && !signInLost && !hw.turnedAway && !hw.refused && hw.failed() && (busyFor(c, hw.code(), hw.errBody()) && (!routedThere(hw.header) || len(busyNow) > 0) || lastSpent) &&
 			(isGroup || !codex.Reset(hw.code(), hw.errBody())) &&
 			(len(busyNow) > 0 || waitsOf(c.patience, patienceFallback) > 0 && (!same || overTry)) {
@@ -6750,7 +6844,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				// overloaded, the last one left too: it rests, for the
 				// round to wait it out (noteBusy) and the agent's retries
 				// to be answered from it (overloadHeld)
-				rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+				rest := restAfterTry()
 				try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 				s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 			}
@@ -6768,7 +6862,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if next, wait, ok := replan(busyNow, rounds, waitFrom, patienceFallback); ok && !kept.tooQuiet(wait) && !kept.outlives(wait) {
 				try.Fail, try.Again = failureOf(c, hw.code(), hw.errBody()), wait.Milliseconds()
 				if lastSpent {
-					rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+					rest := restAfterTry()
 					try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 				}
 				if isGroup {
@@ -6864,7 +6958,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				if resort == nil {
 					resort = &Try{Status: call.Status, Error: call.Error, errType: call.Usage.ErrType}
 				}
-				rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+				rest := restAfterTry()
 				try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 				s.trace.update(tr, func(t *Route) {
 					t.Tries[len(t.Tries)-1] = try
@@ -6889,7 +6983,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// quota or credit (not Antigravity's 429 to a prompt).
 			// quotaHeld still holds keys alone, and autoReset lifts the
 			// rest of an account it spends a reset of
-			rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+			rest := restAfterTry()
 			try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 		} else if last && !held && !hw.passing && hw.failed() && hw.code() == http.StatusTooManyRequests && !hw.turnedAway && try.Fail != failPrompt && failure(hw.code(), hw.errBody()) == failRate && vendorSaidWhen(hw.header, hw.errBody()) {
 			// the last one left is rate limited till a time its vendor
@@ -6898,14 +6992,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// the vendor, which flags an account asked so (hsjzg58958 on
 			// X). A 429 naming no time rests nobody, as before: a relay's
 			// moment of saturation is asked again
-			rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+			rest := restAfterTry()
 			try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 		} else if last && !held && !hw.passing && overTry && try.Rest == nil {
 			// the last one left is overloaded, with no patience to wait it
 			// out: it rests all the same (restOverload), for the agent's
 			// retries to be answered from the rest (overloadHeld) rather
 			// than sent on to the vendor (希莉綾 on Discord)
-			rest := s.restAfterMarked(c, hw.code(), hw.header, hw.errBody(), hw.sharedPool)
+			rest := restAfterTry()
 			try.Fail, try.Rest = restFail(rest, hw.code(), hw.errBody()), &rest
 		}
 		if !hw.passing && !held && overTry && hw.header.Get("Retry-After") == "" {
@@ -7107,10 +7201,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// ends when it would
 			// WorkBuddy's 400 11133 is the model's moment, and rests
 			// nobody here either (wbModelState)
-			if ((try.Fail == failVerify || try.Fail == failRestricted) && !held || strictAlone) && !heldRestricted && !hw.modelState {
+			if !held && (try.Fail == failVerify || try.Fail == failRestricted || strictAlone) && !hw.modelState {
 				// the last one left rests too, for the app to show and the
 				// next requests to be held
-				rest := s.restAfter(c, call.Status, hw.header, []byte(call.Error))
+				rest := earlyRest
+				if !vendorTimed(rest) {
+					rest = s.restAfter(c, call.Status, hw.header, []byte(call.Error))
+				}
 				try.Rest = &rest
 			}
 		}
@@ -12397,6 +12494,14 @@ func afterParse(proto provider.Protocol, body []byte, req *Request) (*Request, e
 
 func requiredAllowlist(proto provider.Protocol, body []byte) bool {
 	switch proto {
+	case provider.Chat:
+		var q struct {
+			ToolChoice struct {
+				Type         string
+				AllowedTools struct{ Mode string } `json:"allowed_tools"`
+			} `json:"tool_choice"`
+		}
+		return fastjson.Decode(body, &q) == nil && q.ToolChoice.Type == "allowed_tools" && q.ToolChoice.AllowedTools.Mode == "required"
 	case provider.Responses:
 		var q struct {
 			ToolChoice struct{ Type, Mode string } `json:"tool_choice"`

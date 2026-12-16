@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
@@ -176,15 +177,14 @@ func (e *recallEntry) bytes() int { return len(e.think) + len(e.sig) }
 
 type recallScopeKey struct{}
 
-// withRecallScope puts the request's recall scope in its context: a hash
-// of the key it carries (none kept as it is) and the agent it is from.
-// A request magpie makes on its own has none, and nothing is remembered
-// or given back for it.
+// withRecallScope scopes cached reasoning to the caller and agent.
 func withRecallScope(r *http.Request) *http.Request {
 	if _, ok := r.Context().Value(recallScopeKey{}).(string); ok {
 		return r
 	}
-	sum := sha256.Sum256([]byte(callerKey(r)))
+	// identifyCaller replaces accepted authorization headers with Token;
+	// the authenticated key ID still distinguishes those callers.
+	sum := sha256.Sum256([]byte(access.Caller(r.Context()).KeyID + "\x00" + callerKey(r)))
 	scope := hex.EncodeToString(sum[:16]) + "/" + agentOf(r)
 	return r.WithContext(context.WithValue(r.Context(), recallScopeKey{}, scope))
 }

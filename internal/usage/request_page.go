@@ -317,6 +317,8 @@ const (
 // them itself; every other string is the same for most of a chunk's rows.
 var rowVaried = [...]int{rowError, 11, 22, 25, rowMsg}
 
+const rowOperation = 23
+
 // rowVariedAt is each Text slot's place in Varied, or -1
 var rowVariedAt = func() (at [rowTexts]int8) {
 	for i := range at {
@@ -427,7 +429,7 @@ func (c *rowChunk) add(r Row, msg string, order int64, failed bool) {
 	t[20] = c.intern(r.CallerKeyID)
 	t[21] = c.intern(r.CallerKeyName)
 	t[22] = c.intern(r.Archive)
-	t[23] = c.intern(r.Operation)
+	t[rowOperation] = c.intern(r.Operation)
 	t[24] = c.intern(r.ProviderAccount)
 	t[25] = c.intern(r.ResponseID)
 	t[26] = c.intern(r.Upstream)
@@ -617,7 +619,7 @@ func (c *rowChunk) row(i int) Row {
 	if id := t[22]; id != 0 {
 		r.Archive = ss[id]
 	}
-	if id := t[23]; id != 0 {
+	if id := t[rowOperation]; id != 0 {
 		r.Operation = ss[id]
 	}
 	if id := t[24]; id != 0 {
@@ -672,10 +674,10 @@ func (c *rowChunk) row(i int) Row {
 	}
 	if r.Source == SourceReported {
 		r.Record.Source = SourceReported
-		if p.Flags&rowOwnCost != 0 {
-			own := p.Cost
-			r.OwnCost = &own
-		}
+	}
+	if p.Flags&rowOwnCost != 0 {
+		own := p.Cost
+		r.OwnCost = &own
 	}
 	r.Computer = c.Computer
 	if c.codexIdentities != nil {
@@ -3305,10 +3307,7 @@ func sessionRowPricer(cfg settings.Settings) func(Record, string) Row {
 			}
 			row.Swapped = s
 		}
-		if pr := price(r); pr != nil && r.Input+r.Output > 0 {
-			row.Priced = true
-			row.Cost = r.CostAt(*pr)
-		}
+		row.Cost, row.Priced = r.pricedCost(price(r))
 		row.Agent, row.Client = reportedAs(r.Agent)
 		return row
 	}

@@ -61,7 +61,9 @@ func drawJSON(ctx context.Context, tr Transport, p provider.Provider, url string
 	if err != nil {
 		return Drawn{}, code, err
 	}
-	return ReadAnswer(tr, p, url, b, code)
+	out, code, err := ReadAnswer(tr, p, url, b, code)
+	out.SentModel, _ = req["model"].(string)
+	return out, code, err
 }
 
 // withExtra is req with the drawing's fields magpie doesn't read, as they

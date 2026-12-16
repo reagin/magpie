@@ -103,7 +103,8 @@ func drawDashScope(ctx context.Context, tr Transport, p provider.Provider, model
 	if err != nil {
 		return Drawn{}, http.StatusBadRequest, err
 	}
-	body = fastjson.WithModel(body, provider.UpstreamName(p, model))
+	sent := provider.UpstreamName(p, model)
+	body = fastjson.WithModel(body, sent)
 	url := media.DashScopeRoot(p) + "/api/v1/services/aigc/multimodal-generation/generation"
 	b, code, err := tr.Send(ctx, p, http.MethodPost, url, "application/json", body, true, nil)
 	if err != nil {
@@ -112,7 +113,9 @@ func drawDashScope(ctx context.Context, tr Transport, p provider.Provider, model
 		}
 		return Drawn{}, code, err
 	}
-	return readDashScopeAnswer(tr, url, b, code)
+	out, code, err := readDashScopeAnswer(tr, url, b, code)
+	out.SentModel = sent
+	return out, code, err
 }
 
 // readDashScopeAnswer takes every image of every choice; an answer with

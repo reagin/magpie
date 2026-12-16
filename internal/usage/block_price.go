@@ -396,11 +396,14 @@ func (b *blockPricer) priceBlock(packed *rowChunk) (*rowChunk, *[]packedRow) {
 		}
 		p.Shape = got.id
 		p.Flags = p.Flags&^(1|2|32) | got.flags
+		// An older log index can have the error text without the failure bit.
+		if (p.Status >= 400 || p.Flags&(4|16) != 0 || c.text(p, rowError) != 0) && isMediaOperation(c.Strings[c.text(p, rowOperation)]) {
+			p.Cost = 0
+			p.Flags &^= rowOwnCost
+			continue
+		}
 		if p.Flags&rowOwnCost != 0 {
-			// a reported call that said what it cost costs that (#1874)
-			if p.Tokens[0]+p.Tokens[1] > 0 {
-				p.Flags |= 1
-			}
+			p.Flags |= 1
 			continue
 		}
 		p.Cost = 0

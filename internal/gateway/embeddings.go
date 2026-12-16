@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/media/embedding"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -232,6 +234,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 	}
 	tries = probeOne(tries) // of those resting, only the one back soonest (#1799)
 	var skipped []string
+	var attempted bool
 	went := asked // the model the last try asked for
 	// the Routing page lists it as it does a chat, each account, key or
 	// member asked a try of its one route (sideRoute)
@@ -251,7 +254,7 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		defer done()
 		if err != nil { // fails closed
 			call.Status, call.Error = maskStatus(err), err.Error()
-			side.end(tries[0].p, tries[0].model, call.Status, err, ir.Usage{})
+			side.end(tries[0].p, tries[0].model, call.Status, err, ir.Usage{}, "", nil)
 			writeError(w, provider.Chat, call.Status, err.Error())
 			s.record(call)
 			return
@@ -283,7 +286,13 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			nat, msg = nr.nativeAt(s.media(), c.p, c.model)
 		}
 		if msg == "" && nat == nil {
-			if base == "" {
+			proto := c.p.KeyProtocol
+			if !embeddingProtocolRestricted(proto) {
+				proto = c.noURL // the planner's compatibility fallback can retain the original endpoint
+			}
+			if kind == catalog.ServesEmbedding && embeddingProtocolRestricted(proto) {
+				msg = fmt.Sprintf("%s's key is restricted to the %s protocol and cannot serve OpenAI-style embeddings", c.p.Name, proto)
+			} else if base == "" {
 				msg = fmt.Sprintf("%s has no OpenAI-style API for %s", c.p.Name, path)
 			} else if rr, ok := req.(refusingRetrieval); ok {
 				msg = rr.refuses(c.p) // never sent, so never a 404 of the vendor's
@@ -297,18 +306,22 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 			}
 			call.Status, call.Error, call.Millis = 400, msg, time.Since(start).Milliseconds()
 			call.Fallback = strings.Join(skipped, "; ")
-			side.end(c.p, c.model, 400, errors.New(msg), ir.Usage{})
+			side.end(c.p, c.model, 400, errors.New(msg), ir.Usage{}, "", nil)
 			writeError(w, provider.Chat, 400, msg)
 			s.record(call)
 			return
 		}
-		out, ctype, err := req.forModel(c.model)
+		var out []byte
+		var ctype string
+		var err error
 		if nat != nil {
-			out, ctype = nat.Body, "application/json"
+			out, ctype = nat.Body, cmp.Or(nat.ContentType, "application/json")
+		} else {
+			out, ctype, err = req.forModel(c.model)
 		}
 		if err != nil {
 			tried(400, err)
-			side.end(c.p, c.model, 400, err, ir.Usage{})
+			side.end(c.p, c.model, 400, err, ir.Usage{}, "", nil)
 			call.Status, call.Error, call.Millis = 400, err.Error(), time.Since(start).Milliseconds()
 			writeError(w, provider.Chat, 400, err.Error())
 			s.record(call)
@@ -327,27 +340,49 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		var code int
 		var res *http.Response // a streamed answer, not read yet
 		var natIn, natOut int
-		if st, ok := req.(streamedRetrieval); ok && st.streams() && nat == nil {
+		var release func()
+		if c.p.NoQueue {
+			if limit := c.p.LaneLimit(); limit > 0 {
+				release, _, err = s.lanes.take(ctx, c.who(), limit, noLaneQueue, 0, nil)
+				if errors.Is(err, errQueueFull) {
+					code, err = http.StatusTooManyRequests, errors.New(laneMessage(c, err, 0))
+				} else if err != nil {
+					code = http.StatusRequestTimeout
+				}
+			}
+		}
+		rejected := err != nil
+		attempted = attempted || !rejected
+		stream, streams := req.(streamedRetrieval)
+		switch {
+		case rejected: // no upstream attempt
+		case streams && stream.streams() && nat == nil:
 			res, b, got, code, err = s.retrieveOpen(ctx, c.p, provider.Chat, base+path, ctype, "", out)
-		} else if nat != nil {
+		case nat != nil:
 			// whole, then put in the client's shape
 			if nat.Exchange != nil {
 				b, code, err = nat.Exchange(s.metered(c.p.Via(ctx), c.p, ""), &http.Client{Transport: s.client.Transport, CheckRedirect: provider.KeepsCredentials})
 			} else {
-				b, got, code, err = s.retrieveSigned(ctx, c.p, nat.Proto, nat.URL, ctype, out, nat.Sign)
+				b, got, code, err = s.retrieveSigned(ctx, c.p, nat.Proto, nat.URL, ctype, "application/json", out, nat.Sign)
 			}
 			if err == nil {
 				if b, got, natIn, natOut, err = nat.Answer(ctx, b); err != nil {
 					code, err = 502, fmt.Errorf("%s: %v", provider.HostOf(nat.URL), err)
 				}
 			}
-		} else {
+		default:
 			b, got, code, err = s.retrieveAs(ctx, c.p, provider.Chat, base+path, ctype, out)
 		}
 		if res == nil {
 			cancel()
+			if release != nil {
+				release()
+			}
 		} else {
 			defer cancel() // once the answer is copied
+			if release != nil {
+				defer release()
+			}
 		}
 		tried(code, err)
 		call.Millis = time.Since(start).Milliseconds()
@@ -385,17 +420,48 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		if c.p.Account == nil && c.p.Key != "" {
 			providerKeyID, providerKeyName = provider.KeyID(c.p.Key), c.p.KeyName
 		}
-		side.end(c.p, c.model, code, err, ir.Usage{Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite})
-		appendUsage(r, usage.Record{RouteID: side.id(), Operation: operation, Time: start, Agent: call.Agent, Via: call.Via, Provider: c.p.ID, Host: c.p.Where(), Model: c.model, Requested: asked, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(c.p),
-			Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite, Millis: call.Millis, Status: code, Session: sessionOf(r.Header)})
+		var cost *float64
+		endpoint := ""
+		measured, mediaCall := req.(mediaRetrieval)
+		if mediaCall {
+			endpoint = retrievalEndpoint(r.URL.Path, nat)
+		}
+		if mediaCall && err == nil && call.Error == "" && code >= 200 && code < 300 {
+			sent := c.model
+			mediaIn, mediaOut := in, outTokens
+			if nat != nil {
+				sent = cmp.Or(nat.SentModel, sent)
+				if operation == "speech" && nat.Proto != provider.Gemini {
+					// DashScope reports characters in the native input counter.
+					mediaIn, mediaOut = 0, 0
+				}
+			}
+			var use catalog.MediaUse
+			if _, transcription := req.(*audioForm); transcription && nat != nil {
+				if seconds := nat.TranscriptionSeconds; seconds != nil && *seconds >= 0 {
+					use.Set("audio.input:second", *seconds)
+				}
+			} else {
+				use = measured.mediaUse(b, mediaIn, mediaOut)
+			}
+			cost = mediaCost(c.p, c.model, sent, provider.EndpointCalled(endpoint), start, use)
+		}
+		side.end(c.p, c.model, code, err, ir.Usage{Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite}, endpoint, cost)
 		if err != nil {
 			call.Error = err.Error()
+		}
+		appendUsage(r, usage.Record{RouteID: side.id(), Operation: operation, Time: start, Agent: call.Agent, Via: call.Via, Provider: c.p.ID, Host: c.p.Where(), Model: c.model, Requested: asked, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(c.p),
+			Input: in, Output: outTokens, CacheRead: cached.CacheRead, CacheWrite: cached.CacheWrite, OwnCost: cost, Millis: call.Millis, Status: code, Error: call.Error, Endpoint: endpoint, Session: sessionOf(r.Header), Rejected: !attempted})
+		if err != nil {
 			s.record(call)
 			msg := err.Error()
 			if len(skipped) > 0 {
 				msg += " (tried first: " + call.Fallback + ")"
 			}
 			heard.into(w.Header())
+			if rejected && code == http.StatusTooManyRequests {
+				w.Header().Set("Retry-After", "1")
+			}
 			writeError(w, provider.Chat, code, msg)
 			return
 		}
@@ -409,6 +475,31 @@ func (s *Server) serveRetrieval(w http.ResponseWriter, r *http.Request, path, op
 		w.Write(b)
 		return
 	}
+}
+
+// embeddingKeyAllows checks whether an eligible key retains the OpenAI
+// endpoint for an embedding model. It uses the same per-model key list
+// as routing and leaves native Vertex embeddings to their own API.
+func embeddingKeyAllows(p provider.Provider, who access.Identity) func(string) bool {
+	if p.Key == "" || p.Account != nil || p.IsVertex() {
+		return nil
+	}
+	if !embeddingProtocolRestricted(p.KeyProtocol) && !slices.ContainsFunc(p.Keys, func(k provider.KeyAccount) bool {
+		return k.Key != "" && !k.Off && embeddingProtocolRestricted(k.Protocol)
+	}) {
+		return nil
+	}
+	return func(model string) bool {
+		keys, _, _, _ := p.KeysFor(model, nil)
+		return slices.ContainsFunc(keys, func(k provider.KeyOn) bool {
+			return !embeddingProtocolRestricted(k.Protocol) && who.AllowsAccount(p.ID, provider.KeyID(k.Key)) &&
+				strings.TrimRight(p.WithKey(k.KeyAccount).OpenAIBase(), "/") != ""
+		})
+	}
+}
+
+func embeddingProtocolRestricted(proto provider.Protocol) bool {
+	return proto != "" && proto != provider.Chat
 }
 
 // resolveRetrievalModel also finds a preset plan's embedding or rerank
@@ -442,16 +533,16 @@ func resolveRetrievalModel(id, kind string) (provider.Provider, string, bool) {
 // multipart form's with its boundary, signed as a request of proto's; it
 // also gives the answer's.
 func (s *Server) retrieveAs(ctx context.Context, p provider.Provider, proto provider.Protocol, url, ctype string, body []byte) ([]byte, string, int, error) {
-	return s.retrieveSigned(ctx, p, proto, url, ctype, body, nil)
-}
-
-// retrieveSigned is retrieveAs with sign, when set, signing the request
-// in place of p.Sign (a media.Ask's).
-func (s *Server) retrieveSigned(ctx context.Context, p provider.Provider, proto provider.Protocol, url, ctype string, body []byte, sign func(http.Header)) ([]byte, string, int, error) {
 	accept := ""
 	if ctype == "application/json" {
 		accept = "application/json"
 	}
+	return s.retrieveSigned(ctx, p, proto, url, ctype, accept, body, nil)
+}
+
+// retrieveSigned is retrieveAs with an explicit Accept and an optional
+// signer in place of p.Sign (a media.Ask's).
+func (s *Server) retrieveSigned(ctx context.Context, p provider.Provider, proto provider.Protocol, url, ctype, accept string, body []byte, sign func(http.Header)) ([]byte, string, int, error) {
 	res, b, got, code, err := s.retrieveOpenSigned(ctx, p, proto, url, ctype, accept, body, sign)
 	if res == nil {
 		return b, got, code, err

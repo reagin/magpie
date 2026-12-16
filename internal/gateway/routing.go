@@ -1963,6 +1963,12 @@ func (s *Server) restAfter(c candidate, status int, header http.Header, body []b
 // restAfterMarked keeps an upstream routing fact through gateway error
 // translation without putting it in the response sent to the client.
 func (s *Server) restAfterMarked(c candidate, status int, header http.Header, body []byte, sharedPool bool) Rest {
+	return s.restAfterFailure(c, status, header, body, sharedPool, false)
+}
+
+// timedOnly publishes a vendor-timed limit while the failing try still owns
+// its lane. Other failures go through the usual routing and retry decisions.
+func (s *Server) restAfterFailure(c candidate, status int, header http.Header, body []byte, sharedPool, timedOnly bool) Rest {
 	// an error carried under a 200 rests as its own status would, and
 	// says that status where the rest is shown — first among equals the
 	// one its stream's error frame named outright (#4855)
@@ -1970,6 +1976,9 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 	now := time.Now()
 	d := fallbackCooldown
 	why := failureOf(c, status, body)
+	if timedOnly && (status != http.StatusTooManyRequests || why != failRate && why != failQuota && why != failCredit || remoteModelRest(c, why, header)) {
+		return Rest{}
+	}
 	if imageSizeLimitRefused(status, body) {
 		// The provider is fine for smaller images; only this request's image
 		// exceeds its limit, so a group may try a sibling without cooling it.
@@ -2255,18 +2264,6 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		d = min(d, longest)
 	case failRate:
 		d, r.By, r.Failures = s.rateRest(c, header, body, sharedPool, now)
-		// rate limited with quota left: to the back, where the order sinks
-		if c.full(now).IsZero() && !(c.isOpenRouterFree() && sharedPool) {
-			// a remote magpie's rest is the model's alone (caa53673, the
-			// key's own limit apart): the sink keeps the same scope, or
-			// one model's 429 would send the remote's other models, never
-			// limited, behind the others too
-			if remoteModelRest(c, failRate, header) || modelLimitedBy(c, failRate, header, body) || freeRateAlone(c, failRate) {
-				sink(c.restID(), now)
-			} else {
-				sink(c.restKey(), now)
-			}
-		}
 	case failRestricted:
 		// out until the vendor lifts it: an appeal, not a wait (#1849).
 		// Its words, for restrictedHeld to give again while it rests
@@ -2392,6 +2389,17 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 				return r
 			}
 			d = min(fallbackCooldown<<min(n-2, 10), c.p.RestCapOr(longestRetry))
+		}
+	}
+	if timedOnly && !vendorTimed(r) {
+		return Rest{}
+	}
+	// A rate limit with quota left sends its scope to the back of the order.
+	if why == failRate && c.full(now).IsZero() && !(c.isOpenRouterFree() && sharedPool) {
+		if remoteModelRest(c, failRate, header) || modelLimitedBy(c, failRate, header, body) || freeRateAlone(c, failRate) {
+			sink(c.restID(), now)
+		} else {
+			sink(c.restKey(), now)
 		}
 	}
 	// an account is kept by the agent its usage is asked of: a plugin's

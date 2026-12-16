@@ -537,8 +537,9 @@ type providerJSON struct {
 	AccountWeights map[string]int `json:"accountWeights,omitempty"`
 	// how many may wait for each key or account, and for how many seconds
 	// (0: no bound)
-	QueueLimit int `json:"queueLimit,omitempty"`
-	QueueWait  int `json:"queueWait,omitempty"`
+	QueueLimit int  `json:"queueLimit,omitempty"`
+	QueueWait  int  `json:"queueWait,omitempty"`
+	NoQueue    bool `json:"noQueue,omitempty"`
 	// the seconds its streamed replies may take to begin before the next
 	// key, account or member is asked, 0 for none of its own
 	// (provider.Provider.FirstToken)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
@@ -133,12 +134,37 @@ func parseGemini(body []byte) (*Request, error) {
 		}
 	}
 	// function results carry the call's id when the client kept it; older
-	// clients send only the name, matched to the first call of that name
-	// still unanswered, as Gemini lists a turn's responses in its calls'
-	// order (two calls of one function each get their own answer), else to
-	// the latest call of that name
+	// clients send only the name, matched to the first unanswered call
+	// of that name in the latest model turn, then to the latest known call.
+	// Keep replayed history stable when Gemini omits call IDs, avoiding
+	// collisions with any explicit call or response ID in the history.
+	var explicitIDs map[string]bool
+	sequence := 0
+	nextCallID := func() string {
+		if explicitIDs == nil {
+			explicitIDs = make(map[string]bool)
+			for _, content := range g.Contents {
+				for _, part := range content.Parts {
+					if call := part.FunctionCall; call != nil && call.ID != "" {
+						explicitIDs[call.ID] = true
+					}
+					if result := part.FunctionResponse; result != nil && result.ID != "" {
+						explicitIDs[result.ID] = true
+					}
+				}
+			}
+		}
+		for {
+			sequence++
+			id := "call_g_" + strconv.Itoa(sequence)
+			if !explicitIDs[id] {
+				return id
+			}
+		}
+	}
 	names := map[string]string{}
-	open := map[string][]string{} // calls of each name not yet answered
+	open := map[string][]string{} // unanswered calls in the latest model turn
+	var previousRole string
 	for _, c := range g.Contents {
 		role := "user"
 		if c.Role == "model" || c.Role == "assistant" {
@@ -172,12 +198,16 @@ func parseGemini(body []byte) (*Request, error) {
 			} else {
 				turn(role)
 			}
+			if msg.Role == "assistant" && previousRole != msg.Role {
+				clear(open)
+			}
+			previousRole = msg.Role
 			switch {
 			case p.FunctionCall != nil:
 				fc := p.FunctionCall
 				id := fc.ID
 				if id == "" {
-					id = "call_" + wire.NewID()
+					id = nextCallID()
 				}
 				names[fc.Name] = id
 				open[fc.Name] = append(open[fc.Name], id)

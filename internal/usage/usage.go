@@ -616,10 +616,45 @@ var Periods = []Period{Today, Week, Month, All}
 // off-peak price doubles at peak, Price.In). A reported call that said
 // what it cost costs that, at any price.
 func (r Record) CostAt(p catalog.Price) float64 {
+	if r.failedMedia() {
+		return 0
+	}
 	if r.OwnCost != nil {
 		return *r.OwnCost // a reported call's own cost (#1874)
 	}
 	return p.In(r.Time).CostSplit(r.Input, r.Output, r.CacheRead, r.CacheWrite, r.CacheWrite1h)
+}
+
+func isMediaOperation(operation string) bool {
+	switch operation {
+	case "generate_content", "speech", "transcriptions", "translations":
+		return true
+	default:
+		return false
+	}
+}
+
+func (r Record) failedMedia() bool {
+	return isMediaOperation(r.Operation) && (r.IsRejected() || !r.Answered())
+}
+
+// billable recognizes older successful media rows by their operation. They
+// carry no quantities for reconstructing a historical unit price.
+func (r Record) billable() bool {
+	return !r.failedMedia() && (r.OwnCost != nil || r.Input+r.Output > 0 || isMediaOperation(r.Operation) && r.Status >= 200 && r.Status < 300)
+}
+
+func (r Record) pricedCost(price *catalog.Price) (float64, bool) {
+	if r.failedMedia() {
+		return 0, false
+	}
+	if r.OwnCost != nil {
+		return *r.OwnCost, true
+	}
+	if price != nil && r.Input+r.Output > 0 {
+		return r.CostAt(*price), true
+	}
+	return 0, false
 }
 
 // Totals is a sum of calls.
@@ -651,7 +686,7 @@ type Totals struct {
 	CacheUnknownCalls int     `json:"cache_unknown_calls,omitempty"`
 	Reasoning         int     `json:"reasoning"`
 	Cost              float64 `json:"cost"`     // USD at the effective price, for the priced calls
-	Unpriced          int     `json:"unpriced"` // calls with tokens but no known price
+	Unpriced          int     `json:"unpriced"` // billable calls with no known cost
 	// Credits are what the vendors said Credited of the calls cost in
 	// their plans' own credits (Record.Credits): the rest said nothing
 	Credits  float64 `json:"credits,omitempty"`
@@ -1040,14 +1075,11 @@ func (t *Totals) addFrom(row Row, price *catalog.Price) {
 			t.Rates = t.Rates.withSpeed(n, w)
 		}
 	}
-	if r.Input+r.Output == 0 {
-		return
-	}
-	if price == nil {
+	if cost, ok := r.pricedCost(price); ok {
+		t.Cost += cost
+	} else if r.billable() {
 		t.Unpriced++
-		return
 	}
-	t.Cost += r.CostAt(*price)
 }
 
 // LoopErrType is a record's ErrType for a reply magpie ended because the
@@ -1151,8 +1183,8 @@ func (g *Group) addOwn(r Record, price *catalog.Price) {
 		g.Own.Calls++
 	}
 	g.Own.Tokens += r.Input + r.Output
-	if price != nil && r.Input+r.Output > 0 {
-		g.Own.Cost += r.CostAt(*price)
+	if cost, ok := r.pricedCost(price); ok {
+		g.Own.Cost += cost
 	}
 }
 

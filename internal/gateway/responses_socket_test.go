@@ -290,15 +290,13 @@ func TestOpenAIProviderSocketOffNeverDials(t *testing.T) {
 	}
 }
 
-// KawaiiZapic on X, then the owner: relays too. A relay at an https
-// Responses address, Socket unset, has its turns go over the socket, the
-// next one as the new input after previous_response_id, while the relay
-// says it answered after that response.
-func TestRelayTurnsGoOverWebSocketByDefault(t *testing.T) {
+// An opted-in relay can send only the new input after previous_response_id
+// while it acknowledges that it answered after the preceding response.
+func TestRelayTurnsGoOverWebSocketWhenOptedIn(t *testing.T) {
 	socketOn(t)
 	f := &fakeSocketBackend{keep: true, whole: true}
 	f.frames = keptReply(f)
-	asked := httpsAt(t, f, "relay", "relay.example", "")
+	asked := httpsAt(t, f, "relay", "relay.example", provider.SocketAuto)
 
 	relayPost(t, keptTurn("conv-1", "relay/m1", userPing))
 	rec := relayPost(t, keptTurn("conv-1", "relay/m1", userPing, asstPong, userAgain))
@@ -325,7 +323,7 @@ func TestRelayRefusedSocketIsLeftToHTTPForHours(t *testing.T) {
 		t.Run(http.StatusText(code), func(t *testing.T) {
 			socketOn(t)
 			f := &fakeSocketBackend{whole: true, refuse: code}
-			asked := httpsAt(t, f, "relay", "relay.example", "")
+			asked := httpsAt(t, f, "relay", "relay.example", provider.SocketAuto)
 			relayPost(t, relayPing)
 			relayPost(t, relayPing)
 			if posts, _ := f.counts(); posts != 2 || asked.Load() != 1 {
@@ -366,7 +364,7 @@ func TestRelayDeltaNotAnsweredAsOneGoesWhole(t *testing.T) {
 		turn.msg = []byte(`{}`) // as though it never read previous_response_id
 		return reply(turn)
 	}
-	httpsAt(t, f, "relay", "relay.example", "")
+	httpsAt(t, f, "relay", "relay.example", provider.SocketAuto)
 
 	relayPost(t, keptTurn("conv-1", "relay/m1", userPing))
 	rec := relayPost(t, keptTurn("conv-1", "relay/m1", userPing, asstPong, userAgain))
@@ -401,7 +399,7 @@ func TestRelaySocketErrorGoesOverHTTP(t *testing.T) {
 	f.frames = func(socketTurn) []string {
 		return []string{`{"type":"error","status":400,"error":{"type":"invalid_request_error","message":"Unsupported"}}`}
 	}
-	asked := httpsAt(t, f, "relay", "relay.example", "")
+	asked := httpsAt(t, f, "relay", "relay.example", provider.SocketAuto)
 	rec := relayPost(t, relayPing)
 	if n := strings.Count(rec.Body.String(), "event: response.created\n"); n != 1 || strings.Contains(rec.Body.String(), "Unsupported") {
 		t.Errorf("want the HTTP reply alone: %s", rec.Body.String())

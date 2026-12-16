@@ -249,7 +249,7 @@ func readLogSnapshot() *logSnapshot {
 			tail = &rowChunk{}
 		}
 		routes.handedOn(tail, &r)
-		tail.add(Row{Record: r, Source: r.Source}, "", next.off, false)
+		tail.add(Row{Record: r, Source: r.Source}, "", next.off, r.Failed())
 		routes.seen(tail, len(tail.Rows)-1)
 		if !r.IsRejected() && (next.first.IsZero() || r.Time.Before(next.first)) {
 			next.first = r.Time

@@ -134,9 +134,16 @@ type Ask struct {
 	URL   string
 	Body  []byte
 	Proto provider.Protocol
+	// SentModel is the model used when the adapter sends a different ID.
+	SentModel string
+	// ContentType defaults to application/json.
+	ContentType string
 	// Answer is given the request's context, for an answer that is a URL
 	// to fetch the audio from (DashScope's)
 	Answer func(ctx context.Context, b []byte) (out []byte, ctype string, in, outTokens int, err error)
+	// TranscriptionSeconds is set by Answer when the vendor reports an
+	// audio duration, regardless of the client's response format.
+	TranscriptionSeconds *float64
 	// Sign, when set, signs the request in the vendor's own headers in
 	// place of p.Sign (openspeech's X-Api-Key)
 	Sign func(http.Header)

@@ -96,6 +96,7 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 		// null for no bound; a save that leaves them out keeps them
 		QueueLimit json.RawMessage `json:"queueLimit"`
 		QueueWait  json.RawMessage `json:"queueWait"`
+		NoQueue    *bool           `json:"noQueue"` // omitted keeps the saved value
 		// FirstToken is how many seconds its streamed replies may
 		// take to begin (provider.Provider.FirstToken): a number, 0
 		// or null for none of its own; a save that leaves it out
@@ -523,6 +524,9 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 			return
 		}
 		in.QueueLimit, in.QueueWait = ql, qw
+		if req.NoQueue != nil {
+			in.NoQueue = *req.NoQueue
+		}
 		ft, keepFT, err := queueOf(req.FirstToken, "first token wait")
 		if err != nil {
 			fail(rw, err)
@@ -785,6 +789,9 @@ func providerAction(rw http.ResponseWriter, r *http.Request) {
 			}
 			if keepQW && old != nil {
 				in.QueueWait = old.QueueWait
+			}
+			if req.NoQueue == nil && old != nil {
+				in.NoQueue = old.NoQueue
 			}
 			if keepFT && old != nil {
 				in.FirstToken = old.FirstToken

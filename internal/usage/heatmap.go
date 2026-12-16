@@ -38,7 +38,7 @@ type Day struct {
 	Calls  int     `json:"calls"`
 	Tokens int     `json:"tokens"` // in, out and through the cache, as the chart counts them
 	Cost   float64 `json:"cost"`   // of the priced calls, USD
-	// Unpriced: calls with tokens but no known price, not in Cost
+	// Unpriced: billable calls with no known cost
 	Unpriced int `json:"unpriced,omitempty"`
 }
 
@@ -114,7 +114,7 @@ func (h *heatDays) add(r *Row, since time.Time, loc *time.Location) {
 	switch {
 	case r.Priced:
 		x.Cost += r.Cost
-	case r.Input+r.Output > 0:
+	case r.billable():
 		x.Unpriced++
 	}
 }

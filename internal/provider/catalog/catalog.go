@@ -736,6 +736,8 @@ func loadGen() (map[string]mdProvider, int) {
 	loadUsed()
 	if !loaded {
 		loaded = true
+		v2 := readEmbeddings()
+		mediaPrices = mediaIndexOf(v2)
 		func() {
 			// magpie's own copy, OpenCode's, then the one magpie ships
 			// with (bundled.go): a file that can't be read or parsed is
@@ -753,7 +755,7 @@ func loadGen() (map[string]mdProvider, int) {
 				if json.Unmarshal(b, &m) == nil && len(m) > 0 {
 					// and the embedding models v1 leaves out, which
 					// models.dev's v2 lists and prices (embeddings.go)
-					addEmbeddings(m, readEmbeddings())
+					addEmbeddings(m, v2)
 					shareCatalog(m)
 					mdev = m
 					votes, reasons := map[string]int{}, map[string]int{}
@@ -2624,12 +2626,19 @@ func ServesOf(id string) string {
 		return ServesRerank
 	case strings.Contains(id, "embed") || strings.HasPrefix(id, "bge-") || strings.HasPrefix(id, "voyage-"):
 		return ServesEmbedding
-	case strings.Contains(id, "whisper") || strings.Contains(id, "transcribe"):
+	case strings.Contains(id, "whisper") || strings.Contains(id, "transcribe") || IsMiMoASR(id):
 		return ServesTranscription
 	case strings.HasPrefix(id, "tts-") || strings.Contains(id, "-tts"):
 		return ServesSpeech
 	}
 	return ""
+}
+
+// IsMiMoASR reports whether id names a Xiaomi MiMo speech recognizer.
+func IsMiMoASR(id string) bool {
+	id = strings.ToLower(strings.TrimSpace(id))
+	id = id[strings.LastIndexByte(id, '/')+1:]
+	return strings.HasPrefix(id, "mimo-") && (strings.HasSuffix(id, "-asr") || strings.Contains(id, "-asr-"))
 }
 
 func textModel(m mdModel) bool {

@@ -37,15 +37,9 @@ func ParseSocket(v string) (string, bool) {
 }
 
 // SocketMode is how p's Responses turns go: SocketAuto, SocketOn, or ""
-// for HTTP alone. A Socket the user set is kept; unset, a provider at an
-// https Responses URL is auto (SocketByDefault): OpenAI's own API, as
-// Codex's built-in OpenAI provider speaks its WebSocket mode to it
-// (supports_websockets in codex-rs's create_openai_provider), and a relay
-// too. There a conversation's next turn goes as its new input after
-// previous_response_id, even with store false, where HTTP sends the whole
-// conversation every turn (KawaiiZapic on X). A relay is held to more
-// (SocketRelay): one that refuses the socket is spoken HTTP for hours,
-// and a delta it doesn't answer as one is sent whole.
+// for HTTP alone. An explicit setting is kept. Otherwise ChatGPT and
+// OpenAI's own HTTPS API use auto, and relays use HTTP. A relay set to
+// auto falls back for longer after refusing the socket (SocketRelay).
 func (p Provider) SocketMode() string {
 	if p.AsksWhole() {
 		// its replies are asked whole (StreamOff), which the socket never
@@ -65,9 +59,8 @@ func (p Provider) SocketMode() string {
 }
 
 // SocketByDefault says p's turns go over the Responses WebSocket with
-// Socket unset (SocketMode): ChatGPT or a key's https Responses URL,
-// except another magpie, whose turns go as deltas over HTTP already
-// (remote_delta.go in the gateway), and a plugin's.
+// Socket unset: ChatGPT or OpenAI's own HTTPS API. A relay's WebSocket
+// can route and bill differently from its HTTP endpoint (#10309).
 func (p Provider) SocketByDefault() bool {
 	if !p.TakesSocket() || p.PluginProvider() != "" || p.IsRemoteMagpie() {
 		return false
@@ -76,7 +69,7 @@ func (p Provider) SocketByDefault() bool {
 		return true
 	}
 	u, err := url.Parse(strings.TrimSpace(p.Responses))
-	return err == nil && u.Scheme == "https" && u.Host != ""
+	return err == nil && u.Scheme == "https" && openAIHost(u.Host)
 }
 
 // openAIHost says host is OpenAI's own API.

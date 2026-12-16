@@ -76,6 +76,9 @@ type ixGenConfig struct {
 		AspectRatio string `json:"aspect_ratio"`
 		ImageSize   string `json:"image_size"`
 	} `json:"image_config"`
+
+	// Controls argument delivery in the Interactions SSE stream.
+	StreamFunctionCallArguments bool `json:"stream_function_call_arguments"`
 }
 
 // interactions serves POST /v1beta/interactions.
@@ -117,8 +120,9 @@ func (s *Server) interactions(w http.ResponseWriter, r *http.Request) {
 	// a reply that comes back compressed couldn't be read here
 	in.Header.Del("Accept-Encoding")
 	summaries := req.GenerationConfig != nil && strings.EqualFold(req.GenerationConfig.ThinkingSummaries, "auto")
+	streamArgs := stream && req.GenerationConfig != nil && req.GenerationConfig.StreamFunctionCallArguments
 	iw := &ixWriter{w: w, header: http.Header{}, model: req.Model, stream: stream, summaries: summaries,
-		created: time.Now().UTC(), open: -1}
+		streamArgs: streamArgs, created: time.Now().UTC(), open: -1}
 	s.gemini(iw, in)
 	iw.finish()
 }
@@ -435,14 +439,17 @@ func ixContents(raw json.RawMessage) ([]map[string]any, error) {
 	if json.Unmarshal(raw, &text) == nil {
 		return []map[string]any{{"role": "user", "parts": []map[string]any{{"text": text}}}}, nil
 	}
+	// Arguments and results may contain numbers that a float64 would round.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var items []map[string]any
 	if raw[0] == '{' {
 		var one map[string]any
-		if err := json.Unmarshal(raw, &one); err != nil {
+		if err := dec.Decode(&one); err != nil {
 			return nil, fmt.Errorf("input: %v", err)
 		}
 		items = []map[string]any{one}
-	} else if err := json.Unmarshal(raw, &items); err != nil {
+	} else if err := dec.Decode(&items); err != nil {
 		return nil, fmt.Errorf("input: %v", err)
 	}
 	var out []map[string]any
@@ -615,9 +622,9 @@ func ixBlock(where string, b map[string]any) (map[string]any, string, error) {
 			fc["args"] = map[string]any{}
 		case string:
 			// arguments as JSON text, as a streamed call gives them
-			var m map[string]any
+			var m map[string]json.RawMessage
 			if strings.TrimSpace(a) == "" {
-				m = map[string]any{}
+				m = map[string]json.RawMessage{}
 			} else if err := json.Unmarshal([]byte(a), &m); err != nil {
 				return nil, "", fmt.Errorf("%s: arguments: %v", where, err)
 			}
@@ -702,12 +709,13 @@ func ixBlock(where string, b map[string]any) (map[string]any, string, error) {
 // stream, one GenerateContentResponse or an error, and writes it to w as
 // the Interactions API does.
 type ixWriter struct {
-	w         http.ResponseWriter
-	header    http.Header
-	model     string
-	stream    bool
-	summaries bool // thinking_summaries "auto": thoughts' text goes too
-	created   time.Time
+	w          http.ResponseWriter
+	header     http.Header
+	model      string
+	stream     bool
+	streamArgs bool
+	summaries  bool // thinking_summaries "auto": thoughts' text goes too
+	created    time.Time
 
 	status  int
 	sse     bool
@@ -716,7 +724,7 @@ type ixWriter struct {
 	started bool     // the stream's 200 and first events are written
 	failed  bool     // an error was said
 
-	steps    []map[string]any // each step, whole (the reply's steps when not streaming)
+	steps    []map[string]any // step state, complete in a non-streaming reply
 	open     int              // the step still taking deltas, -1 for none
 	calls    bool             // the reply asks for a function's result
 	reason   string           // Gemini's finishReason
@@ -840,6 +848,9 @@ func (x *ixWriter) chunk(c gjson.Result) {
 	cand := c.Get("candidates.0")
 	for _, p := range cand.Get("content.parts").Array() {
 		x.part(p)
+		if x.failed {
+			return
+		}
 	}
 	if f := cand.Get("finishReason").String(); f != "" {
 		x.reason = f
@@ -858,20 +869,35 @@ func (x *ixWriter) part(p gjson.Result) {
 	switch {
 	case p.Get("functionCall").Exists():
 		fc := p.Get("functionCall")
+		// GenerateContent is asked for whole calls. A relay may still return
+		// fragments, which cannot be emitted as a complete call.
+		if fc.Get("willContinue").Bool() || len(fc.Get("partialArgs").Array()) > 0 {
+			x.fail(http.StatusBadGateway, "upstream returned partial function call arguments")
+			return
+		}
+		arguments := fc.Get("args")
+		args := arguments.Raw
+		if arguments.Type == gjson.Null {
+			args = "{}"
+		} else if !arguments.IsObject() || !gjson.Valid(args) {
+			x.fail(http.StatusBadGateway, "upstream function call arguments must be a JSON object")
+			return
+		}
 		id := fc.Get("id").String()
 		if id == "" {
 			id = "call_" + wire.NewID()
 		}
-		args := fc.Get("args").Raw
-		if args == "" || !gjson.Valid(args) {
-			args = "{}"
-		}
-		step := map[string]any{"type": "function_call", "id": id, "name": fc.Get("name").String(), "arguments": map[string]any{}}
+		step := map[string]any{"type": "function_call", "id": id, "name": fc.Get("name").String(), "arguments": json.RawMessage(args)}
 		if sig != "" {
 			step["signature"] = sig
 		}
+		if x.streamArgs {
+			step["arguments"] = json.RawMessage("{}")
+		}
 		x.start(step)
-		x.delta(map[string]any{"type": "arguments_delta", "arguments": args})
+		if x.streamArgs {
+			x.delta(map[string]any{"type": "arguments_delta", "arguments": args})
+		}
 		x.stop()
 		x.calls = true
 	case p.Get("thought").Bool():
@@ -984,12 +1010,6 @@ func (x *ixWriter) delta(d map[string]any) {
 		s["summary"] = summary
 	case "thought_signature":
 		s["signature"] = d["signature"]
-	case "arguments_delta":
-		var args map[string]any
-		if json.Unmarshal([]byte(d["arguments"].(string)), &args) != nil || args == nil {
-			args = map[string]any{}
-		}
-		s["arguments"] = args
 	}
 	if x.stream {
 		x.event("step.delta", map[string]any{"index": x.open, "delta": d})

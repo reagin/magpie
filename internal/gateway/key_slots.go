@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -9,12 +11,15 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage"
 )
 
 // A gateway key's MaxConcurrency (young02036 on Discord: providers have
 // one, keys should too) is how many of its requests may be in flight at
-// once. One more waits in the key's queue, in the order it came, with no
-// bound, as over a provider's MaxConcurrency (concurrency.go): it reads as
+// once. With NoQueue, a full lane returns 429 before the handler runs.
+// Otherwise one more waits in the key's queue, in the order it came, with
+// no bound, as over a provider's MaxConcurrency (concurrency.go). It reads as
 // waiting for a slot ("slot") in Active, and what it waited is its try's
 // Queued. Its agent gone while it waits, it leaves the queue and nothing
 // is sent. A slot is held until the handler returns: a stream's to its
@@ -113,9 +118,17 @@ func (s *Server) keySlots(mux *routeMux, next http.Handler) http.Handler {
 		}
 		h := &keyHold{s: s, who: who, turn: make(chan struct{}, 1)}
 		defer h.release()
-		if kind == keySlotEager {
+		noQueue := keyNoQueue(who) || who.Issuer != nil && keyNoQueue(*who.Issuer)
+		queueable := who.MaxConcurrency > 0 && !who.NoQueue || who.Issuer != nil && who.Issuer.MaxConcurrency > 0 && !who.Issuer.NoQueue
+		if kind == keySlotEager || noQueue && !queueable {
 			if _, err := h.take(r.Context()); err != nil {
-				return // its agent went away while it waited: nothing was sent
+				refuseKeySlot(w, r, nil, protoOfPath(r.URL.Path), err)
+				return
+			}
+		} else if noQueue {
+			if full := h.noQueueFull(); full != nil {
+				refuseKeySlot(w, r, nil, protoOfPath(r.URL.Path), full)
+				return
 			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), keyHoldKey{}, h)))
@@ -139,6 +152,22 @@ type keyHold struct {
 	rels   []func()
 }
 
+// noQueueFull checks both scopes at admission, before waiting in either lane.
+// The actual take still enforces the limit if a slot fills up meanwhile.
+func (h *keyHold) noQueueFull() *keyQueueFull {
+	l := &h.s.keyLanes
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, k := range []*access.Identity{&h.who, h.who.Issuer} {
+		if k != nil && keyNoQueue(*k) {
+			if ln := l.m[keyLane(k.KeyID)]; ln != nil && ln.busy+len(ln.queue) >= k.MaxConcurrency {
+				return &keyQueueFull{name: k.KeyName, limit: k.MaxConcurrency, issuer: k == h.who.Issuer}
+			}
+		}
+	}
+	return nil
+}
+
 // take waits for the request's slot, once: taken already, or the request
 // done, it returns at once. waited is how long it stood in the queues; err
 // is ctx's when it ended first, with nothing taken, and a later take
@@ -156,16 +185,28 @@ func (h *keyHold) take(ctx context.Context) (waited time.Duration, err error) {
 	if done {
 		return 0, nil
 	}
+	if h.who.MaxConcurrency > 0 && !h.who.NoQueue && h.who.Issuer != nil && keyNoQueue(*h.who.Issuer) {
+		if full := h.noQueueFull(); full != nil {
+			return 0, full
+		}
+	}
 	var rels []func()
 	for _, k := range []*access.Identity{&h.who, h.who.Issuer} {
 		if k == nil || k.MaxConcurrency <= 0 {
 			continue
 		}
-		rel, w, err := h.s.keyLanes.take(ctx, keyLane(k.KeyID), k.MaxConcurrency, 0, 0, nil)
+		queue := 0
+		if k.NoQueue {
+			queue = noLaneQueue
+		}
+		rel, w, err := h.s.keyLanes.take(ctx, keyLane(k.KeyID), k.MaxConcurrency, queue, 0, nil)
 		waited += w
 		if err != nil {
 			for _, f := range rels {
 				f()
+			}
+			if errors.Is(err, errQueueFull) {
+				err = &keyQueueFull{name: k.KeyName, limit: k.MaxConcurrency, issuer: k == h.who.Issuer}
 			}
 			return waited, err
 		}
@@ -182,6 +223,45 @@ func (h *keyHold) take(ctx context.Context) (waited time.Duration, err error) {
 	h.held, h.rels = true, rels
 	h.mu.Unlock()
 	return waited, nil
+}
+
+func keyNoQueue(who access.Identity) bool { return who.MaxConcurrency > 0 && who.NoQueue }
+
+type keyQueueFull struct {
+	name   string
+	limit  int
+	issuer bool
+}
+
+func (e *keyQueueFull) Error() string {
+	whose := "the gateway key"
+	if e.issuer {
+		whose = "the gateway key it was issued under,"
+	}
+	return fmt.Sprintf("%s %q has reached its limit of %d concurrent requests and is set to queue none; try again shortly", whose, e.name, e.limit)
+}
+
+func writeKeySlotFull(w http.ResponseWriter, r *http.Request, kept *keptAlive, from provider.Protocol, full *keyQueueFull) {
+	if kept == nil || !kept.sent {
+		w.Header().Set("Retry-After", "1")
+		if kept == nil && (r.URL.Path == "/api/chat" || r.URL.Path == "/api/generate") {
+			ollamaError(w, http.StatusTooManyRequests, full.Error())
+			return
+		}
+	}
+	failTo(w, kept, from, http.StatusTooManyRequests, full.Error())
+}
+
+// refuseKeySlot records a refusal on paths outside serve's routing loop.
+func refuseKeySlot(w http.ResponseWriter, r *http.Request, kept *keptAlive, from provider.Protocol, err error) {
+	var full *keyQueueFull
+	if !errors.As(err, &full) || r.Context().Err() != nil {
+		return
+	}
+	writeKeySlotFull(w, r, kept, from, full)
+	c := callerOf(r)
+	appendUsage(r, usage.Record{Time: time.Now(), Agent: c.agent, Via: c.via, Status: http.StatusTooManyRequests, Rejected: true,
+		Error: full.Error(), ErrType: "gateway_key_concurrency", Endpoint: r.URL.Path, Session: sessionOf(r.Header), NativeSession: nativeSessionOf(r.Header)})
 }
 
 // release gives the slots back, once the request is done.

@@ -23,8 +23,8 @@ function SizesField({ name, value, placeholder, picks, set }: { name: string; va
   );
 }
 
-const whole = (name: string, value: string, placeholder: string, set: (v: string) => void, wide?: boolean) => (
-  <EdInput data-field={name} type="text" inputMode="numeric" className={cn(!wide && "max-w-[96px]")} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} />
+const whole = (name: string, value: string, placeholder: string, set: (v: string) => void, { wide, disabled }: { wide?: boolean; disabled?: boolean } = {}) => (
+  <EdInput data-field={name} type="text" inputMode="numeric" className={cn(!wide && "max-w-[96px]", "disabled:text-muted-foreground")} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} disabled={disabled} />
 );
 
 // FallbackField is where requests go when this provider can't take them,
@@ -114,7 +114,7 @@ export const takesBalanceQuery = (p: EditorProvider, custom: boolean) => custom 
 
 // advancedSet: Advanced opens on a provider that has any of it set
 export const advancedSet = (d: Draft, balance: boolean) =>
-  !!(d.routing || d.passErrors || d.streamOff || d.fallback.length || d.contexts || d.outputs || d.compacts || d.maxImages || d.concurrency || d.maxAccounts || d.maxRPM || d.maxSessions || d.queueLimit || d.queueWait || d.firstToken || d.priceRate || d.topUpRate || d.proxyMode || d.unredacted || !d.passUserAgent || d.headers.length || d.extraBody || d.replyHeaders || d.passHeaders || d.countFree || d.billing || d.limitRestOff || d.limitRestCap || d.retryInPlaceOff || d.addresses || d.resolve || (balance && d.balanceURL));
+  !!(d.routing || d.passErrors || d.streamOff || d.socket || d.fallback.length || d.contexts || d.outputs || d.compacts || d.maxImages || d.concurrency || d.maxAccounts || d.maxRPM || d.maxSessions || d.queueLimit || d.queueWait || d.firstToken || d.priceRate || d.topUpRate || d.proxyMode || d.unredacted || !d.passUserAgent || d.headers.length || d.extraBody || d.replyHeaders || d.passHeaders || d.countFree || d.billing || d.limitRestOff || d.limitRestCap || d.retryInPlaceOff || d.addresses || d.resolve || (balance && d.balanceURL));
 
 // endpointsSet: More endpoints opens on a provider that has any of it set
 export const endpointsSet = (d: Draft) => !!(d.modelsURL || d.mediaURL || d.mediaAPI || d.catalog || (["chat", "responses", "anthropic", "gemini", "decide"] as const).filter((k) => d[k]).length > 1);
@@ -175,6 +175,13 @@ export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange
       <Field label="流式输出" hint="关闭后：每条回复整条请求，由 magpie 流式发给智能体。适合流式请求会卡住的中转。">
         <Tick checked={!draft.streamOff} onChange={(v) => set({ streamOff: !v })}>让服务商流式返回回复</Tick>
       </Field>
+      {(p.takesSocket || (custom && !!draft.responses.trim())) && (
+        <Field label="Responses WebSocket" hint="默认仅 ChatGPT 和 OpenAI 官方 HTTPS 端点尝试 WebSocket。自动会在握手失败后暂用 HTTP，每次尝试则不记住握手失败。关闭流式输出时使用 HTTP。">
+          <Segmented<Draft["socket"]> label="Responses WebSocket" value={draft.socket} onChange={(socket) => set({ socket })} items={[
+            { value: "", label: "默认" }, { value: "auto", label: "自动" }, { value: "on", label: "每次尝试" }, { value: "off", label: "仅 HTTP" },
+          ]} />
+        </Field>
+      )}
       <Field label="备用" hint={`${p.name} 额度用完、限流或不可用时，请求按从上到下的顺序改发给这些模型。仅在回复开始前切换，之后 ${p.name} 暂停使用一分钟。`}>
         <FallbackField p={p} all={all} list={draft.fallback} set={(v) => set({ fallback: v })} />
       </Field>
@@ -198,12 +205,17 @@ export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange
       </Field>
 
       <AdvHead>限额与费用</AdvHead>
-      <Field label="同时请求数" hint="超出时排队，按顺序发出；0 或留空为不限制">{whole("concurrency", draft.concurrency, "不限制", (v) => set({ concurrency: v }))}</Field>
-      <Field label="同时使用的账号数" hint="同时接请求的账号或 Key 数量，按列表顺序取前几个；其中一个额度用完或失败时，由下一个接替。0 为不限制">{whole("max-accounts", draft.maxAccounts, "不限制", (v) => set({ maxAccounts: v }), true)}</Field>
-      <Field label="每分钟请求数" hint="每个密钥或账号在任意一分钟内最多发出的请求数，重试也计入；超出的请求等待空位，最多等 2 分钟。0 或留空为不限制">{whole("maxRPM", draft.maxRPM, "不限制", (v) => set({ maxRPM: v }), true)}</Field>
-      <Field label="同时会话数" hint="每个密钥或账号同时服务的会话数；超出时新会话交给下一个账号，都满时被拒绝。会话空闲 30 分钟后结束。0 或留空为不限制">{whole("maxSessions", draft.maxSessions, "不限制", (v) => set({ maxSessions: v }), true)}</Field>
-      <Field label="排队上限" hint="每个 Key 或账号最多可排队的请求数，再多的请求会立刻被拒绝。0 或留空为不限">{whole("queueLimit", draft.queueLimit, "不限", (v) => set({ queueLimit: v }))}</Field>
-      <Field label="排队等待" hint="请求等待空位的最长秒数，超时即被拒绝。0 或留空为一直等">{whole("queueWait", draft.queueWait, "一直等", (v) => set({ queueWait: v }))}</Field>
+      <Field label="同时请求数" hint="每个密钥或账号同时处理的对话数。启用不排队后，对话、嵌入、重排序与音频请求共用此上限。0 为不限制">{whole("concurrency", draft.concurrency, "不限制", (v) => set({ concurrency: v }))}</Field>
+      <Field label="同时使用的账号数" hint="同时接请求的账号或 Key 数量，按列表顺序取前几个；其中一个额度用完或失败时，由下一个接替。0 为不限制">{whole("max-accounts", draft.maxAccounts, "不限制", (v) => set({ maxAccounts: v }), { wide: true })}</Field>
+      <Field label="每分钟请求数" hint="每个密钥或账号在任意一分钟内最多发出的请求数，重试也计入；超出的请求等待空位，最多等 2 分钟。0 或留空为不限制">{whole("maxRPM", draft.maxRPM, "不限制", (v) => set({ maxRPM: v }), { wide: true })}</Field>
+      <Field label="同时会话数" hint="每个密钥或账号同时服务的会话数；超出时新会话交给下一个账号，都满时被拒绝。会话空闲 30 分钟后结束。0 或留空为不限制">{whole("maxSessions", draft.maxSessions, "不限制", (v) => set({ maxSessions: v }), { wide: true })}</Field>
+      <Field label="排队上限" hint="每个 Key 或账号最多可排队的请求数，0 或留空为不限">
+        <div className="flex items-center gap-2.5">
+          {whole("queueLimit", draft.queueLimit, "不限", (v) => set({ queueLimit: v }), { disabled: draft.noQueue })}
+          <Tick className="shrink-0 whitespace-nowrap" checked={draft.noQueue} onChange={(noQueue) => set({ noQueue })} title="达到并发上限时立即尝试当前路由的下一个候选，都忙则返回 429">不排队</Tick>
+        </div>
+      </Field>
+      <Field label="排队等待" hint="请求等待空位的最长秒数，超时即被拒绝。0 或留空为一直等">{whole("queueWait", draft.queueWait, "一直等", (v) => set({ queueWait: v }), { disabled: draft.noQueue })}</Field>
       <Field label="迟迟不出字" hint="流式回复最多可等多少秒开始出字，超时就换下一个 Key、账号或分组成员；最后一个会重问一次，之后一直等。留空则跟随分组">{whole("firstToken", draft.firstToken, "默认", (v) => set({ firstToken: v }))}</Field>
       <Field label="价格倍率" hint="费用按官方价格乘以此倍率计算，同中转站计费方式，例如 0.8 或 1.5；你为某个模型单独设置的价格保持不变">
         <EdInput data-field="price-rate" inputMode="decimal" className="max-w-[160px]" value={draft.priceRate} placeholder="1，即官方价格" onChange={(e) => set({ priceRate: e.target.value })} />

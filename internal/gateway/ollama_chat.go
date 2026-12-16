@@ -189,6 +189,8 @@ func ollamaChatBody(req ollamaRequest, generate, stream bool) ([]byte, error) {
 func ollamaMessages(in []ollamaMessage) ([]map[string]any, error) {
 	type call struct{ id, name string }
 	var open []call
+	var older map[string]struct{}
+	var toolImages []string
 	out := make([]map[string]any, 0, len(in))
 	for i, m := range in {
 		role := strings.ToLower(m.Role)
@@ -198,18 +200,30 @@ func ollamaMessages(in []ollamaMessage) ([]map[string]any, error) {
 		case "user":
 			out = append(out, map[string]any{"role": "user", "content": ollamaContent(m.Content, m.Images)})
 		case "assistant":
+			// The Chat adapter treats consecutive assistant messages as one
+			// turn when their tool calls are followed by a shared result group.
+			if len(open) > 0 && i > 0 && !strings.EqualFold(in[i-1].Role, "assistant") {
+				// Only an explicit ID can match a result to an earlier turn.
+				if older == nil {
+					older = make(map[string]struct{}, len(open))
+				}
+				for _, c := range open {
+					older[c.id] = struct{}{}
+				}
+				open = open[:0]
+			}
 			msg := map[string]any{"role": "assistant", "content": m.Content}
 			if m.Thinking != "" {
 				msg["reasoning_content"] = m.Thinking
 			}
 			if len(m.ToolCalls) > 0 {
 				calls := make([]map[string]any, 0, len(m.ToolCalls))
-				open = open[:0]
 				for j, tc := range m.ToolCalls {
 					id := tc.ID
 					if id == "" {
 						id = fmt.Sprintf("call_%d_%d", i, j)
 					}
+					delete(older, id)
 					args := string(bytes.TrimSpace(tc.Function.Arguments))
 					var str string
 					switch {
@@ -238,21 +252,23 @@ func ollamaMessages(in []ollamaMessage) ([]map[string]any, error) {
 					break
 				}
 			}
-			if pick < 0 && id == "" && len(open) > 0 {
+			if pick < 0 && id == "" && m.ToolName == "" && len(open) > 0 {
 				pick = 0
 			}
 			if pick >= 0 {
 				id = open[pick].id
 				open = append(open[:pick], open[pick+1:]...)
-			}
-			if id == "" {
-				return nil, fmt.Errorf("messages[%d]: a tool result with no tool call before it", i)
+			} else if _, ok := older[id]; ok {
+				delete(older, id)
+			} else {
+				return nil, fmt.Errorf("messages[%d]: tool result does not match a pending tool call", i)
 			}
 			out = append(out, map[string]any{"role": "tool", "tool_call_id": id, "content": m.Content})
-			if len(m.Images) > 0 {
-				// a Chat tool message carries text alone: its images go
-				// in a user message after it
-				out = append(out, map[string]any{"role": "user", "content": ollamaContent("", m.Images)})
+			toolImages = append(toolImages, m.Images...)
+			if len(toolImages) > 0 && (i+1 == len(in) || !strings.EqualFold(in[i+1].Role, "tool")) {
+				// Keep parallel Chat tool results adjacent before adding images.
+				out = append(out, map[string]any{"role": "user", "content": ollamaContent("", toolImages)})
+				toolImages = toolImages[:0]
 			}
 		default:
 			return nil, fmt.Errorf("messages[%d]: unknown role %q", i, m.Role)

@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -36,6 +38,7 @@ func ixFixture(t *testing.T, name string) string {
 type ixEvent struct {
 	name string
 	data map[string]any
+	raw  string
 }
 
 // ixEvents reads an Interactions stream, failing on an event whose name
@@ -69,7 +72,7 @@ func ixEvents(t *testing.T, body string) []ixEvent {
 		if m["event_type"] != name {
 			t.Errorf("event %q says event_type %v", name, m["event_type"])
 		}
-		out = append(out, ixEvent{name, m})
+		out = append(out, ixEvent{name: name, data: m, raw: data})
 	}
 	return out
 }
@@ -215,8 +218,85 @@ func TestInteractionsStreamsAsGoogleDoes(t *testing.T) {
 	}
 }
 
-// OpenCode's tool round trip, both turns as it sent them: the call comes
-// back with its id, arguments and signature as Google gives them, and the
+func TestInteractionsFunctionArgumentModes(t *testing.T) {
+	const args = `{"offset":9007199254740993}`
+	const reply = `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call_a","name":"lookup","args":` + args + `},"thoughtSignature":"c2ln"}]},"finishReason":"STOP"}]}`
+	for _, mode := range []struct {
+		name   string
+		config string
+		delta  bool
+	}{
+		{name: "default"},
+		{name: "buffered", config: `,"generation_config":{"stream_function_call_arguments":false}`},
+		{name: "streamed", config: `,"generation_config":{"stream_function_call_arguments":true}`, delta: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			ixGemini(t, &geminiUp{replies: [][]string{{reply}}})
+			w := ixPost(t, New().Handler(), "", `{"model":"gemini-3.8-flash","store":false,"stream":true,"input":"lookup","tools":[{"type":"function","name":"lookup"}]`+mode.config+`}`)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", w.Code, w.Body.String())
+			}
+			events := ixEvents(t, w.Body.String())
+			want := []string{"interaction.created", "interaction.status_update", "step.start"}
+			if mode.delta {
+				want = append(want, "step.delta")
+			}
+			want = append(want, "step.stop", "interaction.completed", "done")
+			var order []string
+			for _, e := range events {
+				order = append(order, e.name)
+				if strings.HasPrefix(e.name, "step.") && e.data["index"] != 0.0 {
+					t.Errorf("%s index = %v, want 0", e.name, e.data["index"])
+				}
+			}
+			if !slices.Equal(order, want) {
+				t.Fatalf("events %v, want %v: %s", order, want, w.Body.String())
+			}
+			start := gjson.Get(events[2].raw, "step")
+			if start.Get("type").String() != "function_call" || start.Get("id").String() != "call_a" || start.Get("name").String() != "lookup" || start.Get("signature").String() != "c2ln" {
+				t.Fatalf("unexpected function step: %s", start.Raw)
+			}
+			wantStart := args
+			if mode.delta {
+				wantStart = "{}"
+				delta := gjson.Get(events[3].raw, "delta")
+				if delta.Get("type").String() != "arguments_delta" || delta.Get("arguments").String() != args {
+					t.Errorf("unexpected arguments delta: %s", delta.Raw)
+				}
+			}
+			if got := start.Get("arguments").Raw; got != wantStart {
+				t.Errorf("step.start arguments = %s, want %s", got, wantStart)
+			}
+			if got := gjson.Get(events[len(events)-2].raw, "interaction.status").String(); got != "requires_action" {
+				t.Errorf("interaction status = %s, want requires_action", got)
+			}
+		})
+	}
+}
+
+func TestInteractionsRejectsIncompleteFunctionArguments(t *testing.T) {
+	for _, tt := range []struct{ name, fields string }{
+		{"more chunks expected", `"args":{"offset":9},"willContinue":true`},
+		{"structured fragment", `"partialArgs":[{"jsonPath":"$.offset","numberValue":9}]`},
+		{"truncated JSON string", `"args":"{\"offset\":"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reply := `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call_a","name":"lookup",` + tt.fields + `}},{"text":"unexpected"}]},"finishReason":"STOP"}]}`
+			ixGemini(t, &geminiUp{replies: [][]string{{reply}}})
+			w := ixPost(t, New().Handler(), "", `{"model":"gemini-3.8-flash","store":false,"stream":true,"input":"lookup","tools":[{"type":"function","name":"lookup"}],"generation_config":{"stream_function_call_arguments":true}}`)
+			var order []string
+			for _, e := range ixEvents(t, w.Body.String()) {
+				order = append(order, e.name)
+			}
+			if want := []string{"interaction.created", "interaction.status_update", "error"}; !slices.Equal(order, want) {
+				t.Fatalf("events %v, want %v: %s", order, want, w.Body.String())
+			}
+		})
+	}
+}
+
+// OpenCode's tool round trip in argument delta mode: the call comes back
+// with its id, arguments and signature as in the recording, and the
 // replayed thought, call and result reach the upstream as Gemini's
 // model turn (signatures where Gemini checks them) and functionResponse.
 func TestInteractionsToolRoundTrip(t *testing.T) {
@@ -234,7 +314,12 @@ func TestInteractionsToolRoundTrip(t *testing.T) {
 	ixGemini(t, up)
 	h := New().Handler()
 	for i, name := range []string{"tool1", "tool2"} {
-		w := ixPost(t, h, "", ixFixture(t, name+".req.json"))
+		request := ixFixture(t, name+".req.json")
+		if i == 0 {
+			// The recorded tool response uses argument deltas.
+			request = strings.Replace(request, `"generation_config":{`, `"generation_config":{"stream_function_call_arguments":true,`, 1)
+		}
+		w := ixPost(t, h, "", request)
 		if w.Code != 200 {
 			t.Fatalf("%s: status %d: %s", name, w.Code, w.Body.String())
 		}

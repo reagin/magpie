@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,7 +43,7 @@ func modelsDevServer(t *testing.T, down *bool) (url string, v2Asks func() int) {
 			mu.Lock()
 			asked++
 			mu.Unlock()
-			if r.URL.Query().Get("type") != "embedding" {
+			if r.URL.Query().Get("type") != v2ModelTypes {
 				http.Error(w, "the whole v2 catalog asked for", http.StatusBadRequest)
 				return
 			}
@@ -176,7 +177,6 @@ func TestEmbeddingModelsKeptWhenV2Fails(t *testing.T) {
 // "embedding" is added. (Literal rows: in the real 11-23 catalogs every
 // embedding model both price is priced the same.)
 func TestEmbeddingsLeaveV1Prices(t *testing.T) {
-	in := func(p float64) *float64 { return &p }
 	all := map[string]mdProvider{"x": {ID: "x", Models: map[string]mdModel{
 		"e1": {ID: "e1", Cost: &Price{Input: 0.5}},
 	}}}
@@ -190,15 +190,7 @@ func TestEmbeddingsLeaveV1Prices(t *testing.T) {
 	}
 	for _, id := range []string{"e1", "e2", "tts-1"} {
 		m := v2["x"].Models[id]
-		m.Cost = &struct {
-			Text *struct {
-				Input  *v2Part `json:"input"`
-				Output *v2Part `json:"output"`
-			} `json:"text"`
-		}{Text: &struct {
-			Input  *v2Part `json:"input"`
-			Output *v2Part `json:"output"`
-		}{Input: &v2Part{Price: in(0.1)}}}
+		m.Cost = map[string]json.RawMessage{"text": json.RawMessage(`{"input":{"price":0.1}}`)}
 		v2["x"].Models[id] = m
 	}
 	addEmbeddings(all, v2)

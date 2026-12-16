@@ -1,8 +1,84 @@
 # 代码结构
 
-本文规定 Go 代码怎样分包、子包统一写成什么样，以及拆分大包的阶段计划。各目录的用途见 [README](../README.md) 的「目录结构」，前端的界面规则见 [DESIGN.md](../DESIGN.md)。
+本文说明各目录的用途，规定 Go 代码怎样分包、子包统一写成什么样，以及拆分大包的阶段计划。前端的界面规则见 [DESIGN.md](../DESIGN.md)，开发环境与上游同步见[开发与上游同步](development.md)。
 
-## 1. 分层与依赖方向
+## 1. 目录结构
+
+```text
+cmd/magpie/             程序入口，只调用 internal/server
+internal/
+  server/               启动与装配：子命令、serve、健康检查、环境变量
+  admin/                管理页：账号密码登录、会话，以及页面本身的静态文件
+    api/                  管理页的数据接口（供应商、路由组、网关密钥、用量、脱敏、MCP、设置）
+  gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
+    backend/              订阅后端共用的部分：告诉订阅客户端的工具、随机令牌
+      claude/               claude.ai 账号：运行 Claude Code 的命令与环境、交互模式的工具、提示缓存断点、保留的运行与内存、工作副本、预热、签名的思考（与网关的 claude_*.go 同名对应）
+      codex/                ChatGPT 账号的 Codex 后端：请求的形状、WebSocket 与保活、模型目录、额度、Cookie、压缩、子线程、标题、搜索（与网关的 codex_*.go 同名对应）
+      cursor/               Cursor 账号：Agent 接口的 Run、Connect 分帧与 protobuf、回复的事件流
+    fastjson/             请求体的 JSON 读写（共享请求体字节、按成员查找、快速序列化、按位置改写）
+    ir/                   统一中间表示：请求、消息、流式事件、用量
+    media/                各家自己接口共用的部分：按主机认出供应商、错误的读法、图片、Ask、Transport
+      videogen/             视频：各家视频接口的请求与解析、模型清单、视频 id，一家一个文件
+      imagegen/             图片：各家图片接口的请求与解析、尺寸档位，一家一个文件
+      speech/               语音：文字转语音、语音转文字在各家自己接口上的请求与解析，一家一个文件
+      embedding/            向量：各家自己形状的 embeddings 请求与解析，一家一个文件
+    mcpserver/            网关自己的 MCP 服务器：MCP 的 JSON-RPC、向客户端反问、把用户的 MCP 服务器合成一个的 hub（按需加载、代码模式、通知、变更事件）、自带的图片/视觉/搜索/插件工具服务器、限制 MCP 范围的密钥、调用记录
+    picture/              请求里的图片：在各协议的请求体里找到它们、HEIC/WebP 转 JPEG、按各家上限缩放、请求体暂存时把 base64 拿出来
+    sseio/                SSE 流的读写
+    toolschema/           各家读工具 JSON Schema 的方式：请求里改写，回复里的参数改回客户端声明的样子，一家一个文件
+    websearch/            内置网页搜索：各搜索接口的答案与错误、密钥休息、搜索范围、引用，以及各订阅自带搜索的请求与读取（每家一个文件）
+    wire/                 协议转换：Anthropic Messages、Chat Completions、Responses、Gemini 各自的请求与回复形状、互转用的部件、各家怪癖的改写、跨协议的 id 与思考签名、Responses WebSocket 的消息（与网关的 anthropic*.go、chat*.go、responses*.go、gemini*.go 同名对应）
+    gwtest/               网关及其子包共用的测试数据（只被测试导入）
+    gwmw/ gwbudget/       中间件与密钥限额的扩展点
+    routes/               路由策略
+    mtls/ egress/         双向 TLS、Claude 出口地区检测
+  provider/             供应商与账号：API 密钥、订阅登录、模型列表、额度
+    antigravity/          Google 账号这一侧的 Antigravity 与 agy CLI：密钥环与令牌、ACP 会话与额度、切换登录及其记录、定时读用量、把旧插件的账号迁到 agy（与 provider 的 agy_*.go、antigravity_*.go 同名对应）
+    catalog/              模型目录（models.dev 与内置列表）
+    claude/               claude.ai 账号这一侧的 Claude Code：登录与令牌、配置目录与锁、代理设置、用量与限额、可用模型（与 provider 的 claude_*.go 同名对应）
+    codex/                ChatGPT 账号这一侧的 Codex：auth.json 与账号存储、本机的 app-server/应用/守护进程、额度与重置、模型与项目、预热、请求的写法（与 provider 的 codex_*.go 同名对应）
+    copilot/              GitHub 账号这一侧的 Copilot：设备码登录（含 GitHub Enterprise）、Copilot CLI 的登录、账号与权益、失效的令牌、Auto 模型的会话、账号池（与 provider 的 copilot_*.go 同名对应）
+    cursor/               Cursor 这一侧：查找、安装并更新 Cursor CLI，它报告的版本、账号、登录链接与令牌，按系列合并努力级别的模型列表与模型选择器，套餐的用量与额度（与 provider 的 cursor*.go 同名对应）
+    devin/                Devin CLI 这一侧：查找 CLI 与它保存登录的位置、读它报告的登录身份、它列出的模型系列（拍平成目录，带努力级别、上下文与回复上限，去掉聊天 API 接不了的路由）、各变体是否收图（与 provider 的 devin*.go 同名对应）
+    grok/                 xAI 的 Grok Build CLI 这一侧：CLI 可能所在的位置与辨认、它保存的凭据、探测与登录链接、安装、发往其 API 的请求体与拍平的工具名、用量（与 provider 的 grok*.go 同名对应）
+    opencode/             OpenCode 账号这一侧：magpie 扮演的客户端及其版本与系统提示词、登录、控制台的密钥、Zen 与 Go 列出的端点和模型（与 provider 的 opencode_*.go 同名对应）
+    qoder/                Qoder 账号凭据（带自己的许可证）
+    workbuddy/            WorkBuddy 这一侧：国内版与 WorkBuddy AI 两个站点、各自保存的登录与会话、令牌与业务错误、受限账号的拒绝、每日签到的状态与领取、按应用自己的文件切换 WorkBuddy 应用的登录（与 provider 的 workbuddy*.go 同名对应；各厂商共用的签到逻辑留在 provider 的 checkin.go）
+  plugin/               OpenCode 插件供应商的宿主（Bun）
+    middleware/           插件声明的 JS 网关中间件
+  access/               网关 API 密钥：命名密钥、权限、限额定义
+    oidc/                 用 OIDC 令牌换取短期密钥
+  usage/                用量记录与统计（budget 限额、usageapi 查询、otlp 上报、clients 已知客户端）
+    sessions/             各 agent 本地的会话：列出、用量与花费、对话记录、恢复命令、会话归属
+      store/                会话文件的解析结果与缓存（含各 agent 解析时留下的状态）、会话与调用的记录类型、读行与日期工具
+      agy/                  Antigravity：对话的摘要、步骤与对话记录，桌面应用的数据库，调用与登录
+      claude/               Claude Code：会话文件、用量核算、复制与搬迁、追踪
+      codex/                Codex：rollout 文件、用量与窗口、标题、目录与恢复、移植
+      cursor/               Cursor：CLI 的聊天库及其快照、编辑器的会话
+      devin/                Devin CLI：会话库、调用与对话记录
+      droid/                Factory Droid：会话文件、设置与调用
+      dsh/                  DeepSeek Harness：对话与调用
+      gateway/              网关自己记录的对话：逐轮保存、隐藏与删除
+      grok/                 Grok Build：会话、调用、搜索记录与对话记录
+      hermes/               Hermes Agent：状态库里的会话与对话记录
+      kimi/                 Kimi Code 与 Kimi Work：会话、调用与对话记录
+      opencode/             OpenCode：会话库与 JSON 文件、调用、追踪与对话记录
+      pi/                   Pi（以及 omp、Cindy、raft、stepcode 的同款文件）：会话、调用与搬运，PI-Desktop 的标题
+      workbuddy/            WorkBuddy、WorkBuddy AI 与 CodeBuddy Code：会话、调用与对话记录
+      zcode/                ZCode：会话库、任务与标题、调用与对话记录
+  privacy/              脱敏（masking 网关中间件、redact 规则、pii 本地模型、maskrec 记录）
+  mcp/                  MCP router（mcpauth OAuth 登录、coderun 代码模式）
+  bridge/               订阅桥接：网关驱动的本地 CLI（Claude Code、Codex 及其终端驱动）
+  settings/             settings.json：功能设置（脱敏、路由、搜索等）
+  platform/             通用基础库：配置目录、进程、文件读写、网络代理与下载保护、云厂商 API 的请求签名（cloudsign：AWS SigV4、阿里云 ACS3、腾讯云 TC3、火山引擎）、自写 JSON 与所用 encoding/json 实现保持逐字节一致的约定（jsonstd）、测试环境等
+frontend/               管理页前端（Vite + React），构建到 dist/ 后由 embed.go 嵌入二进制
+  public/icons/           供应商图标
+third_party/            go.mod 替换的第三方库
+tools/mvpkg/            拆分大包用的改写工具（独立模块，不进入主程序）
+docs/                   部署、接入、开发与代码结构的文档
+```
+
+## 2. 分层与依赖方向
 
 从下到上：
 
@@ -26,7 +102,7 @@
 - 子包需要上层的能力（发请求、记录用量、读设置）时，自己定义一个窄接口，通常叫 `Host` 或 `Transport`，由上层实现后传入。
 - 下层不认识上层的类型。需要替上层保存东西时，提供通用的存取函数，例如 `fastjson.KeepWithHeld` 存任意值。
 
-## 2. 子包格式
+## 3. 子包格式
 
 - `doc.go` 只写包说明：做什么、不做什么。
 - 一个文件一件事：一家供应商一个文件，几家共用的类型和入口放在与包同名的文件里。
@@ -43,7 +119,7 @@
 - 测试跟着代码走：只测本包的测试放在本包。几个包共用的测试数据放 `gateway/gwtest`，只有测试导入它。
 - 一个包要在测试时打开全局检查的，在本包写 `main_test.go` 的 `TestMain`，例如 `fastjson.GuardHeld`。
 
-## 3. 拆分方法
+## 4. 拆分方法
 
 每个阶段都按这三步做，做完是一个能单独审查和回滚的提交：
 
@@ -54,13 +130,13 @@
    - 拆分混了两层内容的结构体，先拆它的字面量（`mvpkg splitlit`），再拆类型；
    - 把下沉代码对上层类型的引用改成通用接口，共用的测试数据移到 `gwtest`。
 2. 用 `tools/mvpkg` 搬迁。先不带 `-apply` 运行：它按类型信息列出会移走的测试、要导出的名字（加 `-why` 说明谁在用），以及挡住搬迁的引用、撞名、会被局部变量遮住的包名、外面写的不带字段名的结构体字面量（用 `keyed` 子命令补上字段名）、要导出的内嵌字段，和导出后会遮住内嵌类型提升上来的同名字段或方法的成员（这种情况能编译通过，原来读提升字段的地方会悄悄改读新字段；`shadows` 子命令列出模块里所有这样的遮挡，搬迁前后对比）。确认后带上 `-rename` 起好的名字和 `-apply` 执行：所有文件先移动，再写改动，出错时不会留下改了一半的包；模块里其他导入原包的包（测试也算）用到搬走的名字的地方一并改写；某个文件已经导入了另一个同名的包时，新包以「原包名+子包名」的别名导入（`providercodex`）。留下的代码里写着与搬走的匿名结构体相同的类型时编译会失败，给它起个名字（`claude.Window`）。搬走的文件用 `//go:embed` 嵌入的文件随它一起搬走。子包要导入原包时（父包是共用基础的情况）加 `-up`：搬走的代码用到留下的名字时改成带包名的写法，没导出的就导出，而留下的代码不能再用搬走的名字。执行完它打印包级名字的新旧对照，用 `comments` 子命令把注释里的旧名字也改掉（`-in` 给出导入方的目录；文件的代码里还有同名的标识符时，那是别的东西——字段、方法、局部变量——这个文件的注释不改；只有一个驼峰的名字，如 `apiKey`，只在代码用到新名字的文件里改，以免改到文件格式里的同名字段），再用 `docnames` 把文档注释开头的名字改成导出后的写法。只测子包的测试用 `movetests` 移进子包。搬完后名字里不再重复包名：写 `codex.SetAutoReset`，不写 `codex.SetCodexAutoReset`。`names` 子命令列出包级名字；`rename` 按类型信息改名，导入这个包的其他包（测试也算）一并改写，内嵌这个类型的字段名也跟着改；新名字在某处用到它的地方已经是局部变量、文件导入的包名或内置名时不改（加 `MVPKG_SKIP=1` 时跳过并说明，否则报错）。去掉厂商词后只剩一个小写单词的名字（如 `cursorGet`）保留前缀，以免和同名的局部变量混淆。导出的名字按 Go 的写法拼缩写（`id` 导出为 `ID`，`apiKey` 为 `APIKey`）。原来没导出的字段导出后会被 `encoding/json` 等编码器读写，没有标签时连 `Unmarshal` 也会填它：`encoded` 子命令列出编码器可能碰到的（直接交给编码器，或转成接口值的）结构体里没有 json 标签的导出字段，搬迁导出的字段出现在里面时给它加 `json:"-"`，保持原来的编码结果。
-3. 运行 `go vet` 和全量测试。`internal/usage` 里 `rowSource` 嵌入的文件决定调用缓存的键：这些文件的字节一变，每个用户升级后都要重读全部调用分片，`TestRowSourceKeyMovesOnPurpose` 会报红。搬迁改到这些文件时，在原包留一个转发（`provider.EffortFamily`），让它们保持原样。然后再同步文档：本文的分层表和阶段表、README 的目录结构。最后运行 `mvpkg -dir . docs`，它核对两份文档里写到的目录和包都确实存在。
+3. 运行 `go vet` 和全量测试。`internal/usage` 里 `rowSource` 嵌入的文件决定调用缓存的键：这些文件的字节一变，每个用户升级后都要重读全部调用分片，`TestRowSourceKeyMovesOnPurpose` 会报红。搬迁改到这些文件时，在原包留一个转发（`provider.EffortFamily`），让它们保持原样。然后再同步文档：本文的目录结构、分层表和阶段表。最后运行 `mvpkg -dir . docs`，它核对目录结构与分层表里写到的目录和包都确实存在。
 
 找下一块可拆的代码时，先运行 `mvpkg -dir internal/gateway graph`：它列出每个文件用到包里哪些别的文件，依赖少、彼此相连的一组文件就是现成的子包。一组文件里既有协议又有 `Server` 上的方法时，运行 `mvpkg -dir internal/gateway -files a.go,b.go movable`：它列出这些文件里不依赖留下代码的声明（类型连同方法算一个整体），加 `MVPKG_BYFILE=1` 按文件分开列出。先用 `-relocate` 把每个文件可移的部分收进一个临时文件，再整体搬进子包，子包里的文件与网关里留下的文件同名对应（`backend/codex/socket.go` 对 `codex_socket.go`）。混在一个测试文件里的单元测试用 `testsplit` 分出来，随代码一起搬走。
 
 `tools/mvpkg` 是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。
 
-## 4. 阶段
+## 5. 阶段
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |

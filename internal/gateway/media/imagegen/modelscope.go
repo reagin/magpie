@@ -39,7 +39,8 @@ var (
 
 func drawModelScope(ctx context.Context, tr Transport, p provider.Provider, model string, d Drawing) (Drawn, int, error) {
 	base := strings.TrimRight(p.Base(provider.Chat), "/")
-	req := map[string]any{"model": provider.UpstreamName(p, model), "prompt": d.Prompt}
+	sent := provider.UpstreamName(p, model)
+	req := map[string]any{"model": sent, "prompt": d.Prompt}
 	if d.Size != "" && d.Size != "auto" {
 		req["size"] = d.Size
 	}
@@ -53,7 +54,7 @@ func drawModelScope(ctx context.Context, tr Transport, p provider.Provider, mode
 	body, _ := json.Marshal(req)
 	q, _ := modelScopeQueues.LoadOrStore(p.ID+"\x00"+p.Key, &sync.Mutex{})
 	mu := q.(*sync.Mutex)
-	var out Drawn
+	out := Drawn{SentModel: sent}
 	for range max(d.N, 1) {
 		mu.Lock()
 		pics, code, err := modelScopeTask(ctx, tr, p, base, body)

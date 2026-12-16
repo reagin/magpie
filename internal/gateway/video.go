@@ -714,7 +714,7 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 		if len(skipped) > 0 {
 			msg += " (tried first: " + call.Fallback + ")"
 		}
-		side.end(p, model, code, errors.New(msg), ir.Usage{})
+		side.end(p, model, code, errors.New(msg), ir.Usage{}, "", nil)
 		fail(code, msg)
 		return
 	}
@@ -729,9 +729,17 @@ func (s *Server) videosCreate(w http.ResponseWriter, r *http.Request) {
 			call.Status = code
 		}
 	}
-	side.end(p, model, call.Status, err, ir.Usage{})
-	appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, ProviderAccount: accountOf(p),
-		Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
+	var cost *float64
+	if err == nil && code >= 200 && code < 300 {
+		cost = mediaCost(p, model, model, "", start, videoMediaUse(model, f))
+	}
+	providerKeyID, providerKeyName := "", ""
+	if p.Account == nil && p.Key != "" {
+		providerKeyID, providerKeyName = provider.KeyID(p.Key), p.KeyName
+	}
+	side.end(p, model, call.Status, err, ir.Usage{}, "", cost)
+	appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
+		OwnCost: cost, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
 	if err != nil {
 		call.Error = err.Error()
 		s.record(call)

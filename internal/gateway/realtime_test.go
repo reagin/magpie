@@ -230,6 +230,15 @@ func TestRealtimeOpenAIStyleAndClientClose(t *testing.T) {
 	if c.Subprotocol() != "realtime" {
 		t.Fatalf("subprotocol %q", c.Subprotocol())
 	}
+	for _, event := range []string{
+		`{"type":"session.update","session":{"type":"realtime","tools":[{"type":"function","name":"get_temperature","parameters":{"type":"object"}}]}}`,
+		`{"type":"conversation.item.create","item":{"type":"function_call_output","call_id":"call_temperature","output":"22"}}`,
+	} {
+		rtSend(t, c, websocket.MessageText, event)
+		if typ, b := rtRead(t, c); typ != websocket.MessageText || gjson.Get(b, "got").Raw != event {
+			t.Fatalf("tool event was changed: %v %s", typ, b)
+		}
+	}
 	c.Close(websocket.StatusNormalClosure, "")
 	if st := rtClosed(t, u); st != websocket.StatusNormalClosure {
 		t.Fatalf("the vendor's side ended %d", st)

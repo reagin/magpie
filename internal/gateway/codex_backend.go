@@ -809,6 +809,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	// a gateway key's turn on Codex's own sign-in waits for its key's slot
 	// here, outside serve (key_slots.go); its agent gone, nothing is sent
 	if _, err := keySlot(r.Context()); err != nil {
+		refuseKeySlot(w, r, handedOnOf(r), provider.Responses, err)
 		return
 	}
 	start := time.Now()

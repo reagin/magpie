@@ -328,7 +328,7 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 			}
 			continue
 		}
-		tool := ir.Tool{Name: t.Name, Description: t.Description, Schema: t.InputSchema, Deferred: t.DeferLoading}
+		tool := ir.Tool{Name: t.Name, Description: t.Description, Schema: t.InputSchema, Strict: t.Strict, Deferred: t.DeferLoading}
 		if asSent && clientMarks && len(t.CacheControl) > 0 {
 			var mark map[string]string
 			if json.Unmarshal(t.CacheControl, &mark) == nil {
@@ -844,6 +844,9 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 				schema = wire.ObjectSchema(schema)
 			}
 			tool := map[string]any{"name": t.Name, "description": t.Description, "input_schema": schema}
+			if t.Strict {
+				tool["strict"] = true
+			}
 			if r.asSent && t.Deferred {
 				tool["defer_loading"] = true
 			}

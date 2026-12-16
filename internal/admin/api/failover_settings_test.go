@@ -88,3 +88,28 @@ func TestProviderSaveFailoverOptions(t *testing.T) {
 	save(input+`}`, 30, true)
 	save(input+`,"limitRestCap":0,"retryInPlaceOff":false}`, 0, false)
 }
+
+func TestRelaySocketModeSurvivesProviderEdits(t *testing.T) {
+	t.Setenv(testenv.Marker, sandboxHome(t))
+	mux := http.NewServeMux()
+	providerRoutes(mux)
+	const relay = `{"id":"test-relay","name":"Relay","responses":"https://relay.example/v1","key":"test-key","models":["m"],"noBalanceProbe":true`
+	for _, step := range []struct{ fields, want string }{
+		{`,"new":true,"baseAPI":"responses","socket":"auto"`, provider.SocketAuto},
+		{``, provider.SocketAuto},
+		{`,"socket":""`, ""},
+	} {
+		resp := httptest.NewRecorder()
+		mux.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/api/provider/save", strings.NewReader(relay+step.fields+`}`)))
+		if resp.Code != http.StatusOK {
+			t.Fatalf("save returned %d: %s", resp.Code, resp.Body.String())
+		}
+		p, err := provider.Find("test-relay")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Socket != step.want || p.SocketMode() != step.want {
+			t.Fatalf("after %q: saved %q, effective %q; want %q", step.fields, p.Socket, p.SocketMode(), step.want)
+		}
+	}
+}

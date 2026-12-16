@@ -36,6 +36,7 @@ export type GatewayKey = {
   limit?: KeyLimit;
   moreLimits?: KeyLimit[];
   maxConcurrency?: number;
+  noQueue?: boolean;
   spend?: { today: Spend; month: Spend; total: Spend };
   // its limits as used now, the first the one shown
   used?: KeyUse;
@@ -68,7 +69,7 @@ type Action = "add-key" | "rename-key" | "rotate-key" | "on-key" | "off-key" | "
 // KeyChange is what a key action takes (access.Change): limits are the
 // key's whole list for "limits-key" and the new key's for "add-key";
 // expires its end, null for none; index the limit "reset-limit-key" resets
-export type KeyChange = { key?: string; name?: string; index?: number; limits?: KeyLimit[]; expires?: string | null; maxConcurrency?: number };
+export type KeyChange = { key?: string; name?: string; index?: number; limits?: KeyLimit[]; expires?: string | null; maxConcurrency?: number; noQueue?: boolean };
 
 // changeGatewayKey runs one of the key actions (access.Update); the answer
 // is the keys as they now are, and the secret for add, rotate and copy.

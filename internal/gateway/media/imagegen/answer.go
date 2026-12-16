@@ -63,6 +63,10 @@ func VendorMessage(b []byte) string {
 // ReadAnswer reads an images API's answer to url: its images, as bytes
 // or the URLs the vendor keeps them at, and what they cost.
 func ReadAnswer(tr Transport, p provider.Provider, url string, b []byte, code int) (Drawn, int, error) {
+	type tokenDetails struct {
+		Text  *int `json:"text_tokens"`
+		Image *int `json:"image_tokens"`
+	}
 	type image struct {
 		B64       string `json:"b64_json"`
 		URL       string `json:"url"`
@@ -76,10 +80,12 @@ func ReadAnswer(tr Transport, p provider.Provider, url string, b []byte, code in
 		Images       []image `json:"images"`
 		OutputFormat string  `json:"output_format"`
 		Usage        struct {
-			Input      int `json:"input_tokens"`
-			Output     int `json:"output_tokens"`
-			Prompt     int `json:"prompt_tokens"`
-			Completion int `json:"completion_tokens"`
+			Input      int           `json:"input_tokens"`
+			Output     int           `json:"output_tokens"`
+			Prompt     int           `json:"prompt_tokens"`
+			Completion int           `json:"completion_tokens"`
+			InDetails  *tokenDetails `json:"input_tokens_details"`
+			OutDetails *tokenDetails `json:"output_tokens_details"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(b, &res); err != nil {
@@ -93,6 +99,27 @@ func ReadAnswer(tr Transport, p provider.Provider, url string, b []byte, code in
 		output = res.Usage.Completion
 	}
 	out := Drawn{Input: input, Output: output}
+	if res.Usage.InDetails != nil || res.Usage.OutDetails != nil || output > 0 {
+		out.MediaTokens = make(map[string]float64)
+		if d := res.Usage.InDetails; d != nil {
+			if d.Text != nil {
+				out.MediaTokens["text.input"] = float64(*d.Text)
+			}
+			if d.Image != nil {
+				out.MediaTokens["image.input"] = float64(*d.Image)
+			}
+		}
+		if d := res.Usage.OutDetails; d != nil {
+			if d.Text != nil {
+				out.MediaTokens["text.output"] = float64(*d.Text)
+			}
+			if d.Image != nil {
+				out.MediaTokens["image.output"] = float64(*d.Image)
+			}
+		} else if output > 0 {
+			out.MediaTokens["image.output"] = float64(output)
+		}
+	}
 	for _, e := range append(res.Data, res.Images...) {
 		if e.Revised != "" {
 			out.Revised = e.Revised

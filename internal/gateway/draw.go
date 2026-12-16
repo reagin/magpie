@@ -753,9 +753,13 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 		if p.Account == nil && p.Key != "" {
 			providerKeyID, providerKeyName = provider.KeyID(p.Key), p.KeyName
 		}
-		side.end(p, model, call.Status, err, ir.Usage{Input: out.Input, Output: out.Output})
+		var cost *float64
+		if err == nil && code >= 200 && code < 300 {
+			cost = mediaCost(p, model, out.SentModel, "", start, drawMediaUse(d, out))
+		}
+		side.end(p, model, call.Status, err, ir.Usage{Input: out.Input, Output: out.Output}, "", cost)
 		appendUsage(r, usage.Record{RouteID: side.id(), Operation: "generate_content", Time: start, Agent: call.Agent, Via: call.Via, Provider: p.ID, Host: p.Where(), Model: model, Requested: call.Model, ProviderKeyID: providerKeyID, ProviderKeyName: providerKeyName, ProviderAccount: accountOf(p),
-			Input: out.Input, Output: out.Output, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
+			Input: out.Input, Output: out.Output, OwnCost: cost, Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
 		if err != nil {
 			call.Error = err.Error()
 			s.record(call)
@@ -1342,8 +1346,11 @@ func (s *Server) draw(ctx context.Context, p provider.Provider, model string, d 
 		plain.Tier = ""
 		plain.Size = d.Shape()
 		if o, c, e := s.drawAsked(ctx, p, model, plain); e == nil {
-			return o, c, e
+			out, code, err, d = o, c, e, plain
 		}
+	}
+	if err == nil {
+		out.Resolution = cmp.Or(d.Tier, d.Size)
 	}
 	return out, code, err
 }
@@ -1364,7 +1371,13 @@ func (s *Server) drawAsked(ctx context.Context, p provider.Provider, model strin
 		return s.drawImages(ctx, p, model, d)
 	}
 	if googleAccount(p) || pluginDrawsGemini(p, model) {
-		return s.drawCodeAssist(ctx, p, model, d)
+		out, code, err := s.drawCodeAssist(ctx, p, model, d)
+		if err == nil && p.Account != nil {
+			own := p.OwnModelID(model)
+			sent := codeAssistID(own, "", p.Account.Agent)
+			out.SentModel = provider.UpstreamNameAsIn(wiresOf(ctx), p.ID, own, sent)
+		}
+		return out, code, err
 	}
 	if vertexDrawsGemini(p, model) {
 		// on generateContent, which an express-mode key, with no chat
@@ -1688,7 +1701,9 @@ func (s *Server) drawOpenAIImages(ctx context.Context, p provider.Provider, mode
 	if err != nil {
 		return imagegen.Drawn{}, code, err
 	}
-	return imagegen.ReadAnswer(s.media(), p, url, b, code)
+	out, code, err := imagegen.ReadAnswer(s.media(), p, url, b, code)
+	out.SentModel = sent
+	return out, code, err
 }
 
 // senseNovaOwn are the fields of SenseNova's images API that OpenAI's
@@ -1866,14 +1881,15 @@ func (s *Server) drawChat(ctx context.Context, p provider.Provider, model string
 	for _, pic := range d.Images {
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{"url": pic.DataURL()}})
 	}
-	req := map[string]any{"model": provider.UpstreamName(p, model), "stream": false, "modalities": []string{"image", "text"},
+	sent := provider.UpstreamName(p, model)
+	req := map[string]any{"model": sent, "stream": false, "modalities": []string{"image", "text"},
 		"messages": []map[string]any{{"role": "user", "content": content}}}
 	if c := imagegen.ChatImageConfig(model, d); c != nil {
 		req["image_config"] = c
 	}
 	body, _ := json.Marshal(req)
 	url := strings.TrimRight(p.Base(provider.Chat), "/") + "/chat/completions"
-	return s.eachDrawing(ctx, d.N, func(ctx context.Context) (imagegen.Drawn, int, error) {
+	out, code, err := s.eachDrawing(ctx, d.N, func(ctx context.Context) (imagegen.Drawn, int, error) {
 		b, code, err := s.send(ctx, p, url, "application/json", p.Prepare(body), true)
 		if err != nil {
 			return imagegen.Drawn{}, code, err
@@ -1949,6 +1965,8 @@ func (s *Server) drawChat(ctx context.Context, p provider.Provider, model string
 		}
 		return out, code, nil
 	})
+	out.SentModel = sent
+	return out, code, err
 }
 
 // drawGemini asks Gemini at Google on its own API, which answers with
@@ -1981,7 +1999,7 @@ func (s *Server) drawGemini(ctx context.Context, p provider.Provider, model stri
 		bare := strings.TrimPrefix(strings.TrimPrefix(sent, "google/"), "models/")
 		url, sign = p.Base(provider.Gemini)+provider.VertexWholePath(bare), true
 	}
-	return s.eachDrawing(ctx, d.N, func(ctx context.Context) (imagegen.Drawn, int, error) {
+	out, code, err := s.eachDrawing(ctx, d.N, func(ctx context.Context) (imagegen.Drawn, int, error) {
 		b, code, err := s.send(ctx, p, url, "application/json", body, sign)
 		if err != nil {
 			return imagegen.Drawn{}, code, err
@@ -2025,6 +2043,8 @@ func (s *Server) drawGemini(ctx context.Context, p provider.Provider, model stri
 		out.Text = strings.TrimSpace(out.Text)
 		return out, code, nil
 	})
+	out.SentModel = sent
+	return out, code, err
 }
 
 // pluginDrawsGemini is whether model is one p, a plugin, speaks Gemini's
@@ -2132,6 +2152,19 @@ func (s *Server) eachDrawing(ctx context.Context, n int, ask func(context.Contex
 		}
 		out.Input += r.out.Input
 		out.Output += r.out.Output
+		if r.err == nil && len(r.out.Images) > 0 {
+			if len(out.Images) == 0 {
+				out.MediaTokens = r.out.MediaTokens
+			} else {
+				for part, n := range out.MediaTokens {
+					if more, ok := r.out.MediaTokens[part]; ok {
+						out.MediaTokens[part] = n + more
+					} else {
+						delete(out.MediaTokens, part)
+					}
+				}
+			}
+		}
 		out.Images = append(out.Images, r.out.Images...)
 		if r.out.Text != "" && out.Text == "" {
 			out.Text = r.out.Text

@@ -834,12 +834,13 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 					input = append(input, p.Standalone)
 					continue
 				}
-				var output any = p.Text
+				text := wire.OpenAIToolResultText(p.Text, p.IsError)
+				var output any = text
 				if len(p.Images) > 0 {
 					// an output can be a list of text and images
 					var items []map[string]any
-					if strings.TrimSpace(p.Text) != "" {
-						items = append(items, map[string]any{"type": "input_text", "text": p.Text})
+					if strings.TrimSpace(text) != "" {
+						items = append(items, map[string]any{"type": "input_text", "text": text})
 					}
 					for _, im := range p.Images {
 						items = append(items, map[string]any{"type": "input_image", "detail": wire.ResponsesDetail(im.Detail), "image_url": wire.DataURL(im)})
@@ -1072,6 +1073,10 @@ type responsesDecoder struct {
 	// giving, while it lasts, is the call whose lines are being given
 	waiting []*wire.ResponsesCall
 	giving  *wire.ResponsesCall
+	// Content from other items waits behind a call whose arguments have
+	// started streaming. The IR and Messages encoder take one block at a time.
+	pending      []ir.Event
+	pendingBytes int
 	// addedID is the id each reasoning item went out added by, by its
 	// output_index: an upstream whose ids change per event (Copilot's)
 	// does the same item done by another (#2974)
@@ -1170,8 +1175,26 @@ func (d *responsesDecoder) argsDelta(delta string, emit func(ir.Event)) {
 	}
 }
 
+func (d *responsesDecoder) content(ev ir.Event, size int, emit func(ir.Event)) error {
+	if !d.calling {
+		emit(ev)
+		return nil
+	}
+	// Bound both the payload and the number of queued deltas if an upstream
+	// keeps sending other items without closing the active call.
+	const maxPendingBytes = 4 << 20
+	const maxPendingEvents = 4096
+	if size > maxPendingBytes-d.pendingBytes || len(d.pending) >= maxPendingEvents {
+		return fmt.Errorf("too much Responses content interleaved with a tool call")
+	}
+	d.pending = append(d.pending, ev)
+	d.pendingBytes += size
+	return nil
+}
+
 // endCall gives the rest of the open call's arguments: what was held, or
-// what its done events give past what was sent where they hold more.
+// what its done events give past what was sent where they hold more. Any
+// interleaved content follows the completed call, in the order it arrived.
 func (d *responsesDecoder) endCall(emit func(ir.Event)) {
 	if !d.calling {
 		return
@@ -1187,6 +1210,10 @@ func (d *responsesDecoder) endCall(emit func(ir.Event)) {
 	if rest != "" {
 		emit(ir.Event{Kind: ir.KToolArgs, Text: rest})
 	}
+	for _, ev := range d.pending {
+		emit(ev)
+	}
+	d.pending, d.pendingBytes = nil, 0
 }
 
 func (d *responsesDecoder) decode(data string, emit func(ir.Event)) error {
@@ -1264,17 +1291,18 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 			emit(ir.Event{Kind: ir.KStart, MsgID: ev.Response.ID, Model: ev.Response.Model})
 		}
 	case "response.output_item.added":
-		d.endCall(emit)
-		if ev.Item.Type == "function_call" {
-			if d.giving == nil {
-				// the call waits for its own arguments (#3985)
-				c := &wire.ResponsesCall{ItemID: ev.Item.ID, Lines: []string{data}}
-				if ev.OutputIndex != nil {
-					c.Index = *ev.OutputIndex
-				}
-				d.waiting = append(d.waiting, c)
-				return nil
+		if ev.Item.Type == "function_call" && d.giving == nil {
+			// A parallel item can be announced while another call's
+			// arguments are in flight. Wait without closing that call.
+			c := &wire.ResponsesCall{ItemID: ev.Item.ID, Lines: []string{data}}
+			if ev.OutputIndex != nil {
+				c.Index = *ev.OutputIndex
 			}
+			d.waiting = append(d.waiting, c)
+			return nil
+		}
+		if ev.Item.Type == "function_call" {
+			d.endCall(emit)
 			d.called, d.calling, d.gave = true, true, true
 			d.noteGiven(ev.Item)
 			emit(ir.Event{Kind: ir.KToolStart, ID: ev.Item.CallID, Name: ev.Item.Name})
@@ -1282,18 +1310,19 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 		if ev.Item.Type == "reasoning" {
 			// an item of its own, by the id the upstream gave it (#1445)
 			d.thought = false
-			emit(ir.Event{Kind: ir.KThinkStart, ID: ev.Item.ID})
 			if d.addedID == nil {
 				d.addedID = map[int]string{}
 			}
 			if ev.OutputIndex != nil {
 				d.addedID[*ev.OutputIndex] = ev.Item.ID
 			}
+			return d.content(ir.Event{Kind: ir.KThinkStart, ID: ev.Item.ID}, len(data), emit)
 		}
 	case "response.output_text.delta":
-		d.endCall(emit)
-		d.gave = d.gave || ev.Delta != ""
-		emit(ir.Event{Kind: ir.KText, Text: ev.Delta})
+		if ev.Delta != "" {
+			d.gave = true
+			return d.content(ir.Event{Kind: ir.KText, Text: ev.Delta}, len(data), emit)
+		}
 	case "response.reasoning_summary_part.added":
 		// a summary comes in parts, each a heading and its paragraph; a
 		// client given them as one text is given them apart, as the
@@ -1301,14 +1330,13 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 		// one part's heading run on into the last one's sentence
 		if d.thought {
 			d.thought = false
-			emit(ir.Event{Kind: ir.KThink, Text: "\n\n"})
+			return d.content(ir.Event{Kind: ir.KThink, Text: "\n\n"}, len(data), emit)
 		}
 	case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
-		d.endCall(emit)
 		if ev.Delta != "" && ev.Type == "response.reasoning_summary_text.delta" {
 			d.thought = true
 		}
-		emit(ir.Event{Kind: ir.KThink, Text: ev.Delta})
+		return d.content(ir.Event{Kind: ir.KThink, Text: ev.Delta}, len(data), emit)
 	case "response.function_call_arguments.delta":
 		if d.giving == nil {
 			if c := d.waitingCall(ev.ItemID, ev.OutputIndex); c != nil {
@@ -1386,7 +1414,7 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 				Item json.RawMessage `json:"item"`
 			}
 			if fastjson.Decode([]byte(data), &whole) == nil && len(whole.Item) > 0 {
-				emit(ir.Event{Kind: ir.KSealed, Name: ir.SealResponses, ID: ev.Item.ID, Text: string(whole.Item)})
+				return d.content(ir.Event{Kind: ir.KSealed, Name: ir.SealResponses, ID: ev.Item.ID, Text: string(whole.Item)}, len(data), emit)
 			}
 		}
 		if a := ev.Item.Action; ev.Item.Type == "web_search_call" && a != nil && a.Query != "" {
@@ -1397,7 +1425,7 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 				}
 			}
 			d.gave = true
-			emit(ir.Event{Kind: ir.KSearch, Text: a.Query, Hits: hits})
+			return d.content(ir.Event{Kind: ir.KSearch, Text: a.Query, Hits: hits}, len(data), emit)
 		}
 	case "response.completed", "response.incomplete", "response.failed":
 		d.endCall(emit)
@@ -1596,18 +1624,22 @@ func (e *responsesEncoder) response(status string, extra map[string]any) map[str
 	return out
 }
 
+// A Chat relay may repeat the placeholder chatcmpl until the last frame.
+// The ID published in response.created must identify this turn on its own.
+func translatedResponseID(id string) string {
+	id = strings.TrimPrefix(id, "resp_")
+	if id == "" || id == "chatcmpl" {
+		id = wire.NewID()
+	}
+	return "resp_" + id
+}
+
 func (e *responsesEncoder) start(ev ir.Event) {
 	if e.started {
 		return
 	}
 	e.started, e.item = true, -1
-	e.id, e.created = ev.MsgID, time.Now().Unix()
-	if e.id == "" {
-		e.id = wire.NewID()
-	}
-	if !strings.HasPrefix(e.id, "resp_") {
-		e.id = "resp_" + e.id
-	}
+	e.id, e.created = translatedResponseID(ev.MsgID), time.Now().Unix()
 	if ev.Model != "" {
 		e.model = ev.Model
 	}
@@ -1929,13 +1961,7 @@ func renderResponses(res ir.Result, model string, named map[string]ir.Namespaced
 			output = append(output, wire.ResponsesSearchItem(p.Text, p.Hits))
 		}
 	}
-	id := res.ID
-	if id == "" {
-		id = wire.NewID()
-	}
-	if !strings.HasPrefix(id, "resp_") {
-		id = "resp_" + id
-	}
+	id := translatedResponseID(res.ID)
 	if res.Model != "" {
 		model = res.Model
 	}

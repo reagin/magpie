@@ -204,8 +204,8 @@ func setCopilotLoginOn(user string, on bool) error {
 	return setSideLoginOn("copilot", user, on, copilotSide())
 }
 
-func forgetCopilotLogin(user string) error {
-	return forgetSideLogin("copilot", user, copilotSide(), nil)
+func forgetCopilotLogin(agent, user string) (savedLogin, error) {
+	return forgetSideLogin(agent, user, copilotSide())
 }
 
 // addCopilotLogin keeps an account magpie just signed in, on host ("" for

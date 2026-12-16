@@ -8,6 +8,7 @@ import (
 
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider/antigravity"
+	"github.com/yetone/magpie/internal/provider/claude"
 	"github.com/yetone/magpie/internal/provider/codex"
 	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/provider/opencode"
@@ -48,5 +49,9 @@ func TestMain(m *testing.M) {
 		// of them (#8810). Past every system's highest PID.
 		antigravity.SelfPID = func() int { return testSelfPID }
 		codex.SelfPID = func() int { return testSelfPID }
+		// a sign-out ends a Claude sign-in through Claude Code, a program
+		// testenv.Offline can't hold back: none is found, and the tests of
+		// it stand one in
+		claudeLogoutCLI = func() (claude.CLI, bool) { return claude.CLI{}, false }
 	}))
 }

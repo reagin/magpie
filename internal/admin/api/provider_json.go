@@ -955,6 +955,9 @@ type providersJSON struct {
 	// held back: made around the idle Antigravity app, or kept to be made
 	// once it has finished (provider.SwitchLoginHow)
 	AgyPick *antigravity.Pick `json:"agyPick,omitempty"`
+	// SignedOut is what became of the vendor's side of the account a
+	// forget signed out (provider.SignOutLogin): ended there, or why not
+	SignedOut *provider.Revocation `json:"signedOut,omitempty"`
 	// Placed names the region of its preset a provider saved was moved to,
 	// its key refused where it was and taken there (MoveToKeyPlace).
 	Placed string `json:"placed,omitempty"`

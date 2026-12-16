@@ -1821,28 +1821,18 @@ func putClaudeLogin(l savedLogin) error {
 	return writePrivate(claudeProfilePath(), append(b, '\n'))
 }
 
-// ForgetLogin drops a remembered account. The one an agent is signed in to
-// now would only be remembered again, so Codex and Claude Code are signed
-// in to another of their accounts first (nextOnForget), as its Use would
-// (StringKe, #4532: Claude's was refused while Codex's switched). Codex's
-// last one is signed out instead, as `codex logout` does (mamba on
-// Discord: a single Codex account couldn't be removed at all). Claude
-// Code's last one that it can be signed in to is kept, and the removal
-// refused (SignedInError, Only): magpie never signs the user's own Claude
-// Code out. In magpie's own folders (account_homes.go) the last Claude
-// account is signed out of them instead, as Codex's is, and Cursor's
-// single sign-in goes from its folder (forgetCursorLogin).
-func ForgetLogin(agent, user string) error {
-	if settings.AccountDiscoveryOff() {
-		return errAccountDiscoveryOff
-	}
-	if pp, ok := pluginOfAgent(agent); ok {
-		return forgetPluginLogin(pp, user)
-	}
-	if agent == "cursor" {
-		// cursor-agent's single sign-in, kept in magpie's folder for it
-		return forgetCursorLogin(user)
-	}
+// forgetKept drops an account kept in logins.json (Claude's, Codex's, a
+// retired built-in's). The one an agent is signed in to now would only be
+// remembered again, so Codex and Claude Code are signed in to another of
+// their accounts first (nextOnForget), as its Use would (StringKe, #4532:
+// Claude's was refused while Codex's switched). Codex's last one is signed
+// out instead, as `codex logout` does (mamba on Discord: a single Codex
+// account couldn't be removed at all). Claude Code's last one that it can
+// be signed in to is kept, and the removal refused (SignedInError, Only):
+// magpie never signs the user's own Claude Code out. In magpie's own
+// folders (account_homes.go) the last Claude account is signed out of them
+// instead, as Codex's is.
+func forgetKept(agent, user string) (savedLogin, error) {
 	if agent == "claude" {
 		// nor while a run is in the account's own directory: magpie's own
 		// (a /usage, a warm-up) ends first, and another magpie process's
@@ -1852,16 +1842,8 @@ func ForgetLogin(agent, user string) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if err := waitClaudeRuns(user); err != nil {
-			return err
+			return savedLogin{}, err
 		}
-	}
-	switch agent {
-	case "copilot":
-		return forgetCopilotLogin(user)
-	case ChatGPTAPIID:
-		return forgetSIWCLogin(user)
-	case "gemini", "antigravity":
-		return forgetGoogleLogin(agent, user)
 	}
 	if agent == "codex" || agent == "claude" {
 		// the account the agent is signed in to, with another saved: the
@@ -1872,16 +1854,16 @@ func ForgetLogin(agent, user string) error {
 		// A switch that fails removes nothing: the agent is still on user.
 		if next := nextOnForget(agent, user); next != "" {
 			if err := SwitchLogin(agent, next); err != nil {
-				return fmt.Errorf("%s is signed in to %s now, and signing it in to %s first failed, so %s is kept: %w", loginAgentName(agent), user, next, user, err)
+				return savedLogin{}, fmt.Errorf("%s is signed in to %s now, and signing it in to %s first failed, so %s is kept: %w", loginAgentName(agent), user, next, user, err)
 			}
 		}
 	}
-	signedOut, err := forgetLogin(agent, user)
+	gone, signedOut, err := forgetLogin(agent, user)
 	if signedOut {
 		// gone from the agent too: nothing of it is served any more
 		ForgetAccounts()
 	}
-	return err
+	return gone, err
 }
 
 // nextOnForget is the account an agent is signed in to in place of user,
@@ -1915,11 +1897,13 @@ func nextOnForget(agent, user string) string {
 // keeps in another folder (codexHeldIn).
 func switchable(l Login) bool { return !l.Token && !l.AccessOnly && l.home == "" }
 
-func forgetLogin(agent, user string) (signedOut bool, err error) {
+func forgetLogin(agent, user string) (gone savedLogin, signedOut bool, err error) {
 	loginsMu.Lock()
 	defer loginsMu.Unlock()
 	ls := readLogins()
-	if live, ok := liveLogin(agent); ok && strings.EqualFold(live.User, user) {
+	live, isLive := liveLogin(agent)
+	isLive = isLive && strings.EqualFold(live.User, user)
+	if isLive {
 		other := slices.ContainsFunc(ls, func(l savedLogin) bool { return l.Agent == agent && !strings.EqualFold(l.User, user) })
 		if agent == "claude" && !ownAccountHomes() {
 			// Claude Code is never signed out: magpie serves its saved
@@ -1928,14 +1912,14 @@ func forgetLogin(agent, user string) (signedOut bool, err error) {
 			other = slices.ContainsFunc(ls, func(l savedLogin) bool {
 				return l.Agent == agent && !strings.EqualFold(l.User, user) && claude.SetupToken(l.Auth) == ""
 			})
-			return false, &SignedInError{Agent: agent, User: user, Only: !other}
+			return savedLogin{}, false, &SignedInError{Agent: agent, User: user, Only: !other}
 		}
 		if agent == "claude" {
 			// gateway: the account in use is in magpie's own folder
 			// (account_homes.go), no sign-in of the machine's: it is
 			// signed out of it, as Codex's is below
 			if err := signOutClaudeHome(); err != nil {
-				return false, err
+				return savedLogin{}, false, err
 			}
 			signedOut = true
 		} else {
@@ -1947,11 +1931,11 @@ func forgetLogin(agent, user string) (signedOut bool, err error) {
 				})
 			}
 			if agent != "codex" || other {
-				return false, &SignedInError{Agent: agent, User: user}
+				return savedLogin{}, false, &SignedInError{Agent: agent, User: user}
 			}
 			// as `codex logout` does: auth.json goes (#2367)
 			if err := deleteCodexLogin(codexHome()); err != nil {
-				return false, err
+				return savedLogin{}, false, err
 			}
 			signedOut = true
 		}
@@ -1965,14 +1949,13 @@ func forgetLogin(agent, user string) (signedOut bool, err error) {
 				// runs in, refused with "codex logout")
 				in, _ := codexLoginIn(home)
 				if err := setCodexAside(home, in.Auth); err != nil {
-					return false, fmt.Errorf("removing %s, signed in to Codex in %s: %w", l.User, home, err)
+					return savedLogin{}, false, fmt.Errorf("removing %s, signed in to Codex in %s: %w", l.User, home, err)
 				}
 			}
 		}
 	}
 	out := ls[:0]
 	found := false
-	var gone savedLogin
 	for _, l := range ls {
 		if l.Agent == agent && strings.EqualFold(l.User, user) {
 			found, gone = true, l
@@ -1982,19 +1965,47 @@ func forgetLogin(agent, user string) (signedOut bool, err error) {
 	}
 	if !found {
 		if signedOut {
-			return true, nil // signed in, not saved yet
+			return live, true, nil // signed in, not saved yet
 		}
-		return false, fmt.Errorf("no saved %s account %q", agent, user)
+		return savedLogin{}, false, fmt.Errorf("no saved %s account %q", agent, user)
+	}
+	// the sign-out's vendor is asked to end the freshest copy of the sign-in
+	// (SignOutLogin): the agent's own while it is in use, the saved one a
+	// bookmark of it, and of a Claude account's, its folder's
+	if isLive && claude.SetupToken(gone.Auth) == "" {
+		gone.Auth = freshestSignIn(agent, gone.Auth, live.Auth)
 	}
 	if agent == "claude" {
 		// a setup-token Claude Code uses: taken out of its settings.json,
 		// and Claude Code is on its own sign-in again
 		if err := claudeTokenGone(gone); err != nil {
-			return false, fmt.Errorf("removing %s, which Claude Code uses: %w", user, err)
+			return savedLogin{}, false, fmt.Errorf("removing %s, which Claude Code uses: %w", user, err)
+		}
+		if c, ok := readClaudeDir(claudeAccountDir(user)); ok && claude.SetupToken(gone.Auth) == "" {
+			if b, err := c.marshal(); err == nil {
+				gone.Auth = freshestSignIn(agent, gone.Auth, b)
+			}
 		}
 		forgetClaudeDir(user)
 	}
-	return signedOut, writeLogins(out)
+	return gone, signedOut, writeLogins(out)
+}
+
+// freshestSignIn is the newer of two copies of one account's sign-in:
+// other, the agent's own or its folder's, which the agent keeps refreshing,
+// over saved, magpie's bookmark of it; of Claude's, whichever expires last.
+func freshestSignIn(agent string, saved, other json.RawMessage) json.RawMessage {
+	if len(other) == 0 {
+		return saved
+	}
+	if agent == "claude" {
+		a, aok := parseClaudeCredentials(saved)
+		b, bok := parseClaudeCredentials(other)
+		if aok && (!bok || b.OAuth.ExpiresAt < a.OAuth.ExpiresAt) {
+			return saved
+		}
+	}
+	return other
 }
 
 // SignedInError is ForgetLogin's refusal of the account an agent is

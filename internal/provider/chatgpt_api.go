@@ -135,21 +135,11 @@ func setSIWCLoginOn(user string, on bool) error {
 	return setSideLoginOn(ChatGPTAPIID, user, on, siwcSide())
 }
 
-// forgetSIWCLogin removes an account, and has OpenAI revoke its refresh
-// token: signed out, it is gone there too. The revoke leaves through the
-// account's own proxy, as its sign-in and requests did (#1663), read
-// before the account is forgotten.
-func forgetSIWCLogin(user string) error {
-	via := ViaLogin(context.Background(), ChatGPTAPIID, user)
-	return forgetSideLogin(ChatGPTAPIID, user, siwcSide(), func(l savedLogin) {
-		if c, ok := siwcSaved(l); ok {
-			go func() {
-				ctx, cancel := context.WithTimeout(via, 15*time.Second)
-				defer cancel()
-				_ = siwcRevoke(ctx, c)
-			}()
-		}
-	})
+// forgetSIWCLogin removes an account; its sign-out has OpenAI revoke its
+// refresh token then (revokeSIWC), through the account's own proxy, as its
+// sign-in and requests went (#1663).
+func forgetSIWCLogin(agent, user string) (savedLogin, error) {
+	return forgetSideLogin(agent, user, siwcSide())
 }
 
 // siwcName is the name a ChatGPT API account l goes by among the saved

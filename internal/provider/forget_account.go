@@ -13,14 +13,16 @@ import (
 )
 
 // LoginRemoval reports the result for one requested login. An empty Error
-// means the same removal as ForgetLogin succeeded.
+// means the same removal as SignOutLogin succeeded, and Revocation says
+// what became of its vendor's side.
 type LoginRemoval struct {
-	User  string `json:"user"`
-	Error string `json:"error,omitempty"`
+	User       string      `json:"user"`
+	Error      string      `json:"error,omitempty"`
+	Revocation *Revocation `json:"revocation,omitempty"`
 }
 
-// forgetOne is ForgetLogin, a test's own failure in its place
-var forgetOne = ForgetLogin
+// forgetOne is removeLogin, a test's own failure in its place
+var forgetOne = removeLogin
 
 // ForgetSelectedLogins removes several of a subscription's accounts at once
 // (StringKe on X: dozens of Kiro accounts, some kept and the rest cleared),
@@ -29,7 +31,9 @@ var forgetOne = ForgetLogin
 // named are removed, each once, a user named again in another case
 // counted once. The account in use goes last, so whatever it hands over to
 // is one not ticked, and it stays when another failed, so it never hands
-// over to one that was ticked. A result for each user says what happened.
+// over to one that was ticked. Once all are removed their vendors are
+// asked to end their sign-ins, a few at a time. A result for each user
+// says what happened.
 func ForgetSelectedLogins(agent string, users []string) ([]LoginRemoval, error) {
 	if strings.TrimSpace(agent) == "" || len(users) == 0 {
 		return nil, errors.New("pick accounts from one subscription")
@@ -52,6 +56,15 @@ func ForgetSelectedLogins(agent string, users []string) ([]LoginRemoval, error) 
 	logins := Logins(agent)
 	primary := -1
 	failed := false
+	var gone []signedOut
+	var goneAt []int
+	remove := func(i int, user string) error {
+		out, err := forgetOne(agent, user)
+		if out.how.forget != nil {
+			gone, goneAt = append(gone, out), append(goneAt, i)
+		}
+		return err
+	}
 	for i, r := range results {
 		j := slices.IndexFunc(logins, func(l Login) bool { return strings.EqualFold(l.User, r.User) })
 		if j < 0 {
@@ -64,7 +77,7 @@ func ForgetSelectedLogins(agent string, users []string) ([]LoginRemoval, error) 
 			primary = i
 			continue
 		}
-		if err := forgetOne(agent, login.User); err != nil {
+		if err := remove(i, login.User); err != nil {
 			results[i].Error = err.Error()
 			failed = true
 		}
@@ -73,9 +86,12 @@ func ForgetSelectedLogins(agent string, users []string) ([]LoginRemoval, error) 
 		r := &results[primary]
 		if failed {
 			r.Error = "remove the other selected accounts before removing the current one"
-		} else if err := forgetOne(agent, r.User); err != nil {
+		} else if err := remove(primary, r.User); err != nil {
 			r.Error = err.Error()
 		}
+	}
+	for j, r := range revokeAll(gone) {
+		results[goneAt[j]].Revocation = &r
 	}
 	return results, nil
 }
@@ -117,7 +133,8 @@ func ForgetAccount(id string) error {
 }
 
 // forgetLogins forgets each of a built-in's accounts, the one in use first
-// last, as the accounts list removes them one by one.
+// last, as the accounts list removes them one by one, then has their
+// vendors end their sign-ins.
 func forgetLogins(agent string) error {
 	ls := Logins(agent)
 	slices.SortStableFunc(ls, func(a, b Login) int {
@@ -130,11 +147,17 @@ func forgetLogins(agent string) error {
 		return -1
 	})
 	var errs []error
+	var gone []signedOut
 	for _, l := range ls {
-		if err := ForgetLogin(agent, l.User); err != nil {
+		out, err := removeLogin(agent, l.User)
+		if out.how.forget != nil {
+			gone = append(gone, out)
+		}
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
+	revokeAll(gone)
 	ForgetAccounts()
 	return errors.Join(errs...)
 }

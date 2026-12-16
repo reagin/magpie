@@ -48,6 +48,8 @@ func loginRoutes(mux *http.ServeMux) {
 		var change func() error
 		// a pick of agy's account that what runs held back
 		var agyPick *antigravity.Pick
+		// what became of a forgotten account's sign-in at its vendor
+		var signedOut *provider.Revocation
 		switch r.PathValue("action") {
 		case "switch":
 			change = func() error {
@@ -59,7 +61,13 @@ func loginRoutes(mux *http.ServeMux) {
 				return err
 			}
 		case "forget":
-			change = func() error { return provider.ForgetLogin(in.Agent, in.User) }
+			change = func() error {
+				r, err := provider.SignOutLogin(in.Agent, in.User)
+				if r.State != "" {
+					signedOut = &r
+				}
+				return err
+			}
 		case "on", "off":
 			change = func() error {
 				if r.PathValue("action") == "off" && in.Hours > 0 {
@@ -88,9 +96,10 @@ func loginRoutes(mux *http.ServeMux) {
 		// its accounts are on, and straight to its vendor again once not
 		st := providersState()
 		st.Moved = moved
-		st.AgyPick = agyPick
+		st.AgyPick, st.SignedOut = agyPick, signedOut
 		writeJSON(rw, st)
-		st.AgyPick = nil  // this answer's alone
+		// this answer's alone
+		st.AgyPick, st.SignedOut = nil, nil
 		keepProviders(st) // as a provider action's: the panel's switch draws it
 	})
 	// whether a Claude subscription's runs are Claude Code's interactive

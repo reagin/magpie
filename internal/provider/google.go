@@ -284,8 +284,8 @@ func setGoogleLoginOn(agent, user string, on bool) error {
 	return setSideLoginOn(agent, user, on, googleSide(agent))
 }
 
-func forgetGoogleLogin(agent, user string) error {
-	return forgetSideLogin(agent, user, googleSide(agent), nil)
+func forgetGoogleLogin(agent, user string) (savedLogin, error) {
+	return forgetSideLogin(agent, user, googleSide(agent))
 }
 
 // addGoogleLogin keeps an account magpie just signed in.

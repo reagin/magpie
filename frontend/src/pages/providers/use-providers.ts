@@ -12,7 +12,12 @@ export function useProviderChange<A, R extends ProvidersState = ProvidersState>(
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (st) => qc.setQueryData(providersKey, st),
+    onSuccess: (st) => {
+      qc.setQueryData(providersKey, st);
+      // a signed-out account is gone from magpie either way, as the list
+      // shows; its sign-in may still hold at the vendor
+      if (st.signedOut?.state === "failed") toast.warning("吊销官方登录失败", { description: st.signedOut.reason });
+    },
     onError: (e) => toast.error(title, { description: e.message }),
   });
 }

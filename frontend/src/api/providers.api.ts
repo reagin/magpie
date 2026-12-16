@@ -175,7 +175,14 @@ export type ProvidersState = {
   movable?: string[];
   noNew?: string[];
   onPlugins?: string[];
+  // what became of the vendor's side of the account a forget signed out
+  signedOut?: Revocation;
 };
+
+// Revocation is what became of a signed-out account's sign-in at its
+// vendor: ended there, no vendor asked (local), not asked (skipped), or
+// asked without its saying the sign-in ended (failed); reason says why
+export type Revocation = { state: "revoked" | "local" | "skipped" | "failed"; reason?: string };
 
 export const providersKey = ["providers"] as const;
 

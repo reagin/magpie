@@ -296,15 +296,16 @@ func setSideLoginOn(agent, user string, on bool, ls []sideLogin) error {
 	})
 }
 
-// forgetSideLogin drops an account magpie signed in; gone is told what it
-// kept. The agent's own sign-in is only hidden: its files stay as they
-// are, and it shows again once the agent signs in anew (ownMark). Either
+// forgetSideLogin drops an account magpie signed in, and gives the record
+// it kept (zero for the agent's own). The agent's own sign-in is only
+// hidden: its files stay as they are, and it shows again once the agent
+// signs in anew (ownMark). Either
 // one, removed while first, puts the next account first; the only one
 // leaves the subscription with no account (#874: a removed subscription's
 // Sign out… could never take its one account; 歧路亡羊 on Discord: one of
 // magpie's that was first was refused, "put another account first", even
 // by the subscription's Sign out…, which takes every account).
-func forgetSideLogin(agent, user string, ls []sideLogin, gone func(savedLogin)) error {
+func forgetSideLogin(agent, user string, ls []sideLogin) (savedLogin, error) {
 	own := slices.ContainsFunc(ls, func(l sideLogin) bool { return l.Own && strings.EqualFold(l.User, user) })
 	first := strings.EqualFold(activeOf(ls), user)
 	next := ""
@@ -340,10 +341,10 @@ func forgetSideLogin(agent, user string, ls []sideLogin, gone func(savedLogin)) 
 		old = saved[i]
 		return append(saved[:i], saved[i+1:]...), nil
 	})
-	if err == nil && gone != nil && old.Agent != "" {
-		gone(old)
+	if err != nil {
+		return savedLogin{}, err
 	}
-	return err
+	return old, nil
 }
 
 // hiddenNoMark hides an agent's own sign-in that has no mark to tell a

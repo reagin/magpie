@@ -254,17 +254,17 @@ func signOutClaudeHome() error {
 // `cursor-agent logout` leaves it: its auth.json and settings go, the
 // account itself is untouched. A sign-in in cursor-agent's own folder,
 // the machine's, is never one magpie removes.
-func forgetCursorLogin(user string) error {
+func forgetCursorLogin(_, user string) (savedLogin, error) {
 	if !ownAccountHomes() {
-		return fmt.Errorf("no saved cursor account %q", user)
+		return savedLogin{}, fmt.Errorf("no saved cursor account %q", user)
 	}
 	dir := filepath.Join(cursorHome(), "cursor")
 	for _, f := range []string{"auth.json", "cli-config.json"} {
 		if err := os.Remove(filepath.Join(dir, f)); err != nil && !os.IsNotExist(err) {
-			return err
+			return savedLogin{}, err
 		}
 	}
 	forgetCursorStatus()
 	ForgetAccounts()
-	return nil
+	return savedLogin{}, nil
 }

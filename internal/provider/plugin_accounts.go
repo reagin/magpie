@@ -347,12 +347,11 @@ func forgetPluginLogin(pp plugin.Provider, user string) error {
 	}
 	own, first := ls[i].Own, ls[i].Active
 	if !own && !(first && firstGoes(pp.ID)) {
-		var err error
-		ferr := forgetSideLogin(agent, user, ls, func(l savedLogin) { err = signOutPlugin(pp, l.Home) })
-		if ferr != nil {
-			return ferr
+		old, err := forgetSideLogin(agent, user, ls)
+		if err != nil || old.Agent == "" {
+			return err
 		}
-		return err
+		return signOutPlugin(pp, old.Home)
 	}
 	next := ""
 	if first {

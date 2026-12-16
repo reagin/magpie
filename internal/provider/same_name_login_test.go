@@ -92,8 +92,8 @@ func TestForgetSideLoginTakesTheListedOne(t *testing.T) {
 	if len(ls) != 1 || ls[0].saved.own() {
 		t.Fatalf("listed %+v, want magpie's", ls)
 	}
-	var gone savedLogin
-	if err := forgetSideLogin("side", "a@x", ls, func(l savedLogin) { gone = l }); err != nil {
+	gone, err := forgetSideLogin("side", "a@x", ls)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(gone.Auth) == 0 {

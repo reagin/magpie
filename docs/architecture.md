@@ -304,5 +304,6 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 21 | 拆 `gateway` 里超过 300 行的 16 个函数：`readOutput` 的闭包改成 `outputRead` 的方法，再把处理一行输出的 `line` 拆进 `outputLine`；`forwardTranslated` 的循环体拆进 `translatedTry`；`codexUpstreamOn`、`forwardOnce`、`startRun`、`serveSubscriptionAs` 等各拆进自己的状态类型。步骤多的放进沿用原文件名作前缀的新文件：`claude_output_line.go`、`claude_subscription_turn.go`、`codex_backend_upstream.go`、`forward_translated_retry.go`、`responses_read.go`。之后仓库里不再有超过 300 行的函数 | 已完成 |
 | 22 | 拆其他包里超过 300 行的函数：`settings` 的 `saveOwn` 把检查和整理拆成 `Settings` 的四个方法，`toolschema` 的 `AntigravityPlain` 把闭包改成 `antigravitySchema` 的方法，`access` 的 `Update` 把两种改限额的操作改成 `Key` 的方法，`catalog` 的 `fetchPage` 把发请求的闭包改成 `pageAsk` 的方法 | 已完成 |
 | 23 | 同一测试共用一个 `Server`（`serverOf`），再把轮次规则、分类结果和路由计数收进 `Server`；`admin/api` 经它服务的 `Server` 读分类器的失败。认证限流保护进程的端口，留在包级 | 已完成 |
-| 24 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、Codex 的轮次状态 | 待做 |
-| 25 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |
+| 24 | 会话粘性（`sticks`，以及写 `affinity.json` 的待写标记和锁）收进 `Server`；`fresh(t)` 换 `HOME` 时一并换掉测试的 `Server` | 已完成 |
+| 25 | 休息表、限额提示和 Codex 的轮次状态收进 `Server`（`admin/api` 经它服务的 `Server` 读 `RestsUnder`、`LimitNoticesUnder`）。先要改 `provider` 回调网关的方式：账号读数的变化经 `init` 时注册的钩子告诉网关（`OnRenewed`、`OnStarted`、`OnEased`、`OnCredits`），这些钩子只增不减，`ImageRest` 只有一个；状态按 `Server` 分开后，钩子要按 `Server` 订阅，在它停用时退订 | 待定 |
+| 26 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。非测试代码有 166 处从 `HOME` 推出路径，测试里有 1863 处设置 `HOME`；`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待定 |

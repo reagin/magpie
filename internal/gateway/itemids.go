@@ -3,6 +3,7 @@ package gateway
 import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // idTidy keeps each output item of a relayed Responses stream under the
@@ -24,7 +25,7 @@ type idOf struct{ id, typ string }
 
 func (t *idTidy) write(b []byte) []byte {
 	t.buf = append(t.buf, b...)
-	out, rest := tidyEvents(t.buf, t.event)
+	out, rest := sseio.TidyEvents(t.buf, t.event)
 	t.buf = rest
 	return out
 }
@@ -36,7 +37,7 @@ func (t *idTidy) flush() []byte {
 }
 
 func (t *idTidy) event(ev []byte) []byte {
-	data := eventData(ev)
+	data := sseio.EventData(ev)
 	if len(data) == 0 || !gjson.ValidBytes(data) {
 		return ev
 	}
@@ -78,7 +79,7 @@ func (t *idTidy) event(ev []byte) []byte {
 	if err != nil {
 		return ev
 	}
-	return withData(ev, nb)
+	return sseio.WithData(ev, nb)
 }
 
 // ended is the reply's last event, each item of its output under the id
@@ -114,5 +115,5 @@ func (t *idTidy) ended(ev, data []byte, e gjson.Result) []byte {
 	if err != nil {
 		return ev
 	}
-	return withData(ev, nb)
+	return sseio.WithData(ev, nb)
 }

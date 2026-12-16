@@ -11,6 +11,7 @@ internal/
   admin/                管理页：账号密码登录、会话，以及页面本身的静态文件
     api/                  管理页的数据接口（供应商、路由组、网关密钥、用量、脱敏、MCP、设置）
   gateway/              网关：各协议接口、协议转换、路由与回退、内置工具（搜索、识图、生图）
+    antigravity/          Antigravity 账号这一侧的请求：发出时用的模型 id、它拒收的系统提示词行与改写、被拒后告诉 agent 的提示、回复里那种拒绝的认法（与网关的 antigravity_cloak.go 同名对应）
     backend/              订阅后端共用的部分：告诉订阅客户端的工具、随机令牌
       claude/               claude.ai 账号：运行 Claude Code 的命令与环境、交互模式的工具、提示缓存断点、保留的运行与内存、工作副本、预热、签名的思考（与网关的 claude_*.go 同名对应）
       codex/                ChatGPT 账号的 Codex 后端：请求的形状、WebSocket 与保活、模型目录、额度、Cookie、压缩、子线程、标题、搜索（与网关的 codex_*.go 同名对应）
@@ -24,10 +25,12 @@ internal/
       embedding/            向量：各家自己形状的 embeddings 请求与解析，一家一个文件
     mcpserver/            网关自己的 MCP 服务器：MCP 的 JSON-RPC、向客户端反问、把用户的 MCP 服务器合成一个的 hub（按需加载、代码模式、通知、变更事件）、自带的图片/视觉/搜索/插件工具服务器、限制 MCP 范围的密钥、调用记录
     picture/              请求里的图片：在各协议的请求体里找到它们、HEIC/WebP 转 JPEG、按各家上限缩放、请求体暂存时把 base64 拿出来
-    sseio/                SSE 流的读写
-    toolschema/           各家读工具 JSON Schema 的方式：请求里改写，回复里的参数改回客户端声明的样子，一家一个文件
+    sseio/                SSE 流的读写，以及按字节就地切分、读取和改写事件
+    stepsignals/          从一轮的工具结果看出模型是否卡住（同一失败两次、致命错误、走得深却没改文件）或进展顺利，供智能路由组在梯级间上下移动（移植自 Switchyard）
+    textcalls/            把模型写进正文的工具调用变回真正的调用：Hermes、GLM、DeepSeek DSML 等写法的解析，以及 Anthropic、Responses、Chat、Gemini 回复里的流式改写
+    toolschema/           各家读工具 JSON Schema 的方式：请求里改写，回复里的参数改回客户端声明的样子，一家一个文件（含 Antigravity 接受的 OpenAPI 子集）
     websearch/            内置网页搜索：各搜索接口的答案与错误、密钥休息、搜索范围、引用，以及各订阅自带搜索的请求与读取（每家一个文件）
-    wire/                 协议转换：Anthropic Messages、Chat Completions、Responses、Gemini 各自的请求与回复形状、互转用的部件、各家怪癖的改写、跨协议的 id 与思考签名、Responses WebSocket 的消息（与网关的 anthropic*.go、chat*.go、responses*.go、gemini*.go 同名对应）
+    wire/                 协议转换：Anthropic Messages、Chat Completions、Responses、Gemini 各自的请求与回复形状、互转用的部件、各家怪癖的改写、跨协议的 id 与思考签名、Code Assist 信封要求的 Gemini 历史与流里文本调用的读法、Responses WebSocket 的消息（与网关的 anthropic*.go、chat*.go、responses*.go、gemini*.go 同名对应）
     gwtest/               网关及其子包共用的测试数据（只被测试导入）
     gwmw/ gwbudget/       中间件与密钥限额的扩展点
     routes/               路由策略
@@ -89,7 +92,7 @@ docs/                   部署、接入、开发与代码结构的文档
 | 领域 | `provider/`（及它导入的 `provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/devin`、`provider/workbuddy`、`provider/catalog`、`provider/qoder`）、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
 | 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
-| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`、`gateway/wire` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端；拆出之前都在 `gateway` 包里 |
+| 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`、`gateway/wire`、`gateway/textcalls`、`gateway/stepsignals`、`gateway/antigravity` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端、正文里的工具调用、卡住信号、Antigravity 的提示词改写；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
 
 测试专用的 `gateway/gwtest` 不在分层里：只有测试导入它，它可以导入任何下层的包。
@@ -192,9 +195,10 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' to
 | 10 | `platform/proc`：判断能否启动 wsl.exe 的部分拆成 `platform/wsl`（proc 造的每条命令都先问它，所以它不在 `proc` 之下，和在发行版里跑命令的 `wslrun` 并列）；找出占着端口的进程、判断它是不是 magpie、端口被谁或被系统保留拆成 `proc/listen`；像用户自己的 shell 那样找程序（登录 shell 的 PATH 与环境、node 版本管理器、mise 包装、版本号）拆成 `proc/tool`。`listen` 与 `tool` 建在 `proc` 之上；结束进程（`Terminate`、`Kill`、信号）、进程树、探测、内存读数留在 `proc` | 已完成 |
 | 11 | `plugin`、`usage`：评估后不拆。`plugin` 里成组的文件（`bun*`、`dist*`、`git*`、`readme_*`）都要用 `store.go` 的 `Entry`、`Dir`，包里其余部分又反过来用它们，拆开得先为两边设计接口，已按文件名前缀成组。`usage` 的 `request_*`、`log_*` 几乎都在 `rowSource`、`logSource` 的嵌入列表里，搬走会改调用缓存的键 | 已完成 |
 | 12 | 测试提速：新增 `tools/testshard`，把测试分批放进多个进程同时运行；测试里 Codex 旁路调用等待回合的时间从 5 秒缩短为 100 毫秒 | 已完成 |
-| 13 | 拆 `gateway.go`：1.4 万行按职责拆成 27 个文件（`server.go`、`serve.go`、`passthrough.go`、`forward.go`、`models_list.go`、`refused_fields.go`、`error_reply.go` 等），只搬动声明；`gateway.go` 只留版本、地址与运行状态。`serve.go` 和 `passthrough.go` 各是一个超长函数，留到阶段 16 | 已完成 |
+| 13 | 拆 `gateway.go`：1.4 万行按职责拆成 27 个文件（`server.go`、`serve.go`、`passthrough.go`、`forward.go`、`models_list.go`、`refused_fields.go`、`error_reply.go` 等），只搬动声明；`gateway.go` 只留版本、地址与运行状态。`serve.go` 和 `passthrough.go` 各是一个超长函数，留到阶段 18 | 已完成 |
 | 14 | 拆 `gateway` 里其余 8 个超过 2000 行的文件（`claude_subscription.go`、`fallback.go`、`routing.go`、`codex_backend.go`、`affinity.go`、`prompt.go`、`draw.go`、`codeassist.go`），按职责拆出 69 个文件，只搬动声明。新文件沿用原文件的前缀（`claude_*`、`fallback_*`、`codex_*` 等）；`fallback.go` 里暂扣回复的 `holdWriter` 和 `routing.go` 里的休息另起前缀 `hold_*`、`rest_*`。拆完后网关里只剩 `serve.go` 超过 2000 行 | 已完成 |
-| 15 | 拆其他包里超过 2000 行的文件（`provider/models.go`、`settings/settings.go` 等）；`usage/request_page.go` 决定调用缓存的键，不拆 | 待做 |
-| 16 | 拆超过 300 行的函数，先拆 `serve`（4341 行）和 `passthrough`（1779 行）：一次请求的状态收进一个结构体，各个步骤成为它的方法 | 待做 |
-| 17 | 把 `gateway` 里不依赖 `Server` 的代码拆成子包（`classify`、`history`、`codeassist`、`textcalls`、`stepsignals`、Gemini 格式转换），单元测试随代码搬走 | 待做 |
-| 18 | 去掉测试之间共享的包级状态：`fresh()` 每次清空的缓存改由 `Server` 持有，配置目录由调用方传入、不再从 `HOME` 推出；之后测试可以在一个进程里并行 | 待做 |
+| 15 | 把 `gateway` 里不依赖 `Server` 的代码拆成子包：`stepsignals`（从工具结果看出模型卡住）、`textcalls`（把写进正文的工具调用变回调用）、`antigravity`（Antigravity 拒收的系统提示词、改写与拒绝的认法）。为此 SSE 事件的字节操作并入 `sseio`，Code Assist 需要的 Gemini 历史整理和流里文本调用的读法并入 `wire`，Antigravity 接受的 Schema 子集并入 `toolschema`。`claude_*`、`codex_*`、`fallback_*`、`hold_*`、`affinity_*` 几乎都是 `Server` 上的方法或读写它的状态，留在网关，以文件名前缀成组 | 已完成 |
+| 16 | 拆第二批子包：`classify`（分类模型的提示与判定）、`history`（路由历史的存取），以及读上游失败与拒绝的 `rest_kinds.go` 等、判断回复状态的 `stream_events.go` 等。它们过半的声明可以下沉，但留下的部分读 `Request`、`trace` 或 `Server`，要先拆开 | 待做 |
+| 17 | 拆其他包里超过 2000 行的文件（`provider/models.go`、`settings/settings.go` 等）；`usage/request_page.go` 决定调用缓存的键，不拆 | 待做 |
+| 18 | 拆超过 300 行的函数，先拆 `serve`（4341 行）和 `passthrough`（1779 行）：一次请求的状态收进一个结构体，各个步骤成为它的方法 | 待做 |
+| 19 | 去掉测试之间共享的包级状态：`fresh()` 每次清空的缓存改由 `Server` 持有，配置目录由调用方传入、不再从 `HOME` 推出；之后测试可以在一个进程里并行 | 待做 |

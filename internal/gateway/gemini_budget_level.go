@@ -44,7 +44,7 @@ func budgetRefused(model string) string { return "thinking budget\x00" + model }
 // request again and the model's later ones, budgetRefused).
 func geminiBudgetAsLevel(p provider.Provider, proto provider.Protocol, model, upstream string, body []byte, refused bool) []byte {
 	m := strings.ToLower(model)
-	later := geminiGeneration(m) >= 4 || geminiGeneration(strings.ToLower(upstream)) >= 4
+	later := wire.GeminiGeneration(m) >= 4 || wire.GeminiGeneration(strings.ToLower(upstream)) >= 4
 	switch proto {
 	case provider.Gemini:
 		if !later && !refused || !fastjson.BodyHas(body, "hinkingBudget") && !fastjson.BodyHas(body, "hinking_budget") {

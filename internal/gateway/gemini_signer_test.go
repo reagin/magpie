@@ -47,7 +47,7 @@ func (u *studioUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, c := range m.ToolCalls {
 			sig := wire.GoogleSignature(c.Extra)
 			sigs = append(sigs, sig)
-			if sig != "" && sig != skipSignature && sig != studioSig {
+			if sig != "" && sig != wire.GeminiSkipSignature && sig != studioSig {
 				refused = true
 			}
 		}
@@ -176,8 +176,8 @@ func TestSignatureGoesOnlyToItsSigner(t *testing.T) {
 	if u.count() != 1 {
 		t.Errorf("AI Studio was asked %d times, want once", u.count())
 	}
-	if got := u.last(t); len(got) == 0 || got[0] != skipSignature {
-		t.Errorf("AI Studio was sent %q, want %s on the first call", got, skipSignature)
+	if got := u.last(t); len(got) == 0 || got[0] != wire.GeminiSkipSignature {
+		t.Errorf("AI Studio was sent %q, want %s on the first call", got, wire.GeminiSkipSignature)
 	}
 	nobodyResting(t)
 
@@ -232,8 +232,8 @@ func TestCorruptedSignatureTriedWithout(t *testing.T) {
 	if u.count() != 2 {
 		t.Fatalf("AI Studio was asked %d times, want the one turned away and the one after", u.count())
 	}
-	if got := u.last(t); len(got) == 0 || got[0] != skipSignature {
-		t.Errorf("tried again with %q, want %s", got, skipSignature)
+	if got := u.last(t); len(got) == 0 || got[0] != wire.GeminiSkipSignature {
+		t.Errorf("tried again with %q, want %s", got, wire.GeminiSkipSignature)
 	}
 	nobodyResting(t)
 }
@@ -292,8 +292,8 @@ func TestSignatureGoesOnlyToItsSignerTranslated(t *testing.T) {
 	if u.count() != 1 {
 		t.Errorf("AI Studio was asked %d times, want once", u.count())
 	}
-	if got := u.last(t); len(got) == 0 || got[0] != skipSignature {
-		t.Errorf("AI Studio was sent %q, want %s on the first call", got, skipSignature)
+	if got := u.last(t); len(got) == 0 || got[0] != wire.GeminiSkipSignature {
+		t.Errorf("AI Studio was sent %q, want %s on the first call", got, wire.GeminiSkipSignature)
 	}
 	nobodyResting(t)
 }
@@ -325,7 +325,7 @@ func TestGeminiBodyKeepsOnlyItsOwn(t *testing.T) {
 		t.Fatalf("%v: %s", err, got)
 	}
 	parts := b.Contents[1].Parts
-	if parts[0]["thoughtSignature"] != skipSignature {
+	if parts[0]["thoughtSignature"] != wire.GeminiSkipSignature {
 		t.Errorf("the call went with %v", parts[0]["thoughtSignature"])
 	}
 	if _, ok := parts[1]["thoughtSignature"]; ok {

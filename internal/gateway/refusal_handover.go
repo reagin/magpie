@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -82,7 +83,7 @@ func (h *holdWriter) passOver(b []byte) {
 			o.pending = p[i+1:]
 			continue
 		}
-		end := eventEnd(p)
+		end := sseio.EventEnd(p)
 		if end < 0 {
 			if len(p) > holdMost {
 				o.spoke = true // no events to read: let it go as it comes
@@ -212,7 +213,7 @@ func (h *holdWriter) handOver(status int, msg string, refused bool) {
 // content blocks an Anthropic one has begun and not stopped, the output
 // items and the last sequence number of a Responses one.
 func (o *refusalHandover) track(ev []byte) {
-	data := eventData(ev)
+	data := sseio.EventData(ev)
 	if data == nil {
 		return
 	}
@@ -299,7 +300,7 @@ func (s *splicedWriter) Write(b []byte) (int, error) {
 			s.pending = p[i+1:]
 			continue
 		}
-		end := eventEnd(p)
+		end := sseio.EventEnd(p)
 		if end < 0 {
 			if len(p) > holdMost {
 				// not events: as it comes
@@ -327,7 +328,7 @@ func (s *splicedWriter) Write(b []byte) (int, error) {
 // rewrite is an event of the next try's as it goes after the one handed
 // over: nil to drop it.
 func (s *splicedWriter) rewrite(ev []byte) []byte {
-	data := eventData(ev)
+	data := sseio.EventData(ev)
 	if data == nil {
 		return ev
 	}

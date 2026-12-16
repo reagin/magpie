@@ -1,14 +1,15 @@
-package gateway
+package textcalls
 
 import (
 	"encoding/json"
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
-// anthropicTextCalls does what textCallTidy does in a Messages reply
+// Anthropic does what Chat does in a Messages reply
 // relayed as it came (passthrough): a Messages client on a provider that
 // speaks Messages itself (MiniMax, Kimi, GLM, DeepSeek and the relays in
 // front of Claude), whose model wrote its calls into its text
@@ -18,16 +19,16 @@ import (
 // its block's start while nothing of it has gone and its stop; at the
 // message_delta the held calls become tool_use blocks after it and the
 // reply stops for tool_use. Held text that isn't calls goes on as it came.
-// A reply that came whole (no stream) is read as wholeTextCalls reads a
+// A reply that came whole (no stream) is read as Whole reads a
 // Chat one.
 //
 // A reply carrying auto mode's review (safeguard_results, automode.go)
 // goes as it came: Anthropic judged the calls it made by their ids, and a
 // call made here would have an id it never judged, which Claude Code
 // can't match to a verdict (xybio on Discord). Its text goes as text.
-type anthropicTextCalls struct {
-	names map[string]bool
-	sse   bool
+type Anthropic struct {
+	Names map[string]bool
+	SSE   bool
 	buf   []byte
 
 	idx       int    // the open text block's index
@@ -41,20 +42,20 @@ type anthropicTextCalls struct {
 	top       int  // one past the highest block index seen
 }
 
-func (t *anthropicTextCalls) write(b []byte) []byte {
+func (t *Anthropic) Write(b []byte) []byte {
 	t.buf = append(t.buf, b...)
-	if !t.sse {
+	if !t.SSE {
 		return nil
 	}
-	out, rest := tidyEvents(t.buf, t.event)
+	out, rest := sseio.TidyEvents(t.buf, t.event)
 	t.buf = rest
 	return out
 }
 
-func (t *anthropicTextCalls) flush() []byte {
+func (t *Anthropic) Flush() []byte {
 	b := t.buf
 	t.buf = nil
-	if !t.sse {
+	if !t.SSE {
 		return t.whole(b)
 	}
 	var out []byte
@@ -64,14 +65,14 @@ func (t *anthropicTextCalls) flush() []byte {
 	return append(out, t.release()...)
 }
 
-func (t *anthropicTextCalls) textDelta(s string) []byte {
+func (t *Anthropic) textDelta(s string) []byte {
 	return wire.MessagesEvent("content_block_delta", map[string]any{"type": "content_block_delta", "index": t.idx,
 		"delta": map[string]any{"type": "text_delta", "text": s}})
 }
 
 // event is one whole event, given on, held or made into others.
-func (t *anthropicTextCalls) event(ev []byte) []byte {
-	data := eventData(ev)
+func (t *Anthropic) event(ev []byte) []byte {
+	data := sseio.EventData(ev)
 	var m map[string]json.RawMessage
 	if len(data) == 0 || fastjson.Decode(data, &m) != nil || m == nil {
 		return ev
@@ -120,7 +121,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 			t.held += s
 			return nil
 		}
-		if at, tail := textCallAt(s); at >= 0 {
+		if at, tail := At(s); at >= 0 {
 			t.holding, t.held, s = true, s[at:], s[:at]
 		} else {
 			t.pending, s = s[len(s)-tail:], s[:len(s)-tail]
@@ -146,7 +147,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 	case "message_delta":
 		var pre []byte
 		if t.holding && !t.native && !wire.HasReview(m["delta"]) {
-			if calls, rest, ok := parseTextCalls(t.held, t.names); ok {
+			if calls, rest, ok := Parse(t.held, t.Names); ok {
 				t.held, t.holding = "", false
 				rest = t.pending + rest
 				t.pending = ""
@@ -197,7 +198,7 @@ func (t *anthropicTextCalls) event(ev []byte) []byte {
 
 // release hands on as text what is held, in the block it was held from,
 // with that block's start and stop when they were held.
-func (t *anthropicTextCalls) release() []byte {
+func (t *Anthropic) release() []byte {
 	s := t.pending + t.held
 	t.pending, t.held, t.holding = "", "", false
 	var out []byte
@@ -219,8 +220,8 @@ func (t *anthropicTextCalls) release() []byte {
 // reply that came whole: they become tool_use blocks after it and the
 // reply stops for tool_use. A reply that made a call itself, or whose
 // written blocks aren't all calls of names, goes as it came.
-func (t *anthropicTextCalls) whole(b []byte) []byte {
-	if !mayWriteCalls(b, t.names) {
+func (t *Anthropic) whole(b []byte) []byte {
+	if !MayWrite(b, t.Names) {
 		return b
 	}
 	var reply map[string]json.RawMessage
@@ -246,11 +247,11 @@ func (t *anthropicTextCalls) whole(b []byte) []byte {
 	if fastjson.Decode(last["type"], &typ) != nil || typ != "text" || fastjson.Decode(last["text"], &s) != nil {
 		return b
 	}
-	at, _ := textCallAt(s)
+	at, _ := At(s)
 	if at < 0 {
 		return b
 	}
-	calls, rest, ok := parseTextCalls(s[at:], t.names)
+	calls, rest, ok := Parse(s[at:], t.Names)
 	if !ok {
 		return b
 	}

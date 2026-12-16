@@ -1,4 +1,4 @@
-package gateway
+package toolschema
 
 import (
 	"encoding/json"
@@ -9,10 +9,10 @@ import (
 	"strings"
 )
 
-// plainSchema is a JSON schema cut down to what Antigravity's function
+// AntigravityPlain is a JSON schema cut down to what Antigravity's function
 // declarations take: an OpenAPI-style subset with no references, unions
 // or keywords outside it.
-func plainSchema(raw json.RawMessage) json.RawMessage {
+func AntigravityPlain(raw json.RawMessage) json.RawMessage {
 	var root map[string]any
 	if json.Unmarshal(raw, &root) != nil {
 		return raw

@@ -98,7 +98,7 @@ func modelObject(e provider.Entry) map[string]any {
 // model can do by its id (psikent on Discord: an SSH client) found none
 // for a routing group, whose id is the user's own name, and wouldn't hand
 // it a tool. Every chat model magpie lists takes tools — the gateway reads
-// one written as text back as a call (textcalls.go) — so a group, all of
+// one written as text back as a call (textcalls) — so a group, all of
 // whose members do, says so as well. The decision models and Claude
 // Desktop's and Claude Science's lists, shaped for their own readers, are
 // left as they were.

@@ -266,7 +266,7 @@ func TestNamelessCallInHistoryHandsOnItsSignature(t *testing.T) {
 			if named == nil || result == nil || named.ID != "function-call-2" || named.Signature != namelessSig || result.CallID != "function-call-2" {
 				t.Fatalf("read as the call %+v and the result %+v", named, result)
 			}
-			if out := string(buildChat(r, "gemini-4-argon", wire.AIStudioHost, false)); !strings.Contains(out, namelessSig) || strings.Contains(out, skipSignature) {
+			if out := string(buildChat(r, "gemini-4-argon", wire.AIStudioHost, false)); !strings.Contains(out, namelessSig) || strings.Contains(out, wire.GeminiSkipSignature) {
 				t.Errorf("Gemini on chat completions was sent %s", out)
 			}
 			if out, err := buildGemini(r, "gemini-4-argon"); err != nil || !strings.Contains(string(out), namelessSig) {

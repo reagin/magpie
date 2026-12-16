@@ -20,6 +20,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/netproxy"
@@ -1408,22 +1409,21 @@ const SearchAgent = "magpie-search/1"
 type round func(ctx context.Context, req *Request) (<-chan ir.Event, int, string)
 
 // textCallRound is a round whose reply has the calls written into its
-// text made calls (textCallSee), as the replies of the routes without a
-// search have them (streamTranslated, forwardTranslated): every search
-// route's every round passes here, whatever protocol the client asked
-// on, and a model that writes its calls out had them reach the client
-// as the text they were (#4562).
-// The names are each round's own: a round can offer fewer tools than the
-// first (searchRounds).
+// text made calls (textcalls.Translated), as the replies of the routes
+// without a search have them (streamTranslated, forwardTranslated): every
+// search route's every round passes here, whatever protocol the client
+// asked on, and a model that writes its calls out had them reach the
+// client as the text they were (#4562). The names are each round's own: a
+// round can offer fewer tools than the first (searchRounds).
 func textCallRound(ask round) round {
 	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
-		names := textCallNames(req.Tools)
+		names := textcalls.ToolNames(req.Tools)
 		in, status, msg := ask(ctx, req)
 		if in == nil || names == nil {
 			return in, status, msg
 		}
 		out := make(chan ir.Event, 16)
-		t := &textCallSee{names: names, see: func(ev ir.Event) {
+		t := &textcalls.Translated{Names: names, See: func(ev ir.Event) {
 			select {
 			case out <- ev:
 			case <-ctx.Done():
@@ -1435,13 +1435,13 @@ func textCallRound(ask round) round {
 				select {
 				case <-ctx.Done():
 				default:
-					t.event(ev)
+					t.Event(ev)
 				}
 			}
 			// a round that ended without its stop still hands on the
 			// text held from a mark begun, as the routes without a
 			// search do at their reply's end
-			t.release()
+			t.Release()
 		}()
 		return out, status, msg
 	}

@@ -77,7 +77,7 @@ func TestStreamErrorWrittenSaysItsReset(t *testing.T) {
 		out := []byte(rec.Body.String())
 		var said []byte
 		for len(out) > 0 {
-			end := eventEnd(out)
+			end := sseio.EventEnd(out)
 			if end < 0 {
 				break
 			}

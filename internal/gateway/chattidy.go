@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
@@ -448,7 +449,7 @@ func (t *chatTidy) nameless(choice int, raw json.RawMessage) (json.RawMessage, b
 // a message whose content is typed parts (Mistral's thinking, #483) goes
 // on with a string content and its thinking in reasoning_content, and,
 // when the request offered tools (names), calls the model wrote into its
-// text are made the calls they are, as textCallTidy makes them in a
+// text are made the calls they are, as textcalls.Chat makes them in a
 // stream (#1845), and a call the upstream gave no id is given one, as
 // chatTidy gives it in a stream (#2611), and a usage that tells its cache
 // in other names is told in OpenAI's too (openAIUsage). It is held until it
@@ -467,7 +468,7 @@ func (t *chatWhole) flush() []byte {
 	b := t.buf
 	t.buf = nil
 	parts := fastjson.BodyHasBytes(b, wire.ContentParts) || fastjson.BodyHasBytes(b, wire.ContentPartsSpace)
-	if !parts && !mayWriteCalls(b, t.names) && !fastjson.BodyHasBytes(b, wire.ToolCallsField) && !wire.MayMendUsage(b) {
+	if !parts && !textcalls.MayWrite(b, t.names) && !fastjson.BodyHasBytes(b, wire.ToolCallsField) && !wire.MayMendUsage(b) {
 		return b
 	}
 	var reply map[string]json.RawMessage
@@ -498,7 +499,7 @@ func (t *chatWhole) flush() []byte {
 		// it (#1475)
 		dropped := wholeNameless(msg)
 		mended = dropped || mended
-		if wrote, called := wholeTextCalls(msg, t.names); wrote {
+		if wrote, called := textcalls.Whole(msg, t.names); wrote {
 			if called {
 				c["finish_reason"] = json.RawMessage(`"tool_calls"`)
 			}

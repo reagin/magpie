@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -152,7 +153,7 @@ func (s *Server) thoughtRefused(c candidate) {
 func (h *holdWriter) scan() {
 	for {
 		rest := h.held.Bytes()[h.scanned:]
-		end := eventEnd(rest)
+		end := sseio.EventEnd(rest)
 		if end < 0 {
 			break
 		}

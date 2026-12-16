@@ -179,7 +179,7 @@ func chatCallSignatures(body []byte, gemini bool, by string, keep bool) []byte {
 					continue // a later call of a signed step: Gemini signs the first
 				}
 				if sig == "" {
-					sig = skipSignature
+					sig = wire.GeminiSkipSignature
 				}
 				if wire.GoogleSignature(c["extra_content"]) == sig {
 					continue
@@ -477,7 +477,7 @@ func noteGeminiSigners(b []byte, by string) {
 // geminiBodySignatures is a Gemini client's request relayed as it is to
 // provider by with no signature another provider gave (foreignSignature),
 // nor any when keep is false: a function call that had one goes waved
-// through (skipSignature), a text without.
+// through (wire.GeminiSkipSignature), a text without.
 func geminiBodySignatures(body []byte, by string, keep bool) []byte {
 	if !fastjson.BodyHasBytes(body, wire.GeminiSignatureField) {
 		return body
@@ -496,14 +496,14 @@ func geminiBodySignatures(body []byte, by string, keep bool) []byte {
 		edited := false
 		for _, p := range parts {
 			var sig string
-			if json.Unmarshal(p["thoughtSignature"], &sig) != nil || sig == "" || sig == skipSignature {
+			if json.Unmarshal(p["thoughtSignature"], &sig) != nil || sig == "" || sig == wire.GeminiSkipSignature {
 				continue
 			}
 			if keep && !foreignSignature(sig, by) {
 				continue
 			}
 			if _, call := p["functionCall"]; call {
-				p["thoughtSignature"], _ = fastjson.MarshalPlain(skipSignature)
+				p["thoughtSignature"], _ = fastjson.MarshalPlain(wire.GeminiSkipSignature)
 			} else {
 				delete(p, "thoughtSignature")
 			}

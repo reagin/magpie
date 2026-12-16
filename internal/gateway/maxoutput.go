@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -549,7 +550,7 @@ func geminiThinksByDefault(model string) bool {
 	if strings.Contains(m, "lite") || strings.Contains(m, "image") || catalog.DrawsID(m) {
 		return false
 	}
-	return geminiGeneration(m) >= 3 || strings.Contains(m, "gemini-2.5") ||
+	return wire.GeminiGeneration(m) >= 3 || strings.Contains(m, "gemini-2.5") ||
 		strings.HasSuffix(m, "gemini-pro-latest") || strings.HasSuffix(m, "gemini-flash-latest")
 }
 

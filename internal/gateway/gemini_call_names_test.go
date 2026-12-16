@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -81,7 +82,7 @@ func TestGeminiFunctionPartsAlwaysNamed(t *testing.T) {
 	r := &Request{Request: ir.Request{Messages: []ir.Message{
 		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "go"}}},
 		// a call that names nothing, built here past afterParse's
-		// withoutNamelessCalls, and left unanswered: pairFunctionTurns
+		// withoutNamelessCalls, and left unanswered: wire.PairFunctionTurns
 		// answers it
 		{Role: "assistant", Parts: []ir.Part{{Kind: ir.ToolCall, ID: "c0", Args: json.RawMessage(`{}`)}}},
 		{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "and then"}}},
@@ -116,11 +117,11 @@ func TestGeminiFunctionPartsAlwaysNamed(t *testing.T) {
 			return true
 		})
 		for out, want := range map[string]string{
-			"a.txt":             "exec_command",
-			"old":               unnamedTool,
-			"notes":             "read_notes",
-			"nothing names it":  unnamedTool,
-			interruptedToolNote: unnamedTool,
+			"a.txt":                  "exec_command",
+			"old":                    wire.GeminiUnnamedTool,
+			"notes":                  "read_notes",
+			"nothing names it":       wire.GeminiUnnamedTool,
+			wire.InterruptedToolNote: wire.GeminiUnnamedTool,
 		} {
 			if names[out] != want {
 				t.Errorf("%s: the response with %q went as %q, want %q", agent, out, names[out], want)
@@ -179,7 +180,7 @@ func TestInteractionsResultWithoutNameIsNamed(t *testing.T) {
 
 // A Gemini client's own request, relayed, goes with every functionResponse
 // named: "" and null take the name of the call they answer by id, or
-// unnamedTool, in either spelling of the key. A body with no such
+// wire.GeminiUnnamedTool, in either spelling of the key. A body with no such
 // response goes byte for byte.
 func TestGeminiRelayNamesItsResults(t *testing.T) {
 	whole := []byte(`{"contents":[{"role":"model","parts":[{"functionCall":{"id":"a","name":"read","args":{}}}]},{"role":"user","parts":[{"functionResponse":{"id":"a","name":"read","response":{"output":"x"}}}]}],"note":"name \"\""}`)
@@ -197,7 +198,7 @@ func TestGeminiRelayNamesItsResults(t *testing.T) {
 	for path, want := range map[string]string{
 		"contents.1.parts.0.functionResponse.name":  "read",
 		"contents.1.parts.1.function_response.name": "write",
-		"contents.1.parts.2.functionResponse.name":  unnamedTool,
+		"contents.1.parts.2.functionResponse.name":  wire.GeminiUnnamedTool,
 		"contents.0.parts.0.thoughtSignature":       "sig",
 		"contents.1.parts.0.functionResponse.id":    "a",
 		"generationConfig.temperature":              "0",

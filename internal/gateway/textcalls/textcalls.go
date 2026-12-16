@@ -1,4 +1,20 @@
-package gateway
+// Package textcalls turns tool calls a model wrote into its text into
+// real ones. A model deep into a long conversation may write its tool
+// calls into its text instead of making them (#823, Dazzle-sys: DeepSeek
+// through a group, in Pi, ~700k tokens in): Hermes' <tool_call>{"name":
+// …, "arguments": …} </tool_call>, GLM's
+// <tool_call>name<arg_key>…</arg_key><arg_value>…
+// </arg_value></tool_call> (#906), or DeepSeek's own <｜DSML｜invoke
+// name="…"> with its parameters, often with the other's closing tags
+// strewn after it. The agent got it as text, ran nothing and ended the
+// turn; told to go on, the model read its own text-written call back and
+// wrote the next one the same way, so the session was lost. When the
+// request offered tools, text from the first such tag on is held; at the
+// reply's end each block in it that names an offered tool and whose
+// arguments can be read becomes a real tool call, and the reply ends as
+// one that called tools. Held text that isn't all such blocks goes on as
+// the text it was.
+package textcalls
 
 import (
 	"bytes"
@@ -12,21 +28,6 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
-
-// A model deep into a long conversation may write its tool calls into its
-// text instead of making them (#823, Dazzle-sys: DeepSeek through a group,
-// in Pi, ~700k tokens in): Hermes' <tool_call>{"name": …, "arguments": …}
-// </tool_call>, GLM's <tool_call>name<arg_key>…</arg_key><arg_value>…
-// </arg_value></tool_call> (#906), or DeepSeek's own <｜DSML｜invoke
-// name="…"> with its
-// parameters, often with the other's closing tags strewn after it. The
-// agent got it as text, ran nothing and ended the turn; told to go on, the
-// model read its own text-written call back and wrote the next one the
-// same way, so the session was lost. When the request offered tools, text
-// from the first such tag on is held; at the reply's end each block in it
-// that names an offered tool and whose arguments can be read becomes a
-// real tool call, and the reply ends as one that called tools. Held text
-// that isn't all such blocks goes on as the text it was.
 
 // textCallMarks are what a call written into the text opens with, beside
 // DeepSeek's DSML tags, which dsmlMark reads.
@@ -127,8 +128,8 @@ var (
 	textCallJunk = lazyre.New(dsmlTag + `[^<>]*>?|[}\]"'>]*\s*</tool_calls?>|<tool_calls?>|<\s*/?\s*(?:[A-Za-z_][\w-]*:)?(?:invoke|parameter|function_calls|tool_calls?)\b[^<>]*>`)
 )
 
-// textCallNames are the tools a request offers, by name.
-func textCallNames(tools []ir.Tool) map[string]bool {
+// ToolNames are the tools a request offers, by name.
+func ToolNames(tools []ir.Tool) map[string]bool {
 	if len(tools) == 0 {
 		return nil
 	}
@@ -141,10 +142,10 @@ func textCallNames(tools []ir.Tool) map[string]bool {
 	return m
 }
 
-// dropPseudoCalls is a history's model turns with the call one of them
+// DropPseudo is a history's model turns with the call one of them
 // wrote out in its text gone, the answer after it staying (#5091).
-func dropPseudoCalls(msgs []ir.Message, tools []ir.Tool) []ir.Message {
-	names := textCallNames(tools)
+func DropPseudo(msgs []ir.Message, tools []ir.Tool) []ir.Message {
+	names := ToolNames(tools)
 	if names == nil {
 		return msgs
 	}
@@ -201,7 +202,7 @@ func withoutPseudoCall(m ir.Message, names map[string]bool) (ir.Message, bool) {
 		}
 	}
 	said := b.String()
-	at, _ := textCallAt(said)
+	at, _ := At(said)
 	if at < 0 {
 		return m, false
 	}
@@ -223,7 +224,7 @@ func withoutPseudoCall(m ir.Message, names map[string]bool) (ir.Message, bool) {
 }
 
 // historyCall reads one call written out at the start of s, the way
-// parseTextCalls reads a reply's: a <tool_call> block, Hermes' JSON, GLM's
+// Parse reads a reply's: a <tool_call> block, Hermes' JSON, GLM's
 // pairs, an invoke — of one of names, with arguments that can be read. n is
 // how much of s the block took, its close included where it wrote one.
 func historyCall(s string, names map[string]bool) (c writtenCall, n int, good bool) {
@@ -283,8 +284,8 @@ func plainWords(s string) string {
 	return b.String()
 }
 
-// chatToolNames are the function tools of a Chat Completions request.
-func chatToolNames(body []byte) map[string]bool {
+// ChatToolNames are the function tools of a Chat Completions request.
+func ChatToolNames(body []byte) map[string]bool {
 	var q struct {
 		Tools []struct {
 			Function struct {
@@ -307,13 +308,13 @@ func chatToolNames(body []byte) map[string]bool {
 	return m
 }
 
-// textCallAt is where in s a call written into the text begins, -1 for
+// At is where in s a call written into the text begins, -1 for
 // nowhere; and, when it doesn't, how much of s's end could be one's
 // beginning still being written. A DSML close begins one too: DeepSeek
 // writes its calls wrapper's close however it likes (</｜｜DSML｜｜ calls>,
 // 喜欢一个人 on Discord), and one left behind with nothing before it, after
 // calls an upstream made of the invokes, is held to be dropped, not shown.
-func textCallAt(s string) (at, tail int) {
+func At(s string) (at, tail int) {
 	at = -1
 	for _, m := range textCallMarks {
 		if i := strings.Index(s, m); i >= 0 && (at < 0 || i < at) {
@@ -349,7 +350,7 @@ func textCallAt(s string) (at, tail int) {
 	return -1, tail
 }
 
-// parseTextCalls reads the calls written in s, which begins with one.
+// Parse reads the calls written in s, which begins with one.
 // ok is false unless every block in it is a call of one of names whose
 // arguments can be read; rest is the text in it that is no call or tag.
 //
@@ -359,7 +360,7 @@ func textCallAt(s string) (at, tail int) {
 // 谷歌"): the model went on as if its call had run and wrote the result
 // itself, before anything ran. The call runs, and the model reads its
 // real result.
-func parseTextCalls(s string, names map[string]bool) (calls []writtenCall, rest string, ok bool) {
+func Parse(s string, names map[string]bool) (calls []writtenCall, rest string, ok bool) {
 	var left strings.Builder
 	// text is the text before a block, or after the last; after a call,
 	// other than tags, it ends the calls
@@ -430,7 +431,7 @@ func parseTextCalls(s string, names map[string]bool) (calls []writtenCall, rest 
 // tagsOnly reports whether held text is the tags of calls and nothing
 // else: no call read out of it, and no text left once they go.
 func tagsOnly(s string) bool {
-	calls, rest, ok := parseTextCalls(s, nil)
+	calls, rest, ok := Parse(s, nil)
 	return ok && len(calls) == 0 && rest == ""
 }
 
@@ -740,12 +741,12 @@ var textCallSeq atomic.Int64
 
 func textCallID() string { return fmt.Sprintf("call_text_%d", textCallSeq.Add(1)) }
 
-// textCallSee holds, in a translated reply, the text from where a call
+// Translated holds, in a translated reply, the text from where a call
 // written into it begins, and at the reply's end hands see the calls it
 // held, or the text when it held no calls.
-type textCallSee struct {
-	names   map[string]bool
-	see     func(ir.Event)
+type Translated struct {
+	Names   map[string]bool
+	See     func(ir.Event)
 	pending string // the text's end, which may be a mark begun
 	held    string
 	holding bool
@@ -755,7 +756,7 @@ type textCallSee struct {
 	native bool
 }
 
-func (t *textCallSee) event(ev ir.Event) {
+func (t *Translated) Event(ev ir.Event) {
 	switch ev.Kind {
 	case ir.KText:
 		s := t.pending + ev.Text
@@ -764,7 +765,7 @@ func (t *textCallSee) event(ev ir.Event) {
 			t.held += s
 			return
 		}
-		at, tail := textCallAt(s)
+		at, tail := At(s)
 		if at >= 0 {
 			t.holding, t.held, s = true, s[at:], s[:at]
 		} else {
@@ -772,7 +773,7 @@ func (t *textCallSee) event(ev ir.Event) {
 		}
 		s = t.keepSpace(s)
 		if s != "" {
-			t.see(ir.Event{Kind: ir.KText, Text: s})
+			t.See(ir.Event{Kind: ir.KText, Text: s})
 		}
 		return
 	case ir.KToolStart:
@@ -783,53 +784,53 @@ func (t *textCallSee) event(ev ir.Event) {
 			t.settle()
 		}
 		if t.holding && !t.native {
-			if calls, rest, ok := parseTextCalls(t.held, t.names); ok {
+			if calls, rest, ok := Parse(t.held, t.Names); ok {
 				t.holding, t.held = false, ""
 				if rest != "" {
-					t.see(ir.Event{Kind: ir.KText, Text: rest})
+					t.See(ir.Event{Kind: ir.KText, Text: rest})
 				}
 				for _, c := range calls {
-					t.see(ir.Event{Kind: ir.KToolStart, ID: textCallID(), Name: c.Name})
-					t.see(ir.Event{Kind: ir.KToolArgs, Text: string(c.Args)})
+					t.See(ir.Event{Kind: ir.KToolStart, ID: textCallID(), Name: c.Name})
+					t.See(ir.Event{Kind: ir.KToolArgs, Text: string(c.Args)})
 				}
 				if len(calls) > 0 {
 					ev.Stop = "tool"
 				}
 			}
 		}
-		t.release()
+		t.Release()
 	case ir.KError:
-		t.release()
+		t.Release()
 	}
-	t.see(ev)
+	t.See(ev)
 }
 
 // keepSpace keeps back text that is only spaces after a call the reply
 // made itself: the line break before tags left after the calls goes with
 // them. What it gives is the text to hand on now.
-func (t *textCallSee) keepSpace(s string) string {
+func (t *Translated) keepSpace(s string) string {
 	t.pending, t.held, s = spaceBack(t.native, t.holding, t.pending, t.held, s)
 	return s
 }
 
 // settle drops what is held when it is tags and nothing else, or after a
 // call the reply made only spaces, and hands it on as text when it isn't.
-func (t *textCallSee) settle() {
+func (t *Translated) settle() {
 	t.pending, t.held, t.holding = settled(t.native, t.holding, t.pending, t.held)
-	t.release()
+	t.Release()
 }
 
 // release hands on as text what is held.
-func (t *textCallSee) release() {
+func (t *Translated) Release() {
 	if s := t.pending + t.held; s != "" {
-		t.see(ir.Event{Kind: ir.KText, Text: s})
+		t.See(ir.Event{Kind: ir.KText, Text: s})
 	}
 	t.pending, t.held, t.holding = "", "", false
 }
 
-// textCallTidy does the same in a relayed Chat Completions stream.
-type textCallTidy struct {
-	names   map[string]bool
+// Chat does the same in a relayed Chat Completions stream.
+type Chat struct {
+	Names   map[string]bool
 	buf     []byte
 	pending string
 	held    string
@@ -838,7 +839,7 @@ type textCallTidy struct {
 	last    map[string]any // the last chunk read, for the ones made
 }
 
-func (t *textCallTidy) write(b []byte) []byte {
+func (t *Chat) Write(b []byte) []byte {
 	t.buf = append(t.buf, b...)
 	i := bytes.LastIndexByte(t.buf, '\n')
 	if i < 0 {
@@ -852,7 +853,7 @@ func (t *textCallTidy) write(b []byte) []byte {
 	return out
 }
 
-func (t *textCallTidy) flush() []byte {
+func (t *Chat) Flush() []byte {
 	var out []byte
 	if len(t.buf) > 0 {
 		out = t.line(t.buf)
@@ -862,7 +863,7 @@ func (t *textCallTidy) flush() []byte {
 }
 
 // chunk is a Chat chunk like the last one read, with delta and finish.
-func (t *textCallTidy) chunk(delta map[string]any, finish any) []byte {
+func (t *Chat) chunk(delta map[string]any, finish any) []byte {
 	c := map[string]any{"object": "chat.completion.chunk"}
 	for _, k := range []string{"id", "object", "created", "model"} {
 		if v, ok := t.last[k]; ok {
@@ -874,14 +875,14 @@ func (t *textCallTidy) chunk(delta map[string]any, finish any) []byte {
 	return append(append([]byte("data: "), b...), '\n', '\n')
 }
 
-// settle is release, but what is held goes as textCallSee's settle has
+// settle is release, but what is held goes as Translated's settle has
 // it go.
-func (t *textCallTidy) settle() []byte {
+func (t *Chat) settle() []byte {
 	t.pending, t.held, t.holding = settled(t.native, t.holding, t.pending, t.held)
 	return t.release()
 }
 
-func (t *textCallTidy) release() []byte {
+func (t *Chat) release() []byte {
 	s := t.pending + t.held
 	t.pending, t.held, t.holding = "", "", false
 	if s == "" {
@@ -890,7 +891,7 @@ func (t *textCallTidy) release() []byte {
 	return t.chunk(map[string]any{"content": s}, nil)
 }
 
-func (t *textCallTidy) line(line []byte) []byte {
+func (t *Chat) line(line []byte) []byte {
 	body := bytes.TrimRight(line, "\r\n")
 	data, ok := bytes.CutPrefix(body, []byte("data:"))
 	if !ok {
@@ -927,7 +928,7 @@ func (t *textCallTidy) line(line []byte) []byte {
 		if t.holding {
 			t.held += s
 			s = ""
-		} else if at, tail := textCallAt(s); at >= 0 {
+		} else if at, tail := At(s); at >= 0 {
 			t.holding, t.held, s = true, s[at:], s[:at]
 		} else {
 			t.pending, s = s[len(s)-tail:], s[:len(s)-tail]
@@ -941,7 +942,7 @@ func (t *textCallTidy) line(line []byte) []byte {
 		changed = true
 	}
 	if f, _ := ch["finish_reason"].(string); f != "" && (t.holding || t.pending != "") {
-		if calls, rest, ok := parseTextCalls(t.held, t.names); t.holding && !t.native && ok {
+		if calls, rest, ok := Parse(t.held, t.Names); t.holding && !t.native && ok {
 			t.holding, t.held = false, ""
 			if rest != "" {
 				pre = append(pre, t.chunk(map[string]any{"content": rest}, nil)...)
@@ -974,22 +975,22 @@ func (t *textCallTidy) line(line []byte) []byte {
 	return append(append(append(pre, "data: "...), nb...), line[len(body):]...)
 }
 
-// mayWriteCalls tells whether a whole Chat reply b could carry a call
+// MayWrite tells whether a whole Chat reply b could carry a call
 // written into its text, for a request that offered names: one of
 // textCallMarks' words is in it, however its JSON escapes the brackets.
-func mayWriteCalls(b []byte, names map[string]bool) bool {
+func MayWrite(b []byte, names map[string]bool) bool {
 	return names != nil && (fastjson.BodyHas(b, "tool_call") || fastjson.BodyHas(b, "DSML") ||
 		fastjson.BodyHas(b, "invoke name=") || fastjson.BodyHas(b, "function_calls"))
 }
 
-// wholeTextCalls reads the calls written into the content of a whole Chat
-// reply's message, as textCallTidy reads a stream's: the text before the
+// Whole reads the calls written into the content of a whole Chat
+// reply's message, as Chat reads a stream's: the text before the
 // first is kept, the blocks become tool_calls and what is left of their
 // tags goes. wrote is whether msg changed, called whether it now calls
 // tools. A message that made a call itself, or whose written blocks
 // aren't all calls of names with arguments that can be read, is left as
 // it came.
-func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrote, called bool) {
+func Whole(msg map[string]json.RawMessage, names map[string]bool) (wrote, called bool) {
 	if names == nil {
 		return false, false
 	}
@@ -999,7 +1000,7 @@ func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrot
 	if fastjson.Decode(msg["content"], &s) != nil {
 		return false, false
 	}
-	at, _ := textCallAt(s)
+	at, _ := At(s)
 	if at < 0 {
 		return false, false
 	}
@@ -1016,7 +1017,7 @@ func wholeTextCalls(msg map[string]json.RawMessage, names map[string]bool) (wrot
 		}
 		return true, true
 	}
-	calls, rest, ok := parseTextCalls(s[at:], names)
+	calls, rest, ok := Parse(s[at:], names)
 	if !ok {
 		return false, false
 	}

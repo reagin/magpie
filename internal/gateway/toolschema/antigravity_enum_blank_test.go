@@ -1,10 +1,11 @@
-package gateway
+package toolschema
 
 import (
 	"encoding/json"
-	"github.com/yetone/magpie/internal/provider"
 	"strings"
 	"testing"
+
+	"github.com/yetone/magpie/internal/provider"
 )
 
 // Antigravity refuses an enum with a blank value ("enum[3]: cannot be
@@ -25,7 +26,7 @@ func TestPlainSchemaDropsBlankEnumValues(t *testing.T) {
 			} `json:"properties"`
 		} `json:"properties"`
 	}
-	out := plainSchema(json.RawMessage(in))
+	out := AntigravityPlain(json.RawMessage(in))
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

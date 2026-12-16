@@ -16,7 +16,7 @@ import (
 // parameter as its reply's text, and no tool ran. Alma's provider of type
 // openai speaks Responses (/v1/responses, streamed), and DeepSeek's preset
 // speaks Responses too, so the reply is relayed as it came: the route
-// #4743's responsesTextCalls reads. The stream here is DeepSeek-shaped: a
+// #4743's textcalls.Responses reads. The stream here is DeepSeek-shaped: a
 // reasoning item first, then the message whose text is observedPipes
 // (the double-pipe calls DeepSeek wrote in real use), one character to a
 // delta so every mark is cut across events. The group's first member

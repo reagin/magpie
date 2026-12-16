@@ -20,6 +20,7 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/stepsignals"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -96,12 +97,12 @@ type RuleHit struct {
 	// the move too, as they are held there, until a move down (Down)
 	// takes the turn back to its easy rule
 	Step *RuleStep `json:"step,omitempty"`
-	// Down: within the turn, the agent's tools showed the model the
-	// turn's hard rule sent it to changing files with nothing failing
-	// (turnSteps.settled), and the rest of the turn was estimated to cost
-	// less on the member the rule an easy task matches names, its cache
-	// written afresh there (Down.Cost), so the turn moved down to it; set
-	// on the turn's requests after the move too, as they are held there
+	// Down: within the turn, the agent's tools showed the model the turn's
+	// hard rule sent it to changing files with nothing failing
+	// (stepsignals.Steps.Settled), and the rest of the turn was estimated to
+	// cost less on the member the rule an easy task matches names, its cache
+	// written afresh there (Down.Cost), so the turn moved down to it; set on
+	// the turn's requests after the move too, as they are held there
 	Down *RuleStep `json:"down,omitempty"`
 	// Left: the conversation's cache was warm on the member the turn
 	// before's rule sent it to, and would have kept it there (Stay), but
@@ -138,13 +139,13 @@ type RuleStay struct {
 type RuleStep struct {
 	N    int    `json:"n"`    // the rule, from 1, the turn was on
 	From string `json:"from"` // the member that rule names
-	// Why: "repeated", one failure twice in the latest results;
-	// "critical", one no retry gets past there (out of memory); "stalled",
-	// a failure deep in a turn that changed no file (turnSteps.stuck);
+	// Why: "repeated", one failure twice in the latest results; "critical",
+	// one no retry gets past there (out of memory); "stalled", a failure
+	// deep in a turn that changed no file (stepsignals.Steps.Stuck);
 	// "settled", for a move down, files changed and nothing failing
-	// (turnSteps.settled)
+	// (stepsignals.Steps.Settled)
 	Why string `json:"why"`
-	// Patterns: what the failure was, its pattern names (errorPatterns);
+	// Patterns: what the failure was, its pattern names (stepsignals.Classify);
 	// never the tool's output itself
 	Patterns []string `json:"patterns,omitempty"`
 	Depth    int      `json:"depth"` // messages into the turn
@@ -391,7 +392,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		// that could move down; what moving down would cost is reckoned
 		// here too, as it reads the catalog and the settings. A turn moves
 		// down once at most: up, down and up again is as far as it goes
-		var steps *turnSteps
+		var steps *stepsignals.Steps
 		down, downCost := -1, (*RuleCost)(nil)
 		if had && tr.turn == turn {
 			if tr.down == nil {
@@ -401,7 +402,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 				s := stepsOf(req, began)
 				steps = &s
 			}
-			if down >= 0 && steps.settled() {
+			if down >= 0 && steps.Settled() {
 				downCost = stepDownCost(membersNamed(tr.use, ms), membersNamed(g.Rules[down].Use, ms), tr, restOfTurn(req, turn, began), now)
 			}
 		}
@@ -685,9 +686,10 @@ func outgrown(g provider.Group, ctx map[string]int, held *RuleHit, q provider.Ru
 }
 
 // stepRule is the rule, from 0, a turn moves up to when its tools say the
-// model it is on is stuck (turnSteps.stuck): only from the rule an easy
-// task matches to the one a hard task does (the smart group's ladder,
-// provider.IntentEasy and IntentHard), to another member; -1 for none.
+// model it is on is stuck (stepsignals.Steps.Stuck): only from the rule
+// an easy task matches to the one a hard task does (the smart group's
+// ladder, provider.IntentEasy and IntentHard), to another member; -1 for
+// none.
 func stepRule(g provider.Group, tr turnRule, q provider.RuleRequest) int {
 	if tr.use == "" || tr.n < 1 || tr.n > len(g.Rules) || g.Rules[tr.n-1].Use != tr.use || g.Affinity == provider.AffinityStrict {
 		return -1
@@ -711,7 +713,7 @@ func stepRule(g provider.Group, tr turnRule, q provider.RuleRequest) int {
 // turn is left behind once, as when a turn grows past its model
 // (outgrown): a stuck model would spend more on its retries. A strict
 // group keeps the conversation where it is.
-func stepUp(g provider.Group, ctx map[string]int, tr turnRule, held *RuleHit, q provider.RuleRequest, steps *turnSteps) (*RuleHit, bool) {
+func stepUp(g provider.Group, ctx map[string]int, tr turnRule, held *RuleHit, q provider.RuleRequest, steps *stepsignals.Steps) (*RuleHit, bool) {
 	if steps == nil || !held.Held || held.N != tr.n || held.Use != tr.use {
 		return nil, false
 	}
@@ -722,7 +724,7 @@ func stepUp(g provider.Group, ctx map[string]int, tr turnRule, held *RuleHit, q 
 	if c := ctx[g.Rules[i].Use]; c > 0 && c < q.Tokens {
 		return nil, false
 	}
-	why := steps.stuck()
+	why := steps.Stuck()
 	if why == "" {
 		return nil, false
 	}
@@ -734,10 +736,10 @@ func stepUp(g provider.Group, ctx map[string]int, tr turnRule, held *RuleHit, q 
 }
 
 // downRule is the rule, from 0, a turn moves down to when its tools say
-// the work goes as planned (turnSteps.settled): only from the rule a hard
-// task matches to the one an easy task does (the smart group's ladder),
-// to another member; -1 for none. A strict group keeps the conversation
-// where it is.
+// the work goes as planned (stepsignals.Steps.Settled): only from the
+// rule a hard task matches to the one an easy task does (the smart
+// group's ladder), to another member; -1 for none. A strict group keeps
+// the conversation where it is.
 func downRule(g provider.Group, tr turnRule, q provider.RuleRequest) int {
 	if tr.use == "" || tr.n < 1 || tr.n > len(g.Rules) || g.Rules[tr.n-1].Use != tr.use || g.Affinity == provider.AffinityStrict {
 		return -1
@@ -765,14 +767,14 @@ func downRule(g provider.Group, tr turnRule, q provider.RuleRequest) int {
 // 91% of its hand-backs to the cheaper model after such routine steps,
 // and Switchyard's stage router leans down on files changed cleanly. With
 // no price for either member nothing is known to be saved, and it stays.
-func stepDown(g provider.Group, ctx map[string]int, tr turnRule, held *RuleHit, q provider.RuleRequest, steps *turnSteps, i int, cost *RuleCost) (*RuleHit, bool) {
+func stepDown(g provider.Group, ctx map[string]int, tr turnRule, held *RuleHit, q provider.RuleRequest, steps *stepsignals.Steps, i int, cost *RuleCost) (*RuleHit, bool) {
 	if steps == nil || cost == nil || i < 0 || i >= len(g.Rules) || !held.Held || held.N != tr.n || held.Use != tr.use {
 		return nil, false
 	}
 	if c := ctx[g.Rules[i].Use]; c > 0 && c < q.Tokens {
 		return nil, false
 	}
-	if !steps.settled() || cost.Move >= cost.Stay {
+	if !steps.Settled() || cost.Move >= cost.Stay {
 		return nil, false
 	}
 	out := *held

@@ -570,7 +570,7 @@ func buildChat(r *Request, model, host string, rejectTemp bool) []byte {
 					} else if gemini && !signed {
 						// a later call of a signed step goes without:
 						// Gemini signs the first
-						call["extra_content"] = wire.GoogleExtra(skipSignature)
+						call["extra_content"] = wire.GoogleExtra(wire.GeminiSkipSignature)
 					}
 					calls = append(calls, call)
 				case ir.Thinking:
@@ -819,7 +819,7 @@ func aiStudioThinking(r *Request, model string) map[string]any {
 	level := r.Effort
 	switch level {
 	case "xhigh", "max":
-		if geminiGeneration(m) >= 4 {
+		if wire.GeminiGeneration(m) >= 4 {
 			level = "xhigh"
 		} else {
 			level = "high"

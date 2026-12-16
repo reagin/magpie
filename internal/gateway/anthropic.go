@@ -538,15 +538,15 @@ func withoutSampling(body []byte) ([]byte, bool) {
 //     a budget away;
 //   - Z.ai's GLM-5.2 and GLM-5.3 (AdaptiveWithEffort), whose Max reached
 //     them as high (01huadalang on Discord, 10-24);
-//   - a Gemini 3 or later (geminiGeneration), which is asked a level, never
-//     a budget: geminiLevelBody turns a budget sent to a relay into this
-//     same shape, and agy-cli's plugin reads output_config.effort first. Its
-//     xhigh reached agy-cli/gemini-4-hydrogen as high (#6778).
+//   - a Gemini 3 or later (wire.GeminiGeneration), which is asked a level,
+//     never a budget: geminiLevelBody turns a budget sent to a relay into
+//     this same shape, and agy-cli's plugin reads output_config.effort
+//     first. Its xhigh reached agy-cli/gemini-4-hydrogen as high (#6778).
 //
 // pi-ai still sends thinking disabled for reasoning off with the switch on,
 // so a model that can stop thinking still does.
 func AsksAdaptively(model string) bool {
-	return wire.AdaptiveOnly(model) || wire.AdaptiveWithEffort(model) || geminiGeneration(strings.ToLower(model)) >= 3
+	return wire.AdaptiveOnly(model) || wire.AdaptiveWithEffort(model) || wire.GeminiGeneration(strings.ToLower(model)) >= 3
 }
 
 // withOutputEffort is body asking, in output_config.effort, for the level

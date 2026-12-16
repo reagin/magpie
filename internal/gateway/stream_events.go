@@ -48,22 +48,6 @@ func endedIncomplete(ev []byte) (string, bool) {
 // failed with (endedIncomplete).
 const incompleteReply = "the reply ended incomplete"
 
-// eventEnd is where the first whole event in b ends, or -1.
-func eventEnd(b []byte) int {
-	for i := 0; i+1 < len(b); i++ {
-		if b[i] != '\n' {
-			continue
-		}
-		if b[i+1] == '\n' {
-			return i + 2
-		}
-		if b[i+1] == '\r' && i+2 < len(b) && b[i+2] == '\n' {
-			return i + 3
-		}
-	}
-	return -1
-}
-
 const (
 	eventContent = iota
 	eventLead    // what comes before a reply's content: a start, a ping

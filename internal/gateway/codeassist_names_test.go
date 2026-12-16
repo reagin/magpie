@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
 // Google turns the whole request away over a function name that starts with
@@ -32,10 +33,10 @@ func TestCodeAssistToolNamesGoogleTakes(t *testing.T) {
 	if n := strings.Count(out, `"name":"_x_1pass_get"`); n != 3 {
 		t.Errorf("_x_1pass_get in declaration, call and result: %d, want 3: %s", n, out)
 	}
-	if got := toolOfCall("_x_1pass_get"); got != "1pass_get" {
+	if got := wire.GeminiToolOfCall("_x_1pass_get"); got != "1pass_get" {
 		t.Errorf("decoded %q", got)
 	}
-	if got := toolOfCall("default_api:_x_-dash"); got != "-dash" {
+	if got := wire.GeminiToolOfCall("default_api:_x_-dash"); got != "-dash" {
 		t.Errorf("decoded %q", got)
 	}
 }

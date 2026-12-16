@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -1170,7 +1171,7 @@ func TestAntigravityEnvelopeIsNamedAsTheLedgerJudgesIt(t *testing.T) {
 	}
 	for _, model := range []string{"gemini-3.7-flash", "gemini-3.7-flash-high", "gemini-3.7-flash-low"} {
 		for _, effort := range []string{"high", "medium", "low", "minimal", "xhigh", ""} {
-			sent := codeAssistID(model, effort, "antigravity")
+			sent := antigravity.SentID(model, effort, "antigravity")
 			judged := provider.SentNameIn(nil, "antigravity", model, effort)
 			if sent != judged {
 				t.Errorf("%s at %q goes out as %q and is judged against %q", model, effort, sent, judged)
@@ -1182,7 +1183,7 @@ func TestAntigravityEnvelopeIsNamedAsTheLedgerJudgesIt(t *testing.T) {
 	}
 	// and a Gemini CLI account is asked for the model magpie knows, which is
 	// what its ledger row reads back too
-	if got := codeAssistID("gemini-3.7-flash", "high", "gemini"); got != "gemini-3.7-flash" {
+	if got := antigravity.SentID("gemini-3.7-flash", "high", "gemini"); got != "gemini-3.7-flash" {
 		t.Errorf("a Gemini CLI account is asked for %q; want the model magpie knows", got)
 	}
 }

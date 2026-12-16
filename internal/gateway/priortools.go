@@ -19,13 +19,14 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
+	"github.com/yetone/magpie/internal/gateway/stepsignals"
 )
 
 const (
 	// priorToolsKept is how many of the latest call-and-result pairs the
 	// classifier is told of: as many as the stuck signals look at
-	// (stepWindow), the work the user's message follows
-	priorToolsKept = stepWindow
+	// (stepsignals.Window), the work the user's message follows
+	priorToolsKept = stepsignals.Window
 	// priorCallCap and priorResultCap are how much of a call's command
 	// (or its file, or its arguments) and of its result's text one pair
 	// carries, in runes: three pairs at most 3×(80+240), under the
@@ -37,10 +38,10 @@ const (
 // priorTools is the latest priorToolsKept tool calls since the user's
 // message before the one classified, each with what it gave back, one
 // line each, oldest first, and how many: "" and 0 for none. From the same
-// parsed, masked request the message is read from. A call whose result
-// is the file or listing it read (retrievalCall) is said to have read it,
-// not what it read: that is the file, not how the work went; one that
-// failed says why (priorResult).
+// parsed, masked request the message is read from. A call whose result is
+// the file or listing it read (stepsignals.RetrievalCall) is said to have
+// read it, not what it read: that is the file, not how the work went; one
+// that failed says why (priorResult).
 func priorTools(req *Request) (string, int) {
 	if req == nil {
 		return "", 0
@@ -88,10 +89,10 @@ func priorCall(c *ir.Part) string {
 	if name == "" {
 		name = "tool"
 	}
-	args := stepArgs(c.Args)
-	what, _ := commandOf(args).(string) // as written, not lowercased
+	args := stepsignals.Args(c.Args)
+	what, _ := stepsignals.CommandOf(args).(string) // as written, not lowercased
 	if what == "" {
-		what = commandText(commandOf(args)) // argv words
+		what = stepsignals.CommandText(stepsignals.CommandOf(args)) // argv words
 	}
 	if what == "" {
 		for _, k := range []string{"file_path", "path", "filePath", "file", "pattern", "query", "url"} {
@@ -118,11 +119,11 @@ func priorCall(c *ir.Part) string {
 // failure it can't tell (a test run's FAIL lines in a chat API's result,
 // which has no error flag) is the text, never said to be fine.
 func priorResult(c *ir.Part, r *ir.Part) string {
-	text := stepText(r.Text)
-	sev, _ := classifyToolText(text)
+	text := stepsignals.Text(r.Text)
+	sev, _ := stepsignals.Classify(text)
 	failed := r.IsError || sev > 0
-	if name, cmd, ok := callNamed(c); ok && retrievalCall(name, cmd) {
-		if !r.IsError && !shellFailed(text) {
+	if name, cmd, ok := stepsignals.CallNamed(c); ok && stepsignals.RetrievalCall(name, cmd) {
+		if !r.IsError && !stepsignals.ShellFailed(text) {
 			return "read"
 		}
 		failed = true

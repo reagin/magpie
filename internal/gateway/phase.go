@@ -5,6 +5,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // An assistant message in a Responses reply says its phase, as OpenAI's
@@ -110,29 +111,9 @@ func (t *phaseTidy) write(b []byte) []byte {
 	if !t.sse {
 		return nil
 	}
-	out, rest := tidyEvents(t.buf, t.event)
+	out, rest := sseio.TidyEvents(t.buf, t.event)
 	t.buf = rest
 	return out
-}
-
-// tidyEvents is each whole event in buf through event, and buf's part of
-// an event that hasn't ended, moved to buf's front so the next write
-// appends into the same bytes. What event gives may be its ev, a slice of
-// buf, so it is copied out before buf is written again.
-func tidyEvents(buf []byte, event func(ev []byte) []byte) (out, rest []byte) {
-	at := 0
-	for {
-		n := eventEnd(buf[at:])
-		if n < 0 {
-			break
-		}
-		if out == nil {
-			out = make([]byte, 0, len(buf))
-		}
-		out = append(out, event(buf[at:at+n])...)
-		at += n
-	}
-	return out, append(buf[:0], buf[at:]...)
 }
 
 func (t *phaseTidy) flush() []byte {
@@ -150,59 +131,11 @@ func (t *phaseTidy) flush() []byte {
 	return append(out, b...)
 }
 
-// eventData is an event's data, joined as SSE joins it. An event of one
-// data line, as nearly every upstream's is, gets ev's own bytes, so what
-// it gives is only read.
-func eventData(ev []byte) []byte {
-	var data, first []byte
-	n := 0
-	for rest := ev; len(rest) > 0; {
-		var line []byte
-		line, rest, _ = bytes.Cut(rest, []byte("\n"))
-		d, ok := bytes.CutPrefix(bytes.TrimRight(line, "\r"), []byte("data:"))
-		if !ok {
-			continue
-		}
-		d = bytes.TrimPrefix(d, []byte(" "))
-		switch n {
-		case 0:
-			first = d
-		case 1:
-			data = append(append(append([]byte(nil), first...), '\n'), d...)
-		default:
-			data = append(append(data, '\n'), d...)
-		}
-		n++
-	}
-	if n == 1 {
-		return first
-	}
-	return data
-}
-
-// withData is ev with its data lines put back as data.
-func withData(ev, data []byte) []byte {
-	var out []byte
-	put := false
-	for _, line := range bytes.SplitAfter(ev, []byte("\n")) {
-		body := bytes.TrimRight(line, "\r\n")
-		if bytes.HasPrefix(body, []byte("data:")) {
-			if !put {
-				out = append(append(append(out, "data: "...), data...), line[len(body):]...)
-				put = true
-			}
-			continue
-		}
-		out = append(out, line...)
-	}
-	return out
-}
-
 func (t *phaseTidy) event(ev []byte) []byte {
-	data := eventData(ev)
+	data := sseio.EventData(ev)
 	typ := fastjson.TopGet(data, "type").String()
 	if nb, ok := annotatedEvent(typ, data); ok {
-		ev, data = withData(ev, nb), nb
+		ev, data = sseio.WithData(ev, nb), nb
 	}
 	if t.held != nil {
 		switch typ {
@@ -250,8 +183,8 @@ func (t *phaseTidy) release(phase string) []byte {
 		return nil
 	}
 	if phase != "" {
-		if nb, ok := phasedEvent(eventData(held[0]), phase); ok {
-			held[0] = withData(held[0], nb)
+		if nb, ok := phasedEvent(sseio.EventData(held[0]), phase); ok {
+			held[0] = sseio.WithData(held[0], nb)
 		}
 	}
 	return bytes.Join(held, nil)
@@ -277,7 +210,7 @@ func (t *phaseTidy) ended(ev, data []byte, done bool) []byte {
 	if err != nil {
 		return ev
 	}
-	return withData(ev, nb)
+	return sseio.WithData(ev, nb)
 }
 
 // phasedEvent is an output_item.done event with its message given phase.

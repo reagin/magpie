@@ -761,8 +761,8 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 		}
 	}
 	// a second answer to one call is left out, as the Chat and Messages
-	// builds leave it (dropSecondAnswers)
-	for _, m := range dropSecondAnswers(r.Messages) {
+	// builds leave it (wire.DropSecondAnswers)
+	for _, m := range wire.DropSecondAnswers(r.Messages) {
 		var content []map[string]any
 		flushMsg := func() {
 			if len(content) == 0 {

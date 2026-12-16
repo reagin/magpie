@@ -11,7 +11,7 @@ import (
 // noteSigner records that provider by gave sig. A record that couldn't
 // be written leaves the signature's giver unknown (signerOf).
 func noteSigner(sig, by string) {
-	if sig == "" || by == "" || sig == skipSignature {
+	if sig == "" || by == "" || sig == wire.GeminiSkipSignature {
 		return
 	}
 	dir := wire.SigDir()
@@ -41,7 +41,7 @@ func noteSigner(sig, by string) {
 // doesn't know: a signature from before signers were kept, one whose
 // record couldn't be written or read, or one a client made up.
 func signerOf(sig string) string {
-	if sig == "" || sig == skipSignature {
+	if sig == "" || sig == wire.GeminiSkipSignature {
 		return ""
 	}
 	path := filepath.Join(wire.SigDir(), wire.SigKey(sig)+wire.SignerExt)

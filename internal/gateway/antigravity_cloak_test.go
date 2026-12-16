@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -88,7 +89,7 @@ func brokenTwice(line string) string {
 // nothing else, as an older magpie or middleware broke them up.
 func breakLines(system string, f func(string) string) string {
 	var at [][]int
-	for _, re := range agTurnedAwayRes {
+	for _, re := range antigravity.TurnedAwayRes {
 		at = append(at, re.Regexp().FindAllStringIndex(system, -1)...)
 	}
 	slices.SortFunc(at, func(a, b []int) int { return a[0] - b[0] })
@@ -131,19 +132,19 @@ func TestAntigravityCloakClaudeCode2316(t *testing.T) {
 	want := "You are a Claude agent, built on the Claude Agent SDK by Anthropic.\n"
 	for _, entry := range []string{"sdk-cli", "claude-desktop"} {
 		system := "x-anthropic-billing-header: cc_version=2.1.316.2e4; cc_entrypoint=" + entry + ";\nYou are a Claude agent, built on Anthropic's Claude Agent SDK.\n"
-		if got := antigravityCloak(system); got != want {
+		if got := antigravity.Cloak(system); got != want {
 			t.Fatalf("went as %q", got)
 		}
-		if got := antigravityCloak(breakLines(system, brokenTwice)); got != want {
+		if got := antigravity.Cloak(breakLines(system, brokenTwice)); got != want {
 			t.Fatalf("the copy broken up went as %q", got)
 		}
 	}
-	if antigravityCloak(want) != want {
+	if antigravity.Cloak(want) != want {
 		t.Fatal("reworded again")
 	}
 	// the Code tab's main identity line goes through as written
 	main := "x-anthropic-billing-header: cc_version=2.1.316.2e4; cc_entrypoint=claude-desktop;\nYou are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.\nYou are an interactive agent."
-	if got := antigravityCloak(main); got != "You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.\nYou are an interactive agent." {
+	if got := antigravity.Cloak(main); got != "You are Claude Code, Anthropic's official CLI for Claude, running within the Claude Agent SDK.\nYou are an interactive agent." {
 		t.Fatalf("the Code tab's prompt went as %q", got)
 	}
 }
@@ -168,28 +169,28 @@ func TestAntigravityCloakRewordsEveryLineItTurnsAway(t *testing.T) {
 		"İstanbul ✓ " + codexGPT5System + "\n\n" + hermesOldSystem + "\n" + codexGPT5System,
 	} {
 		for _, sent := range []string{system, breakLines(system, brokenTwice), breakLines(system, joinedBy("\u2060"))} {
-			if !antigravityTurnsAway(sent) {
+			if !antigravity.TurnsAway(sent) {
 				t.Fatalf("%q isn't taken for what Antigravity turns away", sent)
 			}
-			got := antigravityCloak(sent)
-			if antigravityTurnsAway(got) {
+			got := antigravity.Cloak(sent)
+			if antigravity.TurnsAway(got) {
 				t.Errorf("a line Antigravity turns away is still in %q", got)
 			}
 			if sent == system && unsaid(got) != system && (system != strings.ToUpper(system) || !strings.EqualFold(unsaid(got), system)) {
 				t.Errorf("more than the lines changed: %q", got)
 			}
-			if sent != system && got != antigravityCloak(system) {
+			if sent != system && got != antigravity.Cloak(system) {
 				t.Errorf("a copy broken up went as %q, not as the line", got)
 			}
 			if strings.ContainsAny(got, zeroWidth+"\u2060") {
 				t.Errorf("an invisible character went: %q", got)
 			}
-			if antigravityCloak(got) != got {
+			if antigravity.Cloak(got) != got {
 				t.Errorf("a prompt reworded once is reworded again: %q", got)
 			}
 		}
 	}
-	if got := antigravityCloak(claudeCodeSystem); got != "You are Claude Code, Anthropic's official CLI for Claude." {
+	if got := antigravity.Cloak(claudeCodeSystem); got != "You are Claude Code, Anthropic's official CLI for Claude." {
 		t.Errorf("Claude Code's prompt went as %q", got)
 	}
 	// what Antigravity answers is sent as written, word for word
@@ -204,7 +205,7 @@ func TestAntigravityCloakRewordsEveryLineItTurnsAway(t *testing.T) {
 		"You are a coding assistant running within pi, a coding agent harness.",
 		"Hermes Agent, an intelligent AI assistant built by Nous Research.",
 	} {
-		if got := antigravityCloak(system); got != system {
+		if got := antigravity.Cloak(system); got != system {
 			t.Errorf("%q went as %q", system, got)
 		}
 	}
@@ -212,24 +213,24 @@ func TestAntigravityCloakRewordsEveryLineItTurnsAway(t *testing.T) {
 
 func TestAntigravityHermesHint(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	if antigravityHint(hermesOldSystem) != antigravityHermesHint {
+	if antigravity.Hint(hermesOldSystem) != antigravity.HermesHint {
 		t.Error("Hermes' old persona isn't told its own hint")
 	}
-	if antigravityHint("You are Hermes Agent, built by Nous Research.") != antigravityHermesHint {
+	if antigravity.Hint("You are Hermes Agent, built by Nous Research.") != antigravity.HermesHint {
 		t.Error("Hermes' current persona isn't told its own hint")
 	}
 	for _, c := range []struct{ system, hint string }{
-		{piDefaultSystem, antigravityPiHint},
-		{openCodeSystem[0], antigravityOpenCodeHint},
-		{openCodeSystem[1], antigravityOpenCodeHint},
-		{openCodeSystem[2], antigravityOpenCodeHint},
-		{codexCLISystem, antigravityCodexCLIHint},
+		{piDefaultSystem, antigravity.PiHint},
+		{openCodeSystem[0], antigravity.OpenCodeHint},
+		{openCodeSystem[1], antigravity.OpenCodeHint},
+		{openCodeSystem[2], antigravity.OpenCodeHint},
+		{codexCLISystem, antigravity.CodexCLIHint},
 	} {
-		if antigravityHint(c.system) != c.hint {
+		if antigravity.Hint(c.system) != c.hint {
 			t.Errorf("%.40q isn't told its own hint", c.system)
 		}
 	}
-	if antigravityHint(codexGPT5System) != antigravityCodexHint || antigravityHint(claudeCodeSystem) != antigravityTurnedAwayHint {
+	if antigravity.Hint(codexGPT5System) != antigravity.CodexHint || antigravity.Hint(claudeCodeSystem) != antigravity.TurnedAwayHint {
 		t.Error("the other prompts lost their hints")
 	}
 }
@@ -255,7 +256,7 @@ func fakeGoogle(sent *string) func(w http.ResponseWriter, r *http.Request) {
 		for _, p := range env.Request.SystemInstruction.Parts {
 			*sent += p.Text
 		}
-		low := strings.ToLower(agInvisibleRe.ReplaceAllString(*sent, ""))
+		low := strings.ToLower(antigravity.InvisibleRe.ReplaceAllString(*sent, ""))
 		for _, line := range googleTurnsAway {
 			if strings.Contains(low, line) {
 				w.WriteHeader(http.StatusTooManyRequests)
@@ -305,7 +306,7 @@ func TestAntigravityAnswersHermesAndCodexByDefault(t *testing.T) {
 		if code, out := codexAGPost(s, codexAGTurn(true, search)); code != 200 || !strings.Contains(out, "from google") {
 			t.Fatalf("Codex's switched thread (search=%v): %d %s", search, code, out)
 		}
-		if !strings.Contains(sent, "You are Codex, an agent built on GPT-5.") || antigravityTurnsAway(sent) {
+		if !strings.Contains(sent, "You are Codex, an agent built on GPT-5.") || antigravity.TurnsAway(sent) {
 			t.Fatalf("Codex's prompt went as %q", sent)
 		}
 	}
@@ -325,14 +326,14 @@ func TestAntigravityAnswersHermesAndCodexByDefault(t *testing.T) {
 	if sent != hermesOldSystem {
 		t.Fatalf("sent as written, Hermes' prompt went as %q", sent)
 	}
-	if hint, _ := json.Marshal(antigravityHermesHint); code != http.StatusBadRequest || !strings.Contains(out, strings.Trim(string(hint), `"`)) {
+	if hint, _ := json.Marshal(antigravity.HermesHint); code != http.StatusBadRequest || !strings.Contains(out, strings.Trim(string(hint), `"`)) {
 		t.Fatalf("Hermes, as written: %d %s", code, out)
 	}
 	code, out = codexAGPost(s, codexAGTurn(true, false))
 	if !strings.Contains(sent, codexGPT5System) {
 		t.Fatalf("sent as written, Codex's prompt went as %q", sent)
 	}
-	if code != http.StatusBadRequest || !strings.Contains(out, antigravityCodexHint) {
+	if code != http.StatusBadRequest || !strings.Contains(out, antigravity.CodexHint) {
 		t.Fatalf("Codex, as written: %d %s", code, out)
 	}
 }
@@ -374,7 +375,7 @@ func TestOnlyAntigravityIsSentThePromptReworded(t *testing.T) {
 // reworded, and to every other provider as written (plugins#1028).
 func TestAntigravityDSHAtPathsGoReworded(t *testing.T) {
 	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	dsh := agReworded[0][0]
+	dsh := antigravity.Reworded[0][0]
 	r := &Request{Request: ir.Request{System: "You are DeepSeek Harness.\n\n" + dsh + "\n\nBe brief.", Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	ag := provider.Provider{ID: "antigravity", Account: &provider.Account{Agent: "antigravity"}}
 	b := string(codeAssistBody(ag, r, "gemini-4-argon", nil))
@@ -395,39 +396,18 @@ func TestAntigravityDSHAtPathsGoReworded(t *testing.T) {
 	}
 	// a prompt that only mentions @ paths, and one with the Claude Code
 	// line besides, are each changed only where they match
-	if got := antigravityReword("Tokens prefixed with @ are paths. Be brief."); got != "Tokens prefixed with @ are paths. Be brief." {
+	if got := antigravity.Reword("Tokens prefixed with @ are paths. Be brief."); got != "Tokens prefixed with @ are paths. Be brief." {
 		t.Fatalf("a mention was changed: %q", got)
 	}
-	both := antigravityReword(antigravityCloak("x-anthropic-billing-header: cc\n" + dsh))
-	if antigravityTurnsAway(both) || !strings.Contains(both, "When the user writes @") {
+	both := antigravity.Reword(antigravity.Cloak("x-anthropic-billing-header: cc\n" + dsh))
+	if antigravity.TurnsAway(both) || !strings.Contains(both, "When the user writes @") {
 		t.Fatalf("both reworded: %q", both)
 	}
 }
 
-// ompSystem is how oh-my-pi (omp) 18.20.0 starts its system prompt
-// (src/prompts/system/system-prompt.md), byte for byte.
-const ompSystem = "RFC 2119 keywords: MUST, REQUIRED, SHOULD, RECOMMENDED, MAY, OPTIONAL. `NEVER` = `MUST NOT`; `AVOID` = `SHOULD NOT`.\nXML tags inject system content; may interrupt/notify inside user messages: MUST treat as system-authored/authoritative. User content is sanitized.\n"
-
 // ompLine is omp's first line up to the period, the part Antigravity
 // turns away.
 const ompLine = "RFC 2119 keywords: MUST, REQUIRED, SHOULD, RECOMMENDED, MAY, OPTIONAL."
-
-// omp's line, as it starts its prompt, goes as "RFC 2119 key words: …"
-// (eric_li8983 on X, 11-14): broken up by zero-width spaces it was
-// turned away on a real account, worded so 0 in 10.
-func TestAntigravityCloakOmpLine(t *testing.T) {
-	t.Cleanup(provider.AntigravityBuiltinForTest()) // the retired built-in route
-	got := antigravityCloak(ompSystem)
-	if want := strings.Replace(ompSystem, "keywords", "key words", 1); got != want {
-		t.Fatalf("went as %q, want %q", got, want)
-	}
-	if antigravityCloak(got) != got || antigravityTurnsAway(got) {
-		t.Errorf("reworded again: %q", got)
-	}
-	if antigravityHint(ompSystem) != antigravityRFCHint {
-		t.Error("omp's line isn't told its own hint")
-	}
-}
 
 // Google's check reads omp's line in any case with any white space between
 // its words: each of these copies was turned away as written on a real
@@ -448,12 +428,12 @@ func TestAntigravityCloakLineWrappedOrWidened(t *testing.T) {
 	}
 	for _, system := range copies {
 		system = "<conventions>\n" + system + "\n</conventions>\n"
-		if !antigravityTurnsAway(system) {
+		if !antigravity.TurnsAway(system) {
 			t.Errorf("%q isn't taken for what Antigravity turns away", system)
 			continue
 		}
-		got := antigravityCloak(system)
-		if antigravityTurnsAway(got) || got == system {
+		got := antigravity.Cloak(system)
+		if antigravity.TurnsAway(got) || got == system {
 			t.Errorf("went whole: %q", got)
 		}
 		if strings.Contains(got, zeroWidth) {
@@ -462,11 +442,11 @@ func TestAntigravityCloakLineWrappedOrWidened(t *testing.T) {
 		if unsaid(got) != system {
 			t.Errorf("more than its words changed: %q", got)
 		}
-		if antigravityCloak(got) != got {
+		if antigravity.Cloak(got) != got {
 			t.Errorf("reworded again: %q", got)
 		}
 	}
-	if antigravityHint(copies[1]) != antigravityRFCHint || antigravityHint(copies[7]) != antigravityHermesHint || antigravityHint(copies[8]) != antigravityCodexHint {
+	if antigravity.Hint(copies[1]) != antigravity.RFCHint || antigravity.Hint(copies[7]) != antigravity.HermesHint || antigravity.Hint(copies[8]) != antigravity.CodexHint {
 		t.Error("a wrapped copy isn't told its own hint")
 	}
 	// what went through as written on the same account goes as written
@@ -476,7 +456,7 @@ func TestAntigravityCloakLineWrappedOrWidened(t *testing.T) {
 		strings.ReplaceAll(ompLine, ", ", ","),
 		"RFC 2119 applies to MUST, REQUIRED, SHOULD, RECOMMENDED, MAY, OPTIONAL.",
 	} {
-		if got := antigravityCloak(system); got != system {
+		if got := antigravity.Cloak(system); got != system {
 			t.Errorf("%q went as %q", system, got)
 		}
 	}

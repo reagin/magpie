@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
@@ -127,7 +128,7 @@ func upstreamDown(status int, body []byte) bool {
 // failure reads its status and words.
 func toldFail(o *Try) string {
 	switch {
-	case o.errType == turnedAwayErrType:
+	case o.errType == antigravity.TurnedAwayErrType:
 		return failPrompt
 	case vendorOverloaded(o.Status, []byte(o.Error)):
 		return failOverloaded

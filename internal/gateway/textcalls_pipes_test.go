@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 )
 
 // Which of these were seen and which were made up (OKURBITO on #2623):
@@ -136,12 +138,12 @@ func TestTextWrittenDSMLDoublePipeEveryCut(t *testing.T) {
 	}
 	// and the scanner, which may see a character's first bytes alone
 	for i := 1; i < len("<｜｜DSML｜"); i++ {
-		at, tail := textCallAt("x" + issuePipes[:i])
+		at, tail := textcalls.At("x" + issuePipes[:i])
 		if at >= 0 || tail != i {
 			t.Fatalf("%q: at %d tail %d, want the %d bytes held", issuePipes[:i], at, tail, i)
 		}
 	}
-	if at, _ := textCallAt("x" + issuePipes); at != 1 {
+	if at, _ := textcalls.At("x" + issuePipes); at != 1 {
 		t.Fatalf("the whole mark: at %d", at)
 	}
 }

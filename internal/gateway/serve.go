@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
@@ -2100,7 +2101,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// but with a quota, the agent is told this, as it would be had
 			// Antigravity been asked
 			if other == nil {
-				other = &Try{Status: turnedAwayStatus, Error: c.p.Name + ": " + hint, errType: turnedAwayErrType}
+				other = &Try{Status: antigravity.TurnedAwayStatus, Error: c.p.Name + ": " + hint, errType: antigravity.TurnedAwayErrType}
 			}
 			skipped = append(skipped, c.label()+": "+hint)
 			continue
@@ -3266,7 +3267,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// nobody after it answers but with a quota of its own, that is
 			// what the agent is told, at a status it doesn't retry
 			if other == nil {
-				other = &Try{Status: turnedAwayStatus, Error: call.Error, errType: turnedAwayErrType}
+				other = &Try{Status: antigravity.TurnedAwayStatus, Error: call.Error, errType: antigravity.TurnedAwayErrType}
 			}
 			try.Fail = failPrompt
 			s.trace.update(tr, func(t *Route) {
@@ -4103,7 +4104,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// agent is told why, at a status it doesn't retry, not the 429
 			// it would ask again for ten times over, each turned away the
 			// same (#1425). The account isn't at fault, and doesn't rest
-			call.Status = turnedAwayStatus
+			call.Status = antigravity.TurnedAwayStatus
 			failTo(w, kept, from, call.Status, call.Error)
 		} else if resort != nil && !hw.passing && hw.code() >= 400 && !outgrew && hw.code() != http.StatusRequestEntityTooLarge && !overflowed(hw.code(), wordsOf(hw.errBody())) {
 			// the members left out as too small, asked as the last resort,

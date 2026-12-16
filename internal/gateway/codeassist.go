@@ -5,71 +5,32 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
-	"github.com/yetone/magpie/internal/platform/lazyre"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
-// ---- Google Code Assist (provider side) --------------------------------------
-//
 // Gemini CLI and Antigravity sign in with Google and talk to Code Assist
 // (cloudcode-pa.googleapis.com), which takes a Gemini request wrapped in an
 // envelope — {model, project, request} — and streams replies wrapped the
 // same way, {response}. The gateway builds {model, request}; the account
 // adds the project and the ids its app sends when it signs the request.
 
-// skipSignature stands in for a thought signature on a function call the
-// model didn't make here: Google checks the ones Gemini 3 hands out, and
-// this one tells it not to.
-const skipSignature = "skip_thought_signature_validator"
-
-var unsafeToolID = lazyre.New(`[^a-zA-Z0-9_-]`)
-
-// antigravityBaseOf is the model an id of Antigravity's own is one level
-// of; a var so tests can stand in for it.
-var antigravityBaseOf = provider.AntigravityBase
-
-// accountAgent is the agent behind p's account, and "" where p is one of the
-// user's own and has none: the question a rule keyed by the account has to be
-// able to answer for, and one a provider's id cannot answer — a relay added
-// under a built-in's id is that relay and not that account.
-func accountAgent(p provider.Provider) string {
-	if p.Account == nil {
-		return ""
-	}
-	return p.Account.Agent
-}
-
-// codeAssistID is the id a request on the account's app goes out under: on
-// Antigravity the variant the effort picks for a model that is a family of
-// levels, and elsewhere the model magpie knows. It is keyed by the account
-// (accountAgent) rather than by the provider's id, since that is the account
-// the variants belong to, and it is the id a ledger judges what the vendor
-// answered against (provider.AntigravitySentID), so the gateway and the
-// ledger read one rule rather than one each.
-// The envelope is built under it and named with it, so it is worked out
-// once where both of those are and handed down.
-func codeAssistID(model, effort, agent string) string {
-	if agent == "antigravity" {
-		return provider.AntigravitySentID(model, effort)
-	}
-	return model
-}
-
 // codeAssistBody is the envelope for a request on p's account, with the
 // vendor's own name for the model in its model field, over the names in
 // force (wires). It is named with the id the envelope carries, which on
-// Antigravity is the variant the effort picked (codeAssistID): a name given
-// for the whole provider then asks for each level by its own id instead of
-// one id for every level, so the effort keeps choosing and the relay is
-// asked for the model it serves at that level.
+// Antigravity is the variant the effort picked (antigravity.SentID): a
+// name given for the whole provider then asks for each level by its own
+// id instead of one id for every level, so the effort keeps choosing and
+// the relay is asked for the model it serves at that level.
 //
 // The id is worked out once here and handed to the builder, since the name
 // in force is looked up against the very id the envelope is addressed to:
@@ -79,18 +40,18 @@ func codeAssistBody(p provider.Provider, r *Request, model string, wires map[str
 	// account's own model: its envelope, the variant the effort picks and
 	// a name for the whole provider are of the vendor's id
 	model = p.OwnModelID(model)
-	sent := codeAssistID(model, r.Effort, p.Account.Agent)
+	sent := antigravity.SentID(model, r.Effort, p.Account.Agent)
 	if p.Account.Agent == "antigravity" && !p.PromptAsWritten {
 		// the lines Google turns away, and the paragraphs
 		// it answers badly, reworded; the request the
 		// caller holds keeps the system prompt as written, which the
-		// refusal is told against (antigravityTurnedAway)
-		if cloaked := antigravityReword(antigravityCloak(r.System)); cloaked != r.System {
+		// refusal is told against (antigravity.TurnedAway)
+		if cloaked := antigravity.Reword(antigravity.Cloak(r.System)); cloaked != r.System {
 			rc := *r
 			rc.System = cloaked
 			r = &rc
 		}
-		if msgs, ok := antigravityCloakMessages(r.Messages); ok {
+		if msgs, ok := antigravity.CloakMessages(r.Messages); ok {
 			rc := *r
 			rc.Messages = msgs
 			r = &rc
@@ -106,9 +67,9 @@ func codeAssistBody(p provider.Provider, r *Request, model string, wires map[str
 // buildCodeAssist builds the Code Assist envelope for a request, for the
 // app the account belongs to: "gemini" or "antigravity". On Antigravity a
 // model that is a family of levels is asked for as the variant the effort
-// picks (codeAssistID).
+// picks (antigravity.SentID).
 func buildCodeAssist(r *Request, model, agent string) []byte {
-	return buildCodeAssistSent(r, codeAssistID(model, r.Effort, agent), agent)
+	return buildCodeAssistSent(r, antigravity.SentID(model, r.Effort, agent), agent)
 }
 
 // buildCodeAssistSent is buildCodeAssist with the id the envelope is
@@ -123,7 +84,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 	vx := agent == "vertex"
 	at := "" // the level the id says it thinks at
 	if ag {
-		if _, l, ok := antigravityBaseOf(sent); ok {
+		if _, l, ok := antigravity.BaseOf(sent); ok {
 			at = l
 		}
 	}
@@ -132,15 +93,15 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 		if !ag || id == "" {
 			return id
 		}
-		return unsafeToolID.ReplaceAllString(id, "_")
+		return wire.UnsafeToolID.ReplaceAllString(id, "_")
 	}
 	names := map[string]string{}
 	var contents []map[string]any
-	msgs := dropSecondAnswers(r.Messages)
+	msgs := wire.DropSecondAnswers(r.Messages)
 	if ag {
 		// a model turn that carried its call written out in the text goes
-		// as the answer it repeated (dropPseudoCalls)
-		msgs = dropPseudoCalls(msgs, r.Tools)
+		// as the answer it repeated (textcalls.DropPseudo)
+		msgs = textcalls.DropPseudo(msgs, r.Tools)
 	}
 	for _, m := range msgs {
 		role := "user"
@@ -175,7 +136,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 					parts = append(parts, map[string]any{"fileData": map[string]any{"mimeType": p.MediaType, "fileUri": p.URL}})
 				}
 			case ir.ToolCall:
-				name := geminiCallName(p.Name)
+				name := wire.GeminiCallName(p.Name)
 				names[p.ID] = name
 				call := map[string]any{"name": name, "args": json.RawMessage(ir.ArgsOf(p))}
 				if id := toolID(p.ID); id != "" {
@@ -184,16 +145,16 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 				part := map[string]any{"functionCall": call}
 				switch {
 				case claude:
-					part["thoughtSignature"] = skipSignature
+					part["thoughtSignature"] = wire.GeminiSkipSignature
 				case p.Signature != "":
 					// Gemini's own signature, back as it gave it (#1445)
 					part["thoughtSignature"] = p.Signature
 				case !signed:
-					part["thoughtSignature"] = skipSignature
+					part["thoughtSignature"] = wire.GeminiSkipSignature
 				}
 				parts = append(parts, part)
 			case ir.ToolResult:
-				name := geminiCallName(names[p.CallID], p.Name)
+				name := wire.GeminiCallName(names[p.CallID], p.Name)
 				key := "output"
 				switch {
 				case ag:
@@ -269,7 +230,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 		// the two as separate turns. A Claude model on Antigravity keeps them
 		// in one, the tool_result turn Anthropic reads them as.
 		var said []map[string]any
-		if role == "user" && !(ag && claude) && hasResponse(parts) {
+		if role == "user" && !(ag && claude) && wire.GeminiHasResponse(parts) {
 			var tools, images []map[string]any
 			for i, part := range parts {
 				switch {
@@ -294,14 +255,14 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 			if len(ps) == 0 {
 				continue
 			}
-			if n := len(contents); n > 0 && contents[n-1]["role"] == role && (role != "user" || hasResponse(contents[n-1]["parts"].([]map[string]any)) == hasResponse(ps)) {
+			if n := len(contents); n > 0 && contents[n-1]["role"] == role && (role != "user" || wire.GeminiHasResponse(contents[n-1]["parts"].([]map[string]any)) == wire.GeminiHasResponse(ps)) {
 				contents[n-1]["parts"] = append(contents[n-1]["parts"].([]map[string]any), ps...)
 				continue
 			}
 			contents = append(contents, map[string]any{"role": role, "parts": ps})
 		}
 	}
-	contents = pairFunctionTurns(contents, ag, ag && claude)
+	contents = wire.PairFunctionTurns(contents, ag, ag && claude)
 	if len(contents) > 0 && contents[0]["role"] == "model" {
 		// Gemini turns away a history that opens with the model's turn
 		// (what an agent's compaction can leave): "function call turn comes
@@ -325,7 +286,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 		var decls []map[string]any
 		w := toolschema.NewRefWork() // one bound for the request's schemas together
 		for _, t := range r.Tools {
-			d := map[string]any{"name": geminiFuncName(t.Name)}
+			d := map[string]any{"name": wire.GeminiFuncName(t.Name)}
 			if t.Description != "" {
 				d["description"] = t.Description
 			}
@@ -334,7 +295,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 				schema = json.RawMessage(`{"type":"object","properties":{}}`)
 			}
 			if ag {
-				d["parameters"] = plainSchema(schema)
+				d["parameters"] = toolschema.AntigravityPlain(schema)
 			} else {
 				// with the $ref loops Vertex AI turns away broken
 				// (ref_loops.go, #9463)
@@ -350,7 +311,7 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 			mode = "ANY"
 		case strings.HasPrefix(r.ToolChoice, "name:"):
 			mode = "ANY"
-			fc["allowedFunctionNames"] = []string{geminiFuncName(strings.TrimPrefix(r.ToolChoice, "name:"))}
+			fc["allowedFunctionNames"] = []string{wire.GeminiFuncName(strings.TrimPrefix(r.ToolChoice, "name:"))}
 		case ag && claude:
 			// Antigravity's Claude wants its calls checked against the schema
 			mode = "VALIDATED"
@@ -430,137 +391,8 @@ func googleToolsFor(r *Request, sent string) []json.RawMessage {
 	return r.GoogleTools
 }
 
-// dropSecondAnswers leaves out a tool result whose call an earlier result
-// already answered, with the images it carried: the first answer stands, as
-// wire.PairToolMessages and wire.PairToolBlocks keep it for a Chat or Messages
-// upstream. Google turns a call turn away when its functionResponse count
-// differs from its functionCall count, so a client that answers one call
-// twice (#2262) had every later turn refused. A call made again under the
-// same id takes an answer of its own, and a result with no id is left as
-// it is. msgs is not changed: a fallback builds from the same request.
-func dropSecondAnswers(msgs []ir.Message) []ir.Message {
-	var out []ir.Message
-	answered := map[string]bool{}
-	for i, m := range msgs {
-		var parts []ir.Part
-		for j, p := range m.Parts {
-			switch {
-			case p.Kind == ir.ToolCall && p.ID != "":
-				delete(answered, p.ID)
-			case p.Kind == ir.ToolResult && p.CallID != "" && p.Standalone == nil:
-				if answered[p.CallID] {
-					if parts == nil {
-						parts = append(make([]ir.Part, 0, len(m.Parts)), m.Parts[:j]...)
-					}
-					if out == nil {
-						out = append(make([]ir.Message, 0, len(msgs)), msgs[:i]...)
-					}
-					continue
-				}
-				answered[p.CallID] = true
-			}
-			if parts != nil {
-				parts = append(parts, p)
-			}
-		}
-		if out == nil {
-			continue
-		}
-		if parts != nil {
-			if len(parts) == 0 {
-				continue
-			}
-			m.Parts = parts
-		}
-		out = append(out, m)
-	}
-	if out == nil {
-		return msgs
-	}
-	return out
-}
-
-// interruptedToolNote is the result a call left unanswered is answered
-// with, the words the chat build gives such a call (wire.PairToolMessages).
-const interruptedToolNote = "[The result of this tool call is unavailable: the turn was interrupted.]"
-
-// pairFunctionTurns answers a model turn's function calls in the turn
-// right after it, as Google's API reads its histories ("Please ensure
-// that the number of function response parts is equal to the number of
-// function call parts of the function call turn"): a call the client
-// answers nowhere — an interrupted turn leaves its call pending, and
-// Google turns every later turn of the conversation away with 400 over
-// the one — is answered with the synthetic result the chat build gives
-// such a call (wire.PairToolMessages, #1275). The answer goes in the turn that
-// follows the calls when that turn already holds answers, and otherwise
-// in a turn of its own before it: a user turn mixing a functionResponse
-// with text is turned away too (#1533). A Claude model on Antigravity
-// (agClaude) keeps the answer and what the user said in one turn, the
-// tool_result turn Anthropic reads them as. A call with no id counts as
-// answered by a response of its name with no id.
-func pairFunctionTurns(contents []map[string]any, ag, agClaude bool) []map[string]any {
-	if len(contents) == 0 {
-		return contents
-	}
-	partsOf := func(c map[string]any) []map[string]any {
-		ps, _ := c["parts"].([]map[string]any)
-		return ps
-	}
-	answered := map[string]bool{}
-	answeredName := map[string]bool{}
-	for _, c := range contents {
-		for _, p := range partsOf(c) {
-			if fr, ok := p["functionResponse"].(map[string]any); ok {
-				if id, _ := fr["id"].(string); id != "" {
-					answered[id] = true
-				} else {
-					name, _ := fr["name"].(string)
-					answeredName[name] = true
-				}
-			}
-		}
-	}
-	key := "output"
-	if ag {
-		key = "result"
-	}
-	out := make([]map[string]any, 0, len(contents)+1)
-	for i, c := range contents {
-		out = append(out, c)
-		if c["role"] != "model" {
-			continue
-		}
-		var synth []map[string]any
-		for _, p := range partsOf(c) {
-			fc, ok := p["functionCall"].(map[string]any)
-			if !ok {
-				continue
-			}
-			id, _ := fc["id"].(string)
-			name, _ := fc["name"].(string)
-			if id != "" && answered[id] || id == "" && answeredName[name] {
-				continue
-			}
-			res := map[string]any{"name": geminiCallName(name), "response": map[string]any{key: interruptedToolNote}}
-			if id != "" {
-				res["id"] = id
-			}
-			synth = append(synth, map[string]any{"functionResponse": res})
-		}
-		if len(synth) == 0 {
-			continue
-		}
-		if i+1 < len(contents) && contents[i+1]["role"] == "user" && (agClaude || hasResponse(partsOf(contents[i+1]))) {
-			contents[i+1]["parts"] = append(synth, partsOf(contents[i+1])...)
-			continue
-		}
-		out = append(out, map[string]any{"role": "user", "parts": synth})
-	}
-	return out
-}
-
 // thinkingConfig says how hard the model should think: a level for
-// Gemini 3 and later (geminiGeneration), a budget for the rest. A model
+// Gemini 3 and later (wire.GeminiGeneration), a budget for the rest. A model
 // that doesn't think gets none, and one whose id already says its level,
 // at (Antigravity's gemini-3.7-flash-low), is told that level and no
 // other — the effort asked for picked that id. Told no level, Antigravity's variants all but
@@ -589,7 +421,7 @@ func thinkingConfig(r *Request, model string, claude bool, at string) map[string
 		}
 	}
 	tc := map[string]any{"includeThoughts": true}
-	if gen := geminiGeneration(m); gen >= 3 || strings.HasPrefix(m, "gemini-pro-agent") {
+	if gen := wire.GeminiGeneration(m); gen >= 3 || strings.HasPrefix(m, "gemini-pro-agent") {
 		effort := r.Effort
 		if at != "" {
 			effort = at
@@ -643,25 +475,6 @@ func thinkingConfig(r *Request, model string, claude bool, at string) map[string
 	return tc
 }
 
-// geminiVersion is the major version in a Gemini model's id, as the id
-// names it: gemini-4-argon, models/gemini-3.8-flash, gemini-2.5-pro.
-var geminiVersion = lazyre.New(`(?:^|/)gemini-(\d+)`)
-
-// geminiGeneration is the generation of Gemini model names, 0 for an id
-// that names none (a non-Gemini model, or an alias such as
-// gemini-flash-latest, which may still be a 2.5). From Gemini 3 a model is
-// told a thinking level; Gemini 4 turns a budget away with "Thinking
-// budget is not supported for this model. Use thinking level instead."
-// (#2083), so a new generation isn't sent one either.
-func geminiGeneration(model string) int {
-	m := geminiVersion.FindStringSubmatch(model)
-	if m == nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(m[1])
-	return n
-}
-
 // antigravityRound is ask, a round of magpie's own search for p, told as
 // the refusal it is when Antigravity turns the system prompt away: its 429
 // or the reply's own error event gets the hint, and the attempt is marked
@@ -676,9 +489,9 @@ func antigravityRound(w http.ResponseWriter, p provider.Provider, ask round) rou
 	return func(ctx context.Context, req *Request) (<-chan ir.Event, int, string) {
 		in, status, msg := ask(ctx, req)
 		if in == nil {
-			if status == http.StatusTooManyRequests && antigravityTurnedAway(p, req.System, msg) {
+			if status == http.StatusTooManyRequests && antigravity.TurnedAway(accountAgent(p), req.System, msg) {
 				markAntigravityTurnsAway(w, req.System)
-				msg += " — " + antigravityHint(req.System)
+				msg += " — " + antigravity.Hint(req.System)
 			}
 			return in, status, msg
 		}
@@ -687,7 +500,7 @@ func antigravityRound(w http.ResponseWriter, p provider.Provider, ask round) rou
 			defer close(out)
 			for ev := range in {
 				if ev.Kind == ir.KError && markAntigravityRefused(w, p, req.System, ev.Text) {
-					ev.Text += " — " + antigravityHint(req.System)
+					ev.Text += " — " + antigravity.Hint(req.System)
 				}
 				select {
 				case out <- ev:
@@ -699,4 +512,15 @@ func antigravityRound(w http.ResponseWriter, p provider.Provider, ask round) rou
 		}()
 		return out, status, msg
 	}
+}
+
+// accountAgent is the agent behind p's account, and "" where p is one of the
+// user's own and has none: the question a rule keyed by the account has to be
+// able to answer for, and one a provider's id cannot answer — a relay added
+// under a built-in's id is that relay and not that account.
+func accountAgent(p provider.Provider) string {
+	if p.Account == nil {
+		return ""
+	}
+	return p.Account.Agent
 }

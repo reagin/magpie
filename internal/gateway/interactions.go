@@ -925,7 +925,7 @@ func (x *ixWriter) part(p gjson.Result) {
 		} else if p.Get("executableCode").Exists() || p.Get("codeExecutionResult").Exists() {
 			var g wire.GeminiPart
 			if json.Unmarshal([]byte(p.Raw), &g) == nil {
-				if t := ranCode(g); t != "" {
+				if t := wire.GeminiRanCode(g); t != "" {
 					x.output()
 					x.delta(map[string]any{"type": "text", "text": t})
 				}

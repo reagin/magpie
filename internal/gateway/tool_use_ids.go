@@ -9,6 +9,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
@@ -257,7 +258,7 @@ func (t *toolUseIDs) write(b []byte) []byte {
 	if !t.sse {
 		return nil
 	}
-	out, rest := tidyEvents(t.buf, t.event)
+	out, rest := sseio.TidyEvents(t.buf, t.event)
 	t.buf = rest
 	return out
 }
@@ -269,12 +270,12 @@ func (t *toolUseIDs) flush() []byte {
 		return t.whole(b)
 	}
 	// what events remain go as they came, the reply may end inside one
-	out, rest := tidyEvents(b, t.event)
+	out, rest := sseio.TidyEvents(b, t.event)
 	return append(out, rest...)
 }
 
 func (t *toolUseIDs) event(ev []byte) []byte {
-	data := eventData(ev)
+	data := sseio.EventData(ev)
 	if len(data) == 0 || !fastjson.BodyHasBytes(data, toolUseType) || !gjson.ValidBytes(data) {
 		return ev
 	}
@@ -312,7 +313,7 @@ func (t *toolUseIDs) event(ev []byte) []byte {
 		t.seen = map[string]bool{}
 	}
 	t.seen[salted] = true
-	return withData(ev, nd)
+	return sseio.WithData(ev, nd)
 }
 
 // whole is a reply that came whole: the tool_use ids of its content the

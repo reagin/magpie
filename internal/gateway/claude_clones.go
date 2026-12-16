@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
@@ -18,7 +19,7 @@ var claudeClones = []claude.Clone{{
 		// omp 19's system prompt (pi-coding-agent 19.1.1)
 		"you are omp's trusted coding assistant.",
 		// omp 18's (18.15.0, 18.20.0), the line antigravity_cloak.go knows
-		agRFCLine,
+		antigravity.RFCLine,
 	},
 }}
 

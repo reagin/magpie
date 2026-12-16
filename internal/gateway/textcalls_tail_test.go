@@ -44,7 +44,7 @@ func TestTextWrittenCallCutEarlyNotCalled(t *testing.T) {
 	}
 	// prose after a call with no close of its own: the call still reads
 	// as before; the prose, said before anything ran, goes
-	// (packinggoodsllc_07668, parseTextCalls)
+	// (packinggoodsllc_07668, textcalls.Parse)
 	text, calls, _, _ = relayedChat(t, `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}],`+textCallTools+`}`,
 		chunkOf(`<tool_call>{"name":"bash","arguments":{"command":"ls"}}`+"\nDone."), stopChunk)
 	if calls["bash"] != `{"command":"ls"}` || strings.Contains(text, "Done.") {

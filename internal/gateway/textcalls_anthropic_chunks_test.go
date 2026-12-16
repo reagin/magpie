@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -359,12 +360,12 @@ func TestAnthropicTextCallsSSEChunksKeepFraming(t *testing.T) {
 	for _, c := range cases {
 		for _, how := range chunkings {
 			t.Run(c.name+"/"+how, func(t *testing.T) {
-				tc := &anthropicTextCalls{names: map[string]bool{"Bash": true}, sse: true}
+				tc := &textcalls.Anthropic{Names: map[string]bool{"Bash": true}, SSE: true}
 				var out strings.Builder
 				for _, part := range chunkAnthropicSSE(c.stream, how) {
-					out.Write(tc.write([]byte(part)))
+					out.Write(tc.Write([]byte(part)))
 				}
-				out.Write(tc.flush())
+				out.Write(tc.Flush())
 				checkAnthropicStream(t, readAnthropicSSE(t, out.String()), c.blocks, c.text, c.stop, c.calls)
 			})
 		}
@@ -377,9 +378,9 @@ func TestAnthropicTextCallsSSEChunksKeepFraming(t *testing.T) {
 			}
 			t.Run(fmt.Sprintf("%s/every cut crlf=%v", c.name, crlf), func(t *testing.T) {
 				for at := 1; at < len(stream); at++ {
-					tc := &anthropicTextCalls{names: map[string]bool{"Bash": true}, sse: true}
-					out := append(tc.write([]byte(stream[:at])), tc.write([]byte(stream[at:]))...)
-					out = append(out, tc.flush()...)
+					tc := &textcalls.Anthropic{Names: map[string]bool{"Bash": true}, SSE: true}
+					out := append(tc.Write([]byte(stream[:at])), tc.Write([]byte(stream[at:]))...)
+					out = append(out, tc.Flush()...)
 					ok := t.Run(fmt.Sprintf("at %d", at), func(t *testing.T) {
 						checkAnthropicStream(t, readAnthropicSSE(t, string(out)), c.blocks, c.text, c.stop, c.calls)
 					})

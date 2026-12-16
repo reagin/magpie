@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -116,7 +117,7 @@ func (f *firstToken) see(b []byte) {
 	f.pend = append(f.pend, b...)
 	d := max(time.Since(f.start), time.Millisecond)
 	for !f.off {
-		end := eventEnd(f.pend)
+		end := sseio.EventEnd(f.pend)
 		if end < 0 {
 			break
 		}

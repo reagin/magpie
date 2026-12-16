@@ -273,7 +273,7 @@ func vertexSigRefused(body map[string]any) string {
 			switch p["thoughtSignature"] {
 			case nil:
 				return vertexMissingSig
-			case skipSignature, vertexCallSig:
+			case wire.GeminiSkipSignature, vertexCallSig:
 			default:
 				return vertexBadSig
 			}
@@ -503,7 +503,7 @@ func TestVertexCallsItDidNotSign(t *testing.T) {
 		a := v.asked[n]
 		v.mu.Unlock()
 		for _, p := range a.body["contents"].([]any)[1].(map[string]any)["parts"].([]any) {
-			if sig := p.(map[string]any)["thoughtSignature"]; sig != skipSignature {
+			if sig := p.(map[string]any)["thoughtSignature"]; sig != wire.GeminiSkipSignature {
 				t.Errorf("request %d: a call went with %v", n, sig)
 			}
 		}

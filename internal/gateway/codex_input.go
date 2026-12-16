@@ -318,7 +318,7 @@ func plainItemIDs(body []byte) []byte {
 		case len(id) > codex.ItemIDCap:
 			it["id"], _ = json.Marshal(codex.BoundItemID(id, typ))
 		default:
-			it["id"], _ = json.Marshal(unsafeToolID.ReplaceAllString(id, "_"))
+			it["id"], _ = json.Marshal(wire.UnsafeToolID.ReplaceAllString(id, "_"))
 		}
 		b, err := fastjson.MarshalPlain(it)
 		if err != nil {

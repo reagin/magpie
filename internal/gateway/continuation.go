@@ -30,11 +30,13 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
@@ -624,7 +626,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 		cutBy, cutCode, cutErr := failed, failedCode, serr
 		failed, failedCode, failedStatus, cut, serr = "", "", 0, false, nil
 		errNamed, failedVendor, spent = 0, "", false
-		var held func() // what a textCallSee of this try holds back
+		var held func() // what a textcalls.Translated of this try holds back
 		req := request
 		if cont.resume {
 			req = cont.request(request)
@@ -665,9 +667,9 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 			if wrongEndpoint(res.StatusCode, b) {
 				failed += wrongAPINote(p, model, res, b)
 			}
-			turnedAway := res.StatusCode == http.StatusTooManyRequests && antigravityTurnedAway(p, request.System, string(b))
+			turnedAway := res.StatusCode == http.StatusTooManyRequests && antigravity.TurnedAway(accountAgent(p), request.System, string(b))
 			if turnedAway {
-				failed += " — " + antigravityHint(request.System)
+				failed += " — " + antigravity.Hint(request.System)
 			}
 			if !cont.resume {
 				if turnedAway {
@@ -679,7 +681,7 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 				keepRetry(w.Header(), res.Header, b)
 				u.ErrType = provider.ErrorType(b)
 				if turnedAway {
-					u.ErrType = turnedAwayErrType
+					u.ErrType = antigravity.TurnedAwayErrType
 				}
 				return writeVendorErrorFrom(w, from, actual, p, res, failed, b), failed
 			}
@@ -698,9 +700,9 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 			} else {
 				dec := carryReasoning(decoderFor(p, actual, request.Tools), from, actual, sealerIn(r.Context(), p))
 				attemptSee := see
-				if names := textCallNames(request.Tools); names != nil {
-					t := &textCallSee{names: names, see: see}
-					attemptSee, held = t.event, t.release
+				if names := textcalls.ToolNames(request.Tools); names != nil {
+					t := &textcalls.Translated{Names: names, See: see}
+					attemptSee, held = t.Event, t.Release
 				}
 				ended := false // the upstream said its reply ended
 				var tail chatTail
@@ -889,10 +891,10 @@ func (s *Server) streamTranslated(w http.ResponseWriter, r *http.Request, p prov
 	}
 	if failed != "" && markAntigravityRefused(w, p, request.System, failed) {
 		// the same refusal as the 429's, said inside the reply
-		if hint := antigravityHint(request.System); !strings.HasSuffix(failed, hint) {
+		if hint := antigravity.Hint(request.System); !strings.HasSuffix(failed, hint) {
 			failed += " — " + hint
 		}
-		u.ErrType = turnedAwayErrType
+		u.ErrType = antigravity.TurnedAwayErrType
 	} else if errNamed >= 400 && errNamed < 600 && (serr == nil || errSent) {
 		// the upstream's error event named its own status (Google's 400
 		// INVALID_ARGUMENT in a 200 stream): the failure is booked and

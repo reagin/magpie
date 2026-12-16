@@ -569,7 +569,7 @@ func geminiResultNamesOut(body []byte) []byte {
 				}
 				var name string
 				if fastjson.Decode(f.Name, &name) != nil || name == "" {
-					name = unnamedTool
+					name = wire.GeminiUnnamedTool
 					p[k] = withMember(p[k], "name", name)
 					changed = true
 				}
@@ -580,7 +580,7 @@ func geminiResultNamesOut(body []byte) []byte {
 			for _, k := range responseKeys {
 				var f fn
 				if len(p[k]) > 0 && fastjson.DecodeView(p[k], &f) == nil && namesNothing(f.Name) {
-					p[k] = withMember(p[k], "name", cmp.Or(called[f.ID], unnamedTool))
+					p[k] = withMember(p[k], "name", cmp.Or(called[f.ID], wire.GeminiUnnamedTool))
 					changed = true
 				}
 			}

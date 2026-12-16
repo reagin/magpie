@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/sseio"
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
@@ -184,9 +186,9 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		if wrongEndpoint(res.StatusCode, b) {
 			msg += wrongAPINote(p, model, res, b)
 		}
-		turnedAway := res.StatusCode == http.StatusTooManyRequests && antigravityTurnedAway(p, request.System, string(b))
+		turnedAway := res.StatusCode == http.StatusTooManyRequests && antigravity.TurnedAway(accountAgent(p), request.System, string(b))
 		if turnedAway {
-			msg += " — " + antigravityHint(request.System)
+			msg += " — " + antigravity.Hint(request.System)
 			markAntigravityTurnsAway(w, request.System)
 		}
 		if p.VendorPreset() == "openrouter" && openRouterSharedPool(b) {
@@ -195,7 +197,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		keepRetry(w.Header(), res.Header, b)
 		u.ErrType = provider.ErrorType(b)
 		if turnedAway {
-			u.ErrType = turnedAwayErrType
+			u.ErrType = antigravity.TurnedAwayErrType
 		}
 		return writeVendorErrorFrom(w, from, actual, p, res, msg, b), msg
 	}
@@ -211,14 +213,14 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	// a Gemini reply that says nothing is a failure, not a turn's end
 	// (#667)
 	empty := emptyFails(actual)
-	// calls a model wrote into its text are made calls (textcalls.go)
+	// calls a model wrote into its text are made calls (textcalls)
 	written := func(see func(ir.Event)) (func(ir.Event), func()) {
-		names := textCallNames(request.Tools)
+		names := textcalls.ToolNames(request.Tools)
 		if names == nil {
 			return see, func() {}
 		}
-		t := &textCallSee{names: names, see: see}
-		return t.event, t.release
+		t := &textcalls.Translated{Names: names, See: see}
+		return t.Event, t.Release
 	}
 	var col ir.Collector
 	ended := false // the upstream said its reply ended
@@ -266,8 +268,8 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	if col.Err != "" && (!ir.SaidSomething(col.Result.Parts) || col.ErrSaid != nil) {
 		said := col.Err
 		if markAntigravityRefused(w, p, request.System, said) {
-			said += " — " + antigravityHint(request.System)
-			u.ErrType = turnedAwayErrType
+			said += " — " + antigravity.Hint(request.System)
+			u.ErrType = antigravity.TurnedAwayErrType
 		}
 		if code := fastjson.TopGet(col.ErrSaid, "error").Get("code").String(); code != "" {
 			e, _ := json.Marshal(map[string]string{"code": code, "message": col.Err})

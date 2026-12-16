@@ -37,7 +37,7 @@ func reviewedTextReply(review string) string {
 // "this session isn't eligible because your requests go through
 // 127.0.0.1:3425"), and its stop_reason and safeguard_results are as they
 // were. The same reply without results still has its written call made
-// (packinggoodsllc_07668, textcalls_anthropic.go).
+// (packinggoodsllc_07668, textcalls/anthropic.go).
 func TestAutoModeReviewedReplyMakesNoCall(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())

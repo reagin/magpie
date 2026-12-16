@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
@@ -19,7 +20,7 @@ type responsesEnumTidy struct {
 
 func (t *responsesEnumTidy) write(b []byte) []byte {
 	t.buf = append(t.buf, b...)
-	out, rest := tidyEvents(t.buf, t.event)
+	out, rest := sseio.TidyEvents(t.buf, t.event)
 	t.buf = rest
 	return out
 }
@@ -66,7 +67,7 @@ func sseEventName(ev []byte) string {
 		}
 		return strings.TrimSpace(string(v))
 	}
-	data := eventData(ev)
+	data := sseio.EventData(ev)
 	if len(data) == 0 {
 		return ""
 	}

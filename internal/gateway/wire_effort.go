@@ -48,7 +48,7 @@ func noteRelayedGemini(ctx context.Context, to provider.Protocol, model string) 
 // Anthropic or Chat relay.
 func geminiBound(to provider.Protocol, model string) bool {
 	return to == provider.Gemini || to == provider.CodeAssist ||
-		(to == provider.Anthropic || to == provider.Chat) && geminiGeneration(strings.ToLower(model)) >= 3
+		(to == provider.Anthropic || to == provider.Chat) && wire.GeminiGeneration(strings.ToLower(model)) >= 3
 }
 
 // wireEffort is the reasoning a request built from req asks the model for,

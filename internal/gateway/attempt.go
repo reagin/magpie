@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/egress"
@@ -408,7 +409,7 @@ func markOpenRouterSharedPool(w http.ResponseWriter) {
 func markAntigravityTurnsAway(w http.ResponseWriter, system string) {
 	if h, ok := w.(*holdWriter); ok {
 		h.turnedAway = true
-		h.turnedAwayHint = antigravityHint(system)
+		h.turnedAwayHint = antigravity.Hint(system)
 	}
 }
 
@@ -421,7 +422,7 @@ func markAntigravityTurnsAway(w http.ResponseWriter, system string) {
 // nothing.
 // It says whether it marked it.
 func markAntigravityRefused(w http.ResponseWriter, p provider.Provider, system, said string) bool {
-	if said == "" || !antigravityTurnedAway(p, system, said) {
+	if said == "" || !antigravity.TurnedAway(accountAgent(p), system, said) {
 		return false
 	}
 	markAntigravityTurnsAway(w, system)

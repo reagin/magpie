@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -144,7 +145,7 @@ func TestAntigravityTurnedAwayRestsNobody(t *testing.T) {
 	if len(r.Tries) != 2 || r.Tries[0].Status != 429 || r.Tries[0].Fail != failPrompt || r.Tries[0].Rest != nil {
 		t.Fatalf("the turned-away try: %+v", r.Tries)
 	}
-	if !strings.Contains(r.Tries[0].Error, antigravityTurnedAwayHint) {
+	if !strings.Contains(r.Tries[0].Error, antigravity.TurnedAwayHint) {
 		t.Fatalf("the attempt isn't told why: %s", r.Tries[0].Error)
 	}
 	if *askedUsage != 0 {
@@ -194,7 +195,7 @@ func TestAntigravityTurnedAwayIsForeseen(t *testing.T) {
 	if r := lastRoute(s); len(r.Tries) != 1 || r.Tries[0].ID != "other" {
 		t.Fatalf("the next turn asked %+v", r.Tries)
 	}
-	if c := s.Recent()[0]; !strings.Contains(c.Fallback, antigravityTurnedAwayHint) {
+	if c := s.Recent()[0]; !strings.Contains(c.Fallback, antigravity.TurnedAwayHint) {
 		t.Fatalf("the skip doesn't say why: %q", c.Fallback)
 	}
 	if *askedUsage != 0 {
@@ -209,11 +210,11 @@ func TestAntigravityTurnedAwayIsForeseen(t *testing.T) {
 	}
 	// Antigravity alone, the last one left: still asked, and told why
 	code, out := turnOn(t, s, directTurn(claudeCodeSystem, false))
-	if code != http.StatusBadRequest || !strings.Contains(out, antigravityTurnedAwayHint) || asked != 2 {
+	if code != http.StatusBadRequest || !strings.Contains(out, antigravity.TurnedAwayHint) || asked != 2 {
 		t.Fatalf("Antigravity alone: %d (asked %d times) %s", code, asked, out)
 	}
 	// an old refusal foresees nothing: it is asked again
-	s.agTurnedAway.Store(time.Now().Add(-agForeseeing - time.Minute).UnixNano())
+	s.agTurnedAway.Store(time.Now().Add(-antigravity.Foreseeing - time.Minute).UnixNano())
 	if code, _ := turnOn(t, s, claudeTurn(claudeCodeSystem)); code != 200 || asked != 3 {
 		t.Fatalf("after an old refusal: %d, Antigravity asked %d times", code, asked)
 	}
@@ -418,7 +419,7 @@ func TestAntigravityTurnedAwayLastIsNoQuota(t *testing.T) {
 			if code != http.StatusBadRequest {
 				t.Fatalf("the agent got %d, which its SDK retries: %s", code, out)
 			}
-			if !strings.Contains(out, "invalid_request_error") || !strings.Contains(out, "Resource has been exhausted") || !strings.Contains(out, antigravityTurnedAwayHint) {
+			if !strings.Contains(out, "invalid_request_error") || !strings.Contains(out, "Resource has been exhausted") || !strings.Contains(out, antigravity.TurnedAwayHint) {
 				t.Fatalf("the agent isn't told Antigravity's words and why: %s", out)
 			}
 			if asked != 1 {
@@ -438,7 +439,7 @@ func TestAntigravityTurnedAwayLastIsNoQuota(t *testing.T) {
 				t.Fatalf("antigravity@u@example.com rests for a request it turned away: %v", rests())
 			}
 			rows, _, _ := usage.Ledger(usage.All, usage.Filter{Provider: "antigravity"})
-			if len(rows) != 1 || rows[0].Status != http.StatusBadRequest || rows[0].ErrType != turnedAwayErrType {
+			if len(rows) != 1 || rows[0].Status != http.StatusBadRequest || rows[0].ErrType != antigravity.TurnedAwayErrType {
 				t.Fatalf("the request list's row: %+v", rows)
 			}
 		})
@@ -457,7 +458,7 @@ func TestAntigravityTurnedAwayInsideTheReplyLast(t *testing.T) {
 		io.WriteString(w, sse(`data: {"error":{"message":"Resource has been exhausted (e.g. check quota)."}}`))
 	})
 	code, out := turnOn(t, s, directTurn(claudeCodeSystem, true))
-	if code != http.StatusBadRequest || !strings.Contains(out, "Antigravity: Resource has been exhausted (e.g. check quota). — "+antigravityTurnedAwayHint) {
+	if code != http.StatusBadRequest || !strings.Contains(out, "Antigravity: Resource has been exhausted (e.g. check quota). — "+antigravity.TurnedAwayHint) {
 		t.Fatalf("the agent got %d: %s", code, out)
 	}
 	if asked != 1 {
@@ -486,7 +487,7 @@ func TestAntigravityTurnedAwayThenAQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := turnOn(t, s, claudeTurn(claudeCodeSystem))
-	if code != http.StatusBadRequest || !strings.Contains(out, antigravityTurnedAwayHint) {
+	if code != http.StatusBadRequest || !strings.Contains(out, antigravity.TurnedAwayHint) {
 		t.Fatalf("the agent got %d: %s", code, out)
 	}
 	r := lastRoute(s)
@@ -514,7 +515,7 @@ func TestAntigravityQuotaOnAClaudeCodeTurnStaysQuota(t *testing.T) {
 		if len(r.Tries) != 2 || r.Tries[0].Fail != failQuota || r.Tries[0].Rest == nil {
 			t.Fatalf("the used-up try: %+v", r.Tries)
 		}
-		if strings.Contains(r.Tries[0].Error, antigravityTurnedAwayHint) {
+		if strings.Contains(r.Tries[0].Error, antigravity.TurnedAwayHint) {
 			t.Fatalf("a used-up plan is said not to be a quota: %s", r.Tries[0].Error)
 		}
 		if *askedUsage != 1 {
@@ -527,7 +528,7 @@ func TestAntigravityQuotaOnAClaudeCodeTurnStaysQuota(t *testing.T) {
 			io.WriteString(w, antigravityQuota)
 		})
 		code, out := turnOn(t, s, directTurn(claudeCodeSystem, false))
-		if code != http.StatusTooManyRequests || strings.Contains(out, antigravityTurnedAwayHint) {
+		if code != http.StatusTooManyRequests || strings.Contains(out, antigravity.TurnedAwayHint) {
 			t.Fatalf("the agent got %d: %s", code, out)
 		}
 		if r := lastRoute(s); len(r.Tries) != 1 || r.Tries[0].Fail != failQuota {

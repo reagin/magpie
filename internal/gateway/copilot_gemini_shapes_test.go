@@ -134,7 +134,7 @@ func TestAntigravitySchemaArrayEnumMovesToItems(t *testing.T) {
 		} `json:"properties"`
 	}
 	in := `{"type":"object","properties":{"v":{"type":"array","enum":["a","b"],"items":{"type":"string"}}}}`
-	if err := json.Unmarshal(plainSchema(json.RawMessage(in)), &got); err != nil {
+	if err := json.Unmarshal(toolschema.AntigravityPlain(json.RawMessage(in)), &got); err != nil {
 		t.Fatal(err)
 	}
 	v := got.Properties["v"]

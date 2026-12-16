@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -330,7 +331,7 @@ func TestPairFunctionTurnsShapes(t *testing.T) {
 		{"no id, answered by name", []map[string]any{turn("user", text), turn("model", call("", "A")), turn("user", resp("", "A")), turn("user", text)}, false, "user:T model:C user:R user:T"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := shape(pairFunctionTurns(c.in, false, c.agClaude)); got != c.want {
+			if got := shape(wire.PairFunctionTurns(c.in, false, c.agClaude)); got != c.want {
 				t.Fatalf("got %s, want %s", got, c.want)
 			}
 		})

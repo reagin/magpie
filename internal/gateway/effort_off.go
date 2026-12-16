@@ -127,7 +127,7 @@ func (s *Server) geminiLevels(p provider.Provider, model string, to provider.Pro
 	if levels := left(p.Efforts(model)); len(levels) > 0 {
 		return levels
 	}
-	if geminiGeneration(strings.ToLower(model)) >= 4 {
+	if wire.GeminiGeneration(strings.ToLower(model)) >= 4 {
 		return left(wire.Gemini4Levels)
 	}
 	return left(wire.Gemini3Levels)

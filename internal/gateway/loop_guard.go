@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 )
 
 // A model can fall into a loop it never leaves: DeepSeek's reasoning went
@@ -190,7 +191,7 @@ func hexDigit(c byte) int {
 func (g *loopGuard) feed(b []byte) (loopTrip, bool) {
 	g.pending = append(g.pending, b...)
 	for {
-		end := eventEnd(g.pending)
+		end := sseio.EventEnd(g.pending)
 		if end < 0 {
 			break
 		}

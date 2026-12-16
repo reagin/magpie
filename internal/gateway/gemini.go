@@ -243,8 +243,8 @@ func parseGemini(body []byte) (*Request, error) {
 				}
 			case p.ExecutableCode != nil || p.CodeExecutionResult != nil:
 				// code Google's codeExecution ran, an earlier turn's,
-				// as the text a translated reply gave it (ranCode)
-				if t := ranCode(p); t != "" {
+				// as the text a translated reply gave it (wire.GeminiRanCode)
+				if t := wire.GeminiRanCode(p); t != "" {
 					msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Text, Text: t})
 				}
 			case p.Thought:

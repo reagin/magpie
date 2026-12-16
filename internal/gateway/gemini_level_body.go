@@ -42,7 +42,7 @@ func geminiLevelBody(p provider.Provider, proto provider.Protocol, model string,
 		return body
 	}
 	m := strings.ToLower(model)
-	if geminiGeneration(m) < 3 {
+	if wire.GeminiGeneration(m) < 3 {
 		return body
 	}
 	if !fastjson.BodyHas(body, `"thinking`) && !fastjson.BodyHas(body, `"reasoning_effort"`) && !fastjson.BodyHas(body, `"output_config"`) {
@@ -188,7 +188,7 @@ func geminiLevelForEfforts(model, effort string, efforts []string) string {
 	switch {
 	case slices.Index(ir.EffortRank, level) > slices.Index(ir.EffortRank, "high"):
 		return "high"
-	case level == "medium" && geminiGeneration(model) == 3 && !strings.Contains(model, "flash"):
+	case level == "medium" && wire.GeminiGeneration(model) == 3 && !strings.Contains(model, "flash"):
 		return "high"
 	}
 	return level

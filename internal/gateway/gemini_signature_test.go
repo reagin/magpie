@@ -343,7 +343,7 @@ func TestGeminiCallsWithoutSignature(t *testing.T) {
 		}
 		return ""
 	}
-	if sigOf(0, 0) != skipSignature || sigOf(0, 1) != skipSignature {
+	if sigOf(0, 0) != wire.GeminiSkipSignature || sigOf(0, 1) != wire.GeminiSkipSignature {
 		t.Errorf("an unsigned turn's calls went with %q, %q", sigOf(0, 0), sigOf(0, 1))
 	}
 	if sigOf(3, 0) != "c2ln" || sigOf(3, 1) != "" || q.Messages[3].ToolCalls[0].ID != "call_a" || q.Messages[4].ToolCallID != "call_a" {
@@ -363,7 +363,7 @@ func TestGeminiCallsWithoutSignature(t *testing.T) {
 			},
 		},
 	}
-	if out := string(buildChat(r, "gemini-3.8-flash", wire.AIStudioHost, false)); !strings.Contains(out, skipSignature) {
+	if out := string(buildChat(r, "gemini-3.8-flash", wire.AIStudioHost, false)); !strings.Contains(out, wire.GeminiSkipSignature) {
 		t.Errorf("Gemini was sent %s", out)
 	}
 	if out := string(buildChat(r, "deepseek-chat", "api.deepseek.com", false)); strings.Contains(out, "extra_content") {
@@ -474,7 +474,7 @@ func TestShortenedIDGoesUnsigned(t *testing.T) {
 			body := []byte(`{"messages":[{"role":"user","content":"list files"},
 				{"role":"assistant","tool_calls":[{"id":"` + cut + `","type":"function","function":{"name":"bash","arguments":"{}"}}]},
 				{"role":"tool","tool_call_id":"` + cut + `","content":"a.txt"}]}`)
-			if relayed := string(chatCallSignatures(body, true, "google", true)); !strings.Contains(relayed, `"thought_signature":"`+skipSignature+`"`) {
+			if relayed := string(chatCallSignatures(body, true, "google", true)); !strings.Contains(relayed, `"thought_signature":"`+wire.GeminiSkipSignature+`"`) {
 				t.Fatalf("%q cut to %d: relayed as %s", c.id, n, relayed)
 			}
 			r := &Request{
@@ -490,10 +490,10 @@ func TestShortenedIDGoesUnsigned(t *testing.T) {
 			if s := r.Messages[1].Parts[0].Signature; s != "" {
 				t.Fatalf("%q cut to %d: the call has a signature of %d characters", c.id, n, len(s))
 			}
-			if out := string(buildChat(r, "gemini-3.8-flash", wire.AIStudioHost, false)); !strings.Contains(out, skipSignature) {
+			if out := string(buildChat(r, "gemini-3.8-flash", wire.AIStudioHost, false)); !strings.Contains(out, wire.GeminiSkipSignature) {
 				t.Fatalf("%q cut to %d: Gemini's Chat was sent %s", c.id, n, out)
 			}
-			if out := string(buildCodeAssist(r, "gemini-3.8-flash", "")); !strings.Contains(out, `"thoughtSignature":"`+skipSignature+`"`) {
+			if out := string(buildCodeAssist(r, "gemini-3.8-flash", "")); !strings.Contains(out, `"thoughtSignature":"`+wire.GeminiSkipSignature+`"`) {
 				t.Fatalf("%q cut to %d: Code Assist was sent %s", c.id, n, out)
 			}
 			for _, p := range wire.GeminiParts(r.Messages[1].Parts) {
@@ -514,7 +514,7 @@ func TestFortyCharacterIDThroughGateway(t *testing.T) {
 	for _, c := range []struct {
 		keep int
 		want string
-	}{{40, sig}, {30, skipSignature}} {
+	}{{40, sig}, {30, wire.GeminiSkipSignature}} {
 		up, bodies := geminiSigUpstream(t, sig, true)
 		s := geminiSigProvider(t, up.URL)
 		first := sigPost(t, s, "/v1/chat/completions", `{"model":"google/gemini-3.8-flash","stream":true,"messages":[{"role":"user","content":"list files"}],
@@ -590,7 +590,7 @@ func TestKeptSignatureGoneOrChanged(t *testing.T) {
 		t.Fatalf("a gone file read as %q, %d bytes", got, len(back))
 	}
 	body := []byte(`{"messages":[{"role":"assistant","tool_calls":[{"id":"` + id + `","type":"function","function":{"name":"bash","arguments":"{}"}}]}]}`)
-	if out := string(chatCallSignatures(body, true, "google", true)); !strings.Contains(out, `"thought_signature":"`+skipSignature+`"`) {
+	if out := string(chatCallSignatures(body, true, "google", true)); !strings.Contains(out, `"thought_signature":"`+wire.GeminiSkipSignature+`"`) {
 		t.Fatalf("relayed as %s", out)
 	}
 	// written again, it is read again
@@ -686,7 +686,7 @@ func TestChatCallSignaturesKeepTheRest(t *testing.T) {
 	}
 	for _, m := range q.Messages[1:] {
 		for _, c := range m.ToolCalls {
-			if !strings.Contains(string(c.ExtraContent), skipSignature) || !strings.Contains(c.Function.Arguments, "<i>é</i>") {
+			if !strings.Contains(string(c.ExtraContent), wire.GeminiSkipSignature) || !strings.Contains(c.Function.Arguments, "<i>é</i>") {
 				t.Fatalf("call %s: extra_content %s", c.ID, c.ExtraContent)
 			}
 		}

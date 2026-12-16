@@ -16,6 +16,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
@@ -1179,28 +1180,28 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if proto == provider.Chat && sse {
 		tidy = &chatTidy{object: p.Account != nil && p.Account.Agent == "copilot"}
 	}
-	// calls a model wrote into its text are made calls (textcalls.go)
+	// calls a model wrote into its text are made calls (textcalls)
 	var written interface {
-		write([]byte) []byte
-		flush() []byte
+		Write([]byte) []byte
+		Flush() []byte
 	}
-	if names := chatToolNames(body); proto == provider.Chat && sse && names != nil {
-		written = &textCallTidy{names: names}
+	if names := textcalls.ChatToolNames(body); proto == provider.Chat && sse && names != nil {
+		written = &textcalls.Chat{Names: names}
 	} else if proto == provider.Anthropic && names != nil {
-		// a Messages reply, streamed or whole (textcalls_anthropic.go)
-		written = &anthropicTextCalls{names: names, sse: sse}
+		// a Messages reply, streamed or whole (textcalls/anthropic.go)
+		written = &textcalls.Anthropic{Names: names, SSE: sse}
 	} else if proto == provider.Responses && names != nil {
-		// a Responses reply, streamed or whole (textcalls_relay.go)
-		written = &responsesTextCalls{names: names, sse: sse, seq: -1}
-	} else if names := geminiToolNames(body); proto == provider.Gemini && names != nil {
-		// a Gemini reply, streamed or whole (textcalls_relay.go)
-		written = &geminiTextCalls{names: names, sse: sse}
+		// a Responses reply, streamed or whole (textcalls/relay.go)
+		written = &textcalls.Responses{Names: names, SSE: sse, Seq: -1}
+	} else if names := textcalls.GeminiToolNames(body); proto == provider.Gemini && names != nil {
+		// a Gemini reply, streamed or whole (textcalls/relay.go)
+		written = &textcalls.Gemini{Names: names, SSE: sse}
 	}
 	// a reply that came whole: JSON, or one under text/plain or no type
 	// that eventStream found isn't a stream
 	var whole *chatWhole
 	if ct := res.Header.Get("Content-Type"); proto == provider.Chat && !sse && (strings.Contains(ct, "json") || ct == "" || strings.HasPrefix(ct, "text/plain")) {
-		whole = &chatWhole{names: chatToolNames(body)}
+		whole = &chatWhole{names: textcalls.ChatToolNames(body)}
 	}
 	var sigs *sigTidy
 	if proto == provider.Chat && (sse || whole != nil || wire.GeminiCompat(p.VendorHost(), model)) {
@@ -1435,7 +1436,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				out = spaces.write(out)
 			}
 			if written != nil {
-				out = written.write(out)
+				out = written.Write(out)
 			}
 			if whole != nil {
 				out = whole.write(out)
@@ -1511,11 +1512,11 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if tidy != nil {
 		out := tidy.flush()
 		if written != nil {
-			out = append(written.write(out), written.flush()...)
+			out = append(written.Write(out), written.Flush()...)
 		}
 		write(sign(out))
 	} else if written != nil {
-		write(sign(written.flush()))
+		write(sign(written.Flush()))
 	}
 	if whole != nil {
 		out := whole.flush()
@@ -1644,8 +1645,8 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	if sniff.probe != nil && !sniff.ended && sniff.failed == "" && sniff.u.Stop == "" &&
 		(rerr == nil || rerr == io.EOF) && r.Context().Err() == nil {
 		next := sniff.resp.next
-		if rc, ok := written.(*responsesTextCalls); ok && int64(rc.seq) >= next {
-			next = int64(rc.seq) + 1
+		if rc, ok := written.(*textcalls.Responses); ok && int64(rc.Seq) >= next {
+			next = int64(rc.Seq) + 1
 		}
 		if tail := sniff.probe.end(next, sniff.u); len(tail) > 0 {
 			dropHalf()
@@ -1723,10 +1724,10 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			// reading it dies on its JSON before the error is reached
 			dropHalf()
 			tail := sniff.resp
-			if rc, ok := written.(*responsesTextCalls); ok && int64(rc.seq) >= tail.next {
+			if rc, ok := written.(*textcalls.Responses); ok && int64(rc.Seq) >= tail.next {
 				// the stream's events were numbered again on their way
 				// out: the failure follows the last the client got
-				tail.next = int64(rc.seq) + 1
+				tail.next = int64(rc.Seq) + 1
 			}
 			tail.model = cmp.Or(sniff.served, model)
 			w.Write(append(apart(), streamFailureAt(proto, failed, tail)...))

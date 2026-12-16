@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -37,7 +38,7 @@ func (h *holdWriter) refusalAfter(b []byte) {
 	at := len(buf) - len(b) // where this write's bytes begin in buf
 	gone := 0               // how much of buf whole events have taken
 	for {
-		end := eventEnd(buf[gone:])
+		end := sseio.EventEnd(buf[gone:])
 		if end < 0 {
 			break
 		}

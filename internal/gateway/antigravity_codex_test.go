@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -26,10 +27,10 @@ func TestAntigravityTurnsAwayCodexsGPT5Prompt(t *testing.T) {
 		"you are codex, an agent based on gpt-5.",
 		"Some instructions first.\n" + codexGPT5System,
 	} {
-		if !antigravityTurnsAway(system) {
+		if !antigravity.TurnsAway(system) {
 			t.Errorf("%q isn't taken for what Antigravity turns away", system)
 		}
-		if antigravityHint(system) != antigravityCodexHint {
+		if antigravity.Hint(system) != antigravity.CodexHint {
 			t.Errorf("%q isn't told Codex's hint", system)
 		}
 	}
@@ -42,11 +43,11 @@ func TestAntigravityTurnsAwayCodexsGPT5Prompt(t *testing.T) {
 		"You are Codex, an agent built on GPT-5.",
 		"You are Codex, a coding agent.",
 	} {
-		if antigravityTurnsAway(system) {
+		if antigravity.TurnsAway(system) {
 			t.Errorf("%q is taken for what Antigravity turns away; it answers it", system)
 		}
 	}
-	if antigravityHint(claudeCodeSystem) != antigravityTurnedAwayHint {
+	if antigravity.Hint(claudeCodeSystem) != antigravity.TurnedAwayHint {
 		t.Error("Claude Code's prompt isn't told its own hint")
 	}
 }
@@ -104,7 +105,7 @@ func TestAntigravityTurnsCodexsGPT5ThreadAwayOnce(t *testing.T) {
 			if code != http.StatusBadRequest {
 				t.Fatalf("Codex got %d, which it retries: %s", code, out)
 			}
-			if !strings.Contains(out, "Resource has been exhausted") || !strings.Contains(out, antigravityCodexHint) {
+			if !strings.Contains(out, "Resource has been exhausted") || !strings.Contains(out, antigravity.CodexHint) {
 				t.Fatalf("Codex isn't told Antigravity's words and why: %s", out)
 			}
 			if asked != 1 {
@@ -142,7 +143,7 @@ func TestAntigravityForeseesCodexsGPT5Prompt(t *testing.T) {
 	if asked != 1 {
 		t.Fatalf("Antigravity was asked %d times", asked)
 	}
-	if c := s.Recent()[0]; !strings.Contains(c.Fallback, antigravityCodexHint) {
+	if c := s.Recent()[0]; !strings.Contains(c.Fallback, antigravity.CodexHint) {
 		t.Fatalf("the skip doesn't say why: %q", c.Fallback)
 	}
 }

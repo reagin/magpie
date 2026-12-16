@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -215,7 +216,7 @@ func TestWebSearchSignatureKeptWhereOnlyThinkingConfigRefused(t *testing.T) {
 	code, out := ask("poe/gemini-4-hydrogen", codexReasoning)
 	searchedTurnDone(t, "gemini proxy", code, out)
 	after := o.afterSearch()
-	if len(after) != 1 || !strings.Contains(callExtra(after[0]), skipSignature) {
+	if len(after) != 1 || !strings.Contains(callExtra(after[0]), wire.GeminiSkipSignature) {
 		t.Fatalf("the replayed call lost its signature: %v", after)
 	}
 }

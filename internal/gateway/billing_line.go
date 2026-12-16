@@ -30,7 +30,7 @@ import (
 // X: "缓存命中是0"). Every other Code Assist route is handed it as before.
 // The built-in Antigravity account's cloak leaves it out on the way
 // (antigravityCloak), and its refusal is told against the system as
-// written, line and all (antigravityTurnsAway, #666). A plugin's request is
+// written, line and all (antigravity.TurnsAway, #666). A plugin's request is
 // the plugin's: Antigravity's, agy-cli's and Zed's cloaks match the line to
 // the end of its line, which takes Claude Code's identity sentence after
 // it, so with the line cut here that sentence reached Antigravity, and it

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -48,37 +49,37 @@ func cutInto(s string, n int) []string {
 // didn't exist yet, and names a tool not offered.
 func TestInvokeReportedParsed(t *testing.T) {
 	names := map[string]bool{"ToolSearch": true, "Bash": true}
-	calls, rest, ok := parseTextCalls(invokeReported, names)
+	calls, rest, ok := textcalls.Parse(invokeReported, names)
 	if !ok || len(calls) != 1 || calls[0].Name != "ToolSearch" || string(calls[0].Args) != invokeQuery || rest != "" {
 		t.Fatalf("calls %+v rest %q ok %v", calls, rest, ok)
 	}
 	// the browser offered too: still the first call only, the second
 	// came after a made-up result
 	names["mcp__magpie__magpie-browser__browser_navigate"] = true
-	calls, rest, ok = parseTextCalls(invokeReported, names)
+	calls, rest, ok = textcalls.Parse(invokeReported, names)
 	if !ok || len(calls) != 1 || calls[0].Name != "ToolSearch" || rest != "" {
 		t.Fatalf("browser offered: calls %+v rest %q ok %v", calls, rest, ok)
 	}
 	// calls back to back are all made
 	two := "<invoke name=\"Bash\">\n<parameter name=\"command\">ls</parameter>\n</invoke>\n" +
 		"<invoke name=\"Bash\">\n<parameter name=\"command\">pwd</parameter>\n</invoke>"
-	calls, rest, ok = parseTextCalls(two, names)
+	calls, rest, ok = textcalls.Parse(two, names)
 	if !ok || len(calls) != 2 || string(calls[1].Args) != `{"command":"pwd"}` || rest != "" {
 		t.Fatalf("two: calls %+v rest %q ok %v", calls, rest, ok)
 	}
 	// MiniMax's wrapper and Claude's
 	for _, w := range [][2]string{{"<minimax:tool_call>", "</minimax:tool_call>"}, {"<function_calls>", "</function_calls>"}} {
 		s := w[0] + "\n<invoke name=\"Bash\">\n<parameter name=\"command\">ls -la</parameter>\n</invoke>\n" + w[1]
-		if at, _ := textCallAt("先看看。\n" + s); at != len("先看看。\n") {
+		if at, _ := textcalls.At("先看看。\n" + s); at != len("先看看。\n") {
 			t.Fatalf("%s: not seen (%d)", w[0], at)
 		}
-		calls, rest, ok = parseTextCalls(s, names)
+		calls, rest, ok = textcalls.Parse(s, names)
 		if !ok || len(calls) != 1 || string(calls[0].Args) != `{"command":"ls -la"}` || rest != "" {
 			t.Fatalf("%s: calls %+v rest %q ok %v", w[0], calls, rest, ok)
 		}
 	}
 	// an invoke of a tool not offered stays text
-	if _, _, ok := parseTextCalls("<invoke name=\"rm_rf\">\n<parameter name=\"p\">/</parameter>\n</invoke>", names); ok {
+	if _, _, ok := textcalls.Parse("<invoke name=\"rm_rf\">\n<parameter name=\"p\">/</parameter>\n</invoke>", names); ok {
 		t.Fatal("unoffered tool read as a call")
 	}
 }
@@ -593,12 +594,12 @@ func TestResponsesTextCallsNumberOn(t *testing.T) {
 		lines = append(lines, "event: "+e["type"].(string)+"\ndata: "+string(b))
 	}
 	stream := sse(lines...)
-	tc := &responsesTextCalls{names: map[string]bool{"ToolSearch": true}, sse: true, seq: -1}
+	tc := &textcalls.Responses{Names: map[string]bool{"ToolSearch": true}, SSE: true, Seq: -1}
 	var out []byte
 	for _, p := range cutInto(stream, 37) {
-		out = append(out, tc.write([]byte(p))...)
+		out = append(out, tc.Write([]byte(p))...)
 	}
-	out = append(out, tc.flush()...)
+	out = append(out, tc.Flush()...)
 	_, names, _, _, _ := responsesStreamRead(t, string(out))
 	if len(names) != 1 || names[0] != "ToolSearch" {
 		t.Fatalf("names %v\n%s", names, out)

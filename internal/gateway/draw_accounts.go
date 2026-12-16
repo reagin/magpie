@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
@@ -215,7 +216,7 @@ func (s *Server) drawAsked(ctx context.Context, p provider.Provider, model strin
 		out, code, err := s.drawCodeAssist(ctx, p, model, d)
 		if err == nil && p.Account != nil {
 			own := p.OwnModelID(model)
-			sent := codeAssistID(own, "", p.Account.Agent)
+			sent := antigravity.SentID(own, "", p.Account.Agent)
 			out.SentModel = provider.UpstreamNameAsIn(wiresOf(ctx), p.ID, own, sent)
 		}
 		return out, code, err

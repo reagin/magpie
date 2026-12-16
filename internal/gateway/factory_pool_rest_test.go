@@ -65,7 +65,7 @@ func TestFactoryStandardOutLeavesCore(t *testing.T) {
 			acct := func(user, model string) candidate {
 				return candidate{p: provider.Provider{ID: "factory", Account: &provider.Account{Agent: way.agent, User: user}}, model: model, rest: "factory"}
 			}
-			s := &Server{}
+			s := serverOf(t)
 
 			// both accounts' Opus refused for Standard, as in the report
 			for _, u := range []string{"a@x.com", "b@x.com"} {
@@ -224,7 +224,7 @@ func TestResetsInWords(t *testing.T) {
 	// and no reading lands: the account's rest stands (#2036)
 	awaitAllowance = func(context.Context, string, string) bool { return false }
 	c := candidate{p: provider.Provider{ID: "factory", Account: &provider.Account{Agent: "factory", User: "a@x.com"}}, model: "claude-opus-5-5", rest: "factory"}
-	r := (&Server{}).restAfter(c, 402, http.Header{}, []byte(factoryStandardOut))
+	r := serverOf(t).restAfter(c, 402, http.Header{}, []byte(factoryStandardOut))
 	if d := time.Until(r.Until); r.Why != failQuota || r.By != "resets" || d < 18*time.Minute || d > 19*time.Minute {
 		t.Fatalf("Standard used up, windows unknown, rests %v: %+v", d, r)
 	}

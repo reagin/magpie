@@ -42,7 +42,7 @@ func keptOut(t *testing.T, user string) (time.Time, string, bool) {
 // account is not held out; nor is it for a rate limit, a moment's.
 func TestClaudeAccountRestKeptOutForTheSwitch(t *testing.T) {
 	fresh(t)
-	s := &Server{}
+	s := serverOf(t)
 	acct := func(user, model string) candidate {
 		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: user}}, model: model, rest: "claude"}
 	}

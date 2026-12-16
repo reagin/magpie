@@ -16,7 +16,7 @@ import (
 func TestRecentRingKeepsNoDroppedBodies(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	showRequestTextForTest(t)
-	s := &Server{}
+	s := serverOf(t)
 	const calls = 3 * recentMost
 	bodies := make([]weak.Pointer[byte], calls)
 	for i := range calls {

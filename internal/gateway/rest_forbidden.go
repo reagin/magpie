@@ -79,10 +79,10 @@ const answeringLately = 5 * time.Minute
 
 // answeredLately says one of provider id's candidates answered a request
 // within answeringLately.
-func answeredLately(id string) bool {
-	routed.Lock()
-	at := routed.answered[id]
-	routed.Unlock()
+func (s *Server) answeredLately(id string) bool {
+	s.routed.Lock()
+	at := s.routed.answered[id]
+	s.routed.Unlock()
 	return !at.IsZero() && time.Since(at) < answeringLately
 }
 
@@ -109,22 +109,22 @@ func forbiddenAlike(seen []forbidden, c candidate, words string) (alike, others 
 // unforbid takes back the rest a plain 403 took and the failures it
 // counted, when a mate's alike 403 said the request was what was refused.
 // A rest taken since, which isn't this one, stays.
-func unforbid(f forbidden) {
+func (s *Server) unforbid(f forbidden) {
 	if f.rest.By == "off" || f.rest.Key == "" {
 		return // it neither rested nor counted
 	}
-	routed.Lock()
+	s.routed.Lock()
 	for _, k := range []string{f.c.restKey(), f.c.restID()} {
-		if n := routed.failures[k]; n > 1 {
-			routed.failures[k] = n - 1
+		if n := s.routed.failures[k]; n > 1 {
+			s.routed.failures[k] = n - 1
 		} else {
-			delete(routed.failures, k)
+			delete(s.routed.failures, k)
 		}
 		if f.c.model == "" {
 			break // restID is restKey: counted once
 		}
 	}
-	routed.Unlock()
+	s.routed.Unlock()
 	restingUntil.Lock()
 	if until, ok := restingUntil.m[f.rest.Key]; ok && until.Equal(f.rest.Until) {
 		delete(restingUntil.m, f.rest.Key)

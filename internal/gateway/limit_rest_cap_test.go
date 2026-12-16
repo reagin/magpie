@@ -15,7 +15,7 @@ import (
 // limit — out of quota or credit, or rate limited — a time the vendor
 // names included. Without it the same refusals rest as long as before.
 func TestLimitRestCapBoundsEveryLimitRest(t *testing.T) {
-	s := &Server{}
+	s := serverOf(t)
 	week := strconv.Itoa(7 * 24 * 3600)
 	limits := []struct {
 		name   string
@@ -33,9 +33,9 @@ func TestLimitRestCapBoundsEveryLimitRest(t *testing.T) {
 		clean := func() {
 			for _, id := range []string{c.restKey(), c.restID()} {
 				clearRest(id)
-				routed.Lock()
-				delete(routed.failures, id)
-				routed.Unlock()
+				s.routed.Lock()
+				delete(s.routed.failures, id)
+				s.routed.Unlock()
 				sunk.Lock()
 				delete(sunk.m, id)
 				sunk.Unlock()

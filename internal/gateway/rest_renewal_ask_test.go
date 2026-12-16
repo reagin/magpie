@@ -49,7 +49,7 @@ func TestRenewalAsksAVendorTimedRestOnce(t *testing.T) {
 	c := perKey(*saved, "glm-5.2", provider.Chat)[0]
 	t.Cleanup(func() { clearRest(c.restKey()) })
 	provider.KeyBalances(context.Background()) // its five hours read: used up
-	s := &Server{}
+	s := serverOf(t)
 	refusal := []byte(fmt.Sprintf(`{"error":{"message":"Usage limit reached. Your usage will reset at %s UTC+8, upgrade for more","type":"rate_limit_exceeded"}}`,
 		reset.In(failwords.ZhipuZone).Format("2006-01-02 15:04:05")))
 	refuse := func() {

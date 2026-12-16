@@ -31,7 +31,7 @@ func TestPoolRefusalRestsTheModelOnly(t *testing.T) {
 	acct := func(user, model string) candidate {
 		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: user}}, model: model, rest: "claude"}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	refused := []byte(`{"error":{"message":"usage limit reached for this model"}}`)
 
 	opus, sonnet := acct("me@x.com", "claude-opus-4-7"), acct("me@x.com", "claude-sonnet-4-6")

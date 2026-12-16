@@ -15,7 +15,7 @@ import (
 // off (Claude Code's /usage date with no year, taken for next year) once
 // benched the account for that year.
 func TestRoutingHoldsAWindowRestToLongestQuota(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	defer func() { allowances = old }()
 	now := time.Now()
@@ -28,7 +28,7 @@ func TestRoutingHoldsAWindowRestToLongestQuota(t *testing.T) {
 	acct := func(user string) candidate {
 		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: user}}, model: "claude-sonnet-4-5", rest: "claude#" + user}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	defer s.Unrest(acct("far@x.com").restKey())
 	defer s.Unrest(acct("near@x.com").restKey())
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
@@ -94,7 +94,7 @@ func TestScopedWindowFullRestsTheModelOnly(t *testing.T) {
 				return candidate{p: provider.Provider{ID: "zcode", Account: &provider.Account{Agent: "plugin:zcode", User: "me@zcode"}}, model: model, rest: "zcode"}
 			}
 			glm, flash := acct("GLM-5.3"), acct("GLM-5.3-Flash")
-			s := &Server{}
+			s := serverOf(t)
 			r := s.restAfter(glm, c.status, http.Header{}, c.body)
 			if r.Why != c.why {
 				t.Fatalf("GLM-5.3 failed %s, want %s", r.Why, c.why)

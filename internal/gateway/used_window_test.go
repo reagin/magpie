@@ -43,7 +43,7 @@ func TestUsedRenewsWithItsOwnWindow(t *testing.T) {
 		{p: dp, model: "claude-opus-5-5", rest: "devin"},
 	}
 	group := provider.Provider{ID: "g"}
-	got, wg := weigh(group, cs, "claude-opus-5-5", provider.Anthropic)
+	got, wg := serverOf(t).weigh(group, cs, "claude-opus-5-5", provider.Anthropic)
 	if restsOf(got) != restsOf([]candidate{cs[1], cs[0]}) {
 		t.Fatalf("Smart: %s, want Devin first (Factory's month renews later)", restsOf(got))
 	}
@@ -93,7 +93,7 @@ func TestUsedWindowNamesTheWeekInTurn(t *testing.T) {
 	a := provider.Provider{ID: "claude", Routing: provider.Rotate, Account: &provider.Account{Agent: "claude", User: "a@example.com"}}
 	b := provider.Provider{ID: "claude", Routing: provider.Rotate, Account: &provider.Account{Agent: "claude", User: "b@example.com"}}
 	cs := []candidate{{p: a, model: "claude-opus-5-5", rest: "claude@a"}, {p: b, model: "claude-opus-5-5", rest: "claude@b"}}
-	got, wg := weigh(provider.Provider{ID: "claude", Routing: provider.Rotate}, cs, "claude-opus-5-5", provider.Anthropic)
+	got, wg := serverOf(t).weigh(provider.Provider{ID: "claude", Routing: provider.Rotate}, cs, "claude-opus-5-5", provider.Anthropic)
 	for _, c := range got {
 		w := weighed(c, c.p, wg, false, provider.Anthropic)
 		if !w.Known || w.Used != 41 || w.UsedWindow != "7 days" || w.UsedRenews == nil || !w.UsedRenews.Equal(week) {

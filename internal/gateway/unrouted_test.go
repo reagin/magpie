@@ -757,7 +757,7 @@ func TestUnroutedTimersLetGoOfRequest(t *testing.T) {
 	f := &inflight{}
 	r := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
 	body = nil
-	_, r, unwatch := (&Server{}).watchUnrouted(httptest.NewRecorder(), r, f)
+	_, r, unwatch := serverOf(t).watchUnrouted(httptest.NewRecorder(), r, f)
 	f.mu.Lock()
 	u := f.unrouted
 	f.mu.Unlock()
@@ -786,7 +786,7 @@ func TestUnroutedContextLetsGoOfRequest(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
 	body = nil
 	r = r.WithContext(context.WithValue(r.Context(), inflightKey{}, f))
-	_, r, unwatch := (&Server{}).watchUnrouted(httptest.NewRecorder(), r, f)
+	_, r, unwatch := serverOf(t).watchUnrouted(httptest.NewRecorder(), r, f)
 	ctx, cancel := context.WithTimeout(r.Context(), time.Hour)
 	cancel()
 	unwatch()
@@ -811,7 +811,7 @@ func TestUnroutedShowsTheClientAsItCame(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(unroutedHi))
 	r.RemoteAddr = "127.0.0.1:51234" // a proxy on this computer: nothing is looked up
 	r.Header.Set("X-Forwarded-For", "192.168.50.5")
-	_, r, unwatch := (&Server{}).watchUnrouted(httptest.NewRecorder(), r, f)
+	_, r, unwatch := serverOf(t).watchUnrouted(httptest.NewRecorder(), r, f)
 	defer unwatch()
 	f.mu.Lock()
 	u := f.unrouted

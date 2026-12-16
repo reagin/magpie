@@ -42,7 +42,7 @@ func TestReorderedAccountsTakeTheConversationAtItsNextTurn(t *testing.T) {
 			if err := provider.Save(other); err != nil {
 				t.Fatal(err)
 			}
-			forgetRouting()
+			forgetRouting(serverOf(t))
 			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			conv := `{"role":"user","content":"fix the bug"}`
@@ -64,7 +64,7 @@ func TestReorderedAccountsTakeTheConversationAtItsNextTurn(t *testing.T) {
 					if err := provider.SetAccountOrder(id, []string{ids[1].ID, ids[0].ID}); err != nil {
 						t.Fatal(err)
 					}
-					forgetRouting()
+					forgetRouting(s)
 				}
 				body := `{"model":"ord/m1","max_tokens":100,"messages":[` + conv + `]}`
 				r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

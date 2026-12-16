@@ -78,7 +78,7 @@ func TestKeyCreditRestOutlivesRestart(t *testing.T) {
 	}
 
 	// an answer starts it over, after a restart too
-	servedCandidate(key, 1)
+	s.servedCandidate(key, 1)
 	restartRests()
 	if r := refuse(); r.Failures != 1 {
 		t.Fatalf("after an answer and a restart: failures %d", r.Failures)

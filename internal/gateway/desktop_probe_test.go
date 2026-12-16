@@ -202,7 +202,6 @@ func TestOwnCacheKey(t *testing.T) {
 // the second passed on the verdict kept (CyberCaius on Discord,
 // v0.1.1847). A user's turn from Desktop still asks it.
 func TestClaudeDesktopProbeAsksNoClassifier(t *testing.T) {
-	resetClassified(t)
 	s, a, _, c := intented(t, provider.Rule{Use: "b/big", Intent: "writing or fixing tests"})
 	c.set("1", 0)
 	if err := provider.SetModelOrder("claude-desktop", []string{"group/r"}); err != nil {

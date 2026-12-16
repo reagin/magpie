@@ -40,7 +40,7 @@ func TestDailyCreditsSpentBeforeThoseThatKeep(t *testing.T) {
 	share["c"] = credits(1035, 12100, 95*time.Hour, 135)
 	p := provider.Provider{ID: "raccoon", Account: &provider.Account{Agent: agent, User: "b"}}
 	order := func() (string, []Weighed) {
-		got, wg := weigh(p, []candidate{acct("b"), acct("a"), acct("c")}, model, provider.Chat)
+		got, wg := serverOf(t).weigh(p, []candidate{acct("b"), acct("a"), acct("c")}, model, provider.Chat)
 		var s []string
 		var ws []Weighed
 		for _, c := range got {

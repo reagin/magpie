@@ -131,12 +131,12 @@ func TestCompactionStaysWhereTheCacheIs(t *testing.T) {
 			if out, r := postOK(t, s, "cc", chat(first, nil, 0, "")); !strings.Contains(out, "from kb") || r.Rule.Use != "b/big" {
 				t.Fatalf("turn 1: %s %+v", out, r.Rule)
 			}
-			turnRules.Lock()
-			for k, tr := range turnRules.m {
+			s.turnRules.Lock()
+			for k, tr := range s.turnRules.m {
 				tr.input, tr.size = 50_000, 50_000 // as the vendor counted a long conversation
-				turnRules.m[k] = tr
+				s.turnRules.m[k] = tr
 			}
-			turnRules.Unlock()
+			s.turnRules.Unlock()
 			now = now.Add(30 * time.Second)
 			body := `{"model":"group/r","messages":[` +
 				`{"role":"system","content":"You are a helpful AI assistant tasked with summarizing conversations."},` +

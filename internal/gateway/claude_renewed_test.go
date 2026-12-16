@@ -73,7 +73,7 @@ func TestClaudeAccountBackOnceItsWindowRenews(t *testing.T) {
 	}
 	// refused, the way the bridge puts Claude Code's limit: resting till
 	// the time it named, an hour past the window
-	s := &Server{}
+	s := serverOf(t)
 	h := http.Header{}
 	h.Set(resetsHeader, strconv.FormatInt(window.Add(time.Hour).Unix(), 10))
 	for _, c := range []candidate{ca, cb} {

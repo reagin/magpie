@@ -59,9 +59,10 @@ func TestCredit400MovesToTheNextAccount(t *testing.T) {
 	restingUntil.Lock()
 	restingUntil.m, restingUntil.note = map[string]time.Time{}, map[string]Rest{}
 	restingUntil.Unlock()
-	routed.Lock()
-	routed.failures = map[string]int{}
-	routed.Unlock()
+	gw := serverOf(t)
+	gw.routed.Lock()
+	gw.routed.failures = map[string]int{}
+	gw.routed.Unlock()
 	var mu sync.Mutex
 	var seen []string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -36,8 +36,8 @@ func TestPluginNamelessCallFailsOverNotRested(t *testing.T) {
 			t.Fatalf("try %d: %+v", i, try)
 		}
 	}
-	if s.resting("a") || s.resting("b") || len(routed.failures) != 0 {
-		t.Fatalf("a nameless call is nobody's fault: a resting %v, b %v, failures %v", s.resting("a"), s.resting("b"), routed.failures)
+	if s.resting("a") || s.resting("b") || len(s.routed.failures) != 0 {
+		t.Fatalf("a nameless call is nobody's fault: a resting %v, b %v, failures %v", s.resting("a"), s.resting("b"), s.routed.failures)
 	}
 
 	// the next request asks a first again

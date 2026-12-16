@@ -167,7 +167,7 @@ func TestInspectPromptAnchorsLive(t *testing.T) {
 	t.Setenv(testSandbox, "1")
 	prevBody, _ := gptAgentBody(t, 60)
 	curBody, _ := gptAgentBody(t, 61)
-	s := &Server{}
+	s := serverOf(t)
 	prev := s.trace.begin(Route{Agent: "alma", Session: "chat-1", Model: "auto/gpt-6.2-astra"})
 	prevEst := promptOf(provider.Responses, prevBody)
 	s.trace.update(prev, func(r *Route) { r.Done, r.Prompt = true, prevEst.calibrated(80_000, 272_000) })

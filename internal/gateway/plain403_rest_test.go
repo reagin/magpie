@@ -19,7 +19,7 @@ import (
 // say the quota is spent still rests until the window, and so does any
 // other failure at 98%, as before.
 func TestPlain403DoesNotRestUntilTheWindow(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	defer func() { allowances = old }()
 	now := time.Now()
@@ -33,11 +33,11 @@ func TestPlain403DoesNotRestUntilTheWindow(t *testing.T) {
 	if !acct.full(now).Equal(week) {
 		t.Fatal("the account at 98% doesn't read as full; the test proves nothing")
 	}
-	s := &Server{}
+	s := serverOf(t)
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 
 	for _, status := range []int{http.StatusForbidden, http.StatusUnauthorized} {
-		forgetRouting()
+		forgetRouting(s)
 		r := s.restAfter(acct, status, http.Header{}, []byte(`{"error":{"message":"Forbidden"}}`))
 		if r.By == "window" || r.By != "backoff" || time.Until(r.Until) > longestRetry {
 			t.Fatalf("a plain %d at 98%% rests %v by %s (%s)", status, time.Until(r.Until).Round(time.Minute), r.By, r.Why)
@@ -45,13 +45,13 @@ func TestPlain403DoesNotRestUntilTheWindow(t *testing.T) {
 	}
 
 	// a 403 that says the quota is spent is out until the window
-	forgetRouting()
+	forgetRouting(s)
 	r := s.restAfter(acct, http.StatusForbidden, http.Header{}, []byte(`{"error":{"message":"You've hit your usage limit"}}`))
 	if r.Why != failQuota || r.By != "window" || !near(time.Until(r.Until), 39*time.Hour) {
 		t.Fatalf("a 403 saying used up rests %v by %s (%s)", time.Until(r.Until).Round(time.Minute), r.By, r.Why)
 	}
 	// and another failure at 98% still trusts the reading, as before
-	forgetRouting()
+	forgetRouting(s)
 	r = s.restAfter(acct, http.StatusBadGateway, http.Header{}, []byte("bad gateway"))
 	if r.By != "window" || !near(time.Until(r.Until), 39*time.Hour) {
 		t.Fatalf("a 502 at 98%% rests %v by %s", time.Until(r.Until).Round(time.Minute), r.By)
@@ -105,9 +105,9 @@ func TestPlain403OnTwoMatesRestsNeither(t *testing.T) {
 					t.Fatalf("%s resting %v, want %v; tried %v; tries %+v", who, ok, want, tried, r.Tries)
 				}
 				if !slices.Contains(x.resting, who) {
-					routed.Lock()
-					n := routed.failures[who]
-					routed.Unlock()
+					s.routed.Lock()
+					n := s.routed.failures[who]
+					s.routed.Unlock()
 					if n != 0 {
 						t.Fatalf("%s still counts %d failures", who, n)
 					}

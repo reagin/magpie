@@ -98,7 +98,7 @@ func TestOverloadRestClimbsOnItsOwnLadder(t *testing.T) {
 		{"gemini 503", 503, `{"error":{"code":503,"message":"The model is overloaded. Please try again later.","status":"UNAVAILABLE"}}`},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			forgetRouting()
+			forgetRouting(s)
 			for i := range 8 {
 				over()
 				r := s.restAfter(c, x.status, http.Header{}, []byte(x.body))
@@ -115,17 +115,17 @@ func TestOverloadRestClimbsOnItsOwnLadder(t *testing.T) {
 			}
 			// an answer ends the spell: the next overload is the first step
 			over()
-			servedCandidate(c, 10)
+			s.servedCandidate(c, 10)
 			if r := s.restAfter(c, x.status, http.Header{}, []byte(x.body)); r.Failures != 1 || time.Until(r.Until) > time.Duration(float64(overloadRest())*1.2) {
 				t.Fatalf("after an answer: %d in a row, %v", r.Failures, time.Until(r.Until))
 			}
 			// so does a long quiet
 			over()
-			routed.Lock()
-			run := routed.overloads[c.restID()]
+			s.routed.Lock()
+			run := s.routed.overloads[c.restID()]
 			run.at = run.at.Add(-overloadForget)
-			routed.overloads[c.restID()] = run
-			routed.Unlock()
+			s.routed.overloads[c.restID()] = run
+			s.routed.Unlock()
 			if r := s.restAfter(c, x.status, http.Header{}, []byte(x.body)); r.Failures != 1 {
 				t.Fatalf("after %v quiet: %d in a row", overloadForget, r.Failures)
 			}

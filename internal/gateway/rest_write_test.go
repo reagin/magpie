@@ -18,7 +18,7 @@ import (
 // model keeps the longer of the two; a longer rest still replaces a
 // shorter one.
 func TestShorterRestDoesNotReplaceLongerOne(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	allowances = func(string) map[string]provider.Allowance {
 		return map[string]provider.Allowance{
@@ -34,7 +34,7 @@ func TestShorterRestDoesNotReplaceLongerOne(t *testing.T) {
 		model: "glm-5.3-flash",
 		rest:  "sub2tok#me@x.com",
 	}
-	s := &Server{}
+	s := serverOf(t)
 	s.Unrest(acct.restKey())
 
 	credit := s.restAfter(acct, http.StatusPaymentRequired, http.Header{}, []byte(`{"error":{"message":"insufficient_balance"}}`))
@@ -76,7 +76,7 @@ func TestShorterRestDoesNotReplaceLongerOne(t *testing.T) {
 // the guess stood in for the vendor's word. Another kind's shorter rest
 // still doesn't shorten it.
 func TestNamedQuotaTimeReplacesAGuess(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	allowances = func(string) map[string]provider.Allowance { return nil }
 	oldStale := staleAllowance
@@ -88,7 +88,7 @@ func TestNamedQuotaTimeReplacesAGuess(t *testing.T) {
 		model: "glm-5.3-flash",
 		rest:  "sub2tok#me@x.com",
 	}
-	s := &Server{}
+	s := serverOf(t)
 	s.Unrest(acct.restKey())
 	t.Cleanup(func() { s.Unrest(acct.restKey()) })
 

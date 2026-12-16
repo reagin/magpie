@@ -173,14 +173,13 @@ func TestClassifierIsToldTheToolResults(t *testing.T) {
 	if in := jev.Questions["intent"].Instructions; !strings.Contains(in, "(the user's message before it), `previous_assistant_reply` (the assistant's last reply before it) and `recent_tool_results`") {
 		t.Errorf("three keys: %q", in)
 	}
-	resetClassified(t)
 	n := 0
 	ask := func(_ access.Identity, _ string, _ []string, _ classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
 		return classify.Verdict{Intent: "x"}, nil
 	}
 	for _, p := range []classify.Before{prev, prev, {User: prev.User, Tools: "1. Bash go test ./... → PASS"}} {
-		if _, _, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, p, false, "fix it"); err != nil {
+		if _, _, err := serverOf(t).classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, p, false, "fix it"); err != nil {
 			t.Fatal(err)
 		}
 	}

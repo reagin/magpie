@@ -50,7 +50,7 @@ func TestClaudeFableWeekRestsFableOnly(t *testing.T) {
 	acct := func(model string) candidate {
 		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: user}}, model: model, rest: "claude"}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	fable := acct("claude-fable-5-1")
 	r := s.restAfter(fable, http.StatusTooManyRequests, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"You've hit your limit · resets 5:58am"}}`))
 	if r.Why != failQuota {

@@ -584,7 +584,7 @@ func (y *serveTry) stalls() tryEnd {
 			// accord: nobody rests for it
 			rq.call.Error = fmt.Sprintf("%s: no first token within the group's %ds budget", y.c.p.Name, int(groupBudget.Seconds()))
 			y.try.Error = rq.call.Error
-		} else if rest, ok := restSlow(y.c, time.Now()); ok {
+		} else if rest, ok := s.restSlow(y.c, time.Now()); ok {
 			y.try.Rest = &rest
 		}
 		rq.call.TTFT, rq.call.FirstText, rq.call.Flow, rq.call.FirstReasoning = 0, 0, 0, 0

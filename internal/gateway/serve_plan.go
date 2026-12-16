@@ -223,7 +223,7 @@ func (rq *serveTurn) groupRules() {
 		}
 	}
 	if rq.ruleReq != nil && rq.g.Ruled() {
-		rq.hit = ruleFor(rq.ruleAt, rq.g, rq.ms, rq.ruleReq, ruleAgent, rq.ask, "")
+		rq.hit = s.ruleFor(rq.ruleAt, rq.g, rq.ms, rq.ruleReq, ruleAgent, rq.ask, "")
 	}
 	if !rq.isGroup && rq.ask != nil {
 		if by := provider.ModelEffortBy(rq.p.ID, rq.model); by != "" {
@@ -238,7 +238,7 @@ func (rq *serveTurn) groupRules() {
 					(agent == "codex" || fromCodex(rq.r.Header)) && usage.PurposeOf(rq.call.Kind) == "kind:collab_spawn"
 				eg, ems := provider.EffortGroup(rq.p, rq.model, by)
 				rq.ruleAt = ruleKey(eg, rq.r.Header, req)
-				rq.hit = ruleFor(rq.ruleAt, eg, ems, req, agent, rq.ask, "")
+				rq.hit = s.ruleFor(rq.ruleAt, eg, ems, req, agent, rq.ask, "")
 			}
 		}
 	}

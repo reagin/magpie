@@ -18,16 +18,16 @@ func TestModelLadderClimbsPastSiblingAnswers(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	p := provider.Provider{ID: "antigravity", Account: &provider.Account{Agent: "antigravity", User: "seat@example.com"}}
 	sick := candidate{p: p, model: "gemini-3.5-flash-lite", rest: "antigravity#seat"}
 	well := candidate{p: p, model: "gemini-3.8-flash", rest: "antigravity#seat"}
 	t.Cleanup(func() {
 		for _, id := range []string{sick.restKey(), sick.restID(), well.restID()} {
 			clearRest(id)
-			routed.Lock()
-			delete(routed.failures, id)
-			routed.Unlock()
+			s.routed.Lock()
+			delete(s.routed.failures, id)
+			s.routed.Unlock()
 		}
 	})
 	body := []byte(`{"error":{"message":"the reply ended before it was complete","type":"api_error"}}`)
@@ -49,7 +49,7 @@ func TestModelLadderClimbsPastSiblingAnswers(t *testing.T) {
 	}
 	// then the sibling answers, and the sick model fails again each time
 	for i, want := range []time.Duration{2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 10 * time.Minute, 10 * time.Minute} {
-		servedCandidate(well, 1)
+		s.servedCandidate(well, 1)
 		expire()
 		r := s.restAfter(sick, http.StatusBadGateway, http.Header{}, body)
 		if r.Failures != i+2 || !near(time.Until(r.Until), want) {
@@ -66,14 +66,14 @@ func TestModelLadderClimbsPastSiblingAnswers(t *testing.T) {
 			t.Fatalf("failure #%d: the sick model isn't resting", i+2)
 		}
 		// and a sibling's answer doesn't end the model's own rest
-		servedCandidate(well, 1)
+		s.servedCandidate(well, 1)
 		if !resting(sick) {
 			t.Fatalf("failure #%d: a sibling's answer ended the model's rest", i+2)
 		}
 	}
 
 	// its own answer starts it over
-	servedCandidate(sick, 1)
+	s.servedCandidate(sick, 1)
 	if resting(sick) {
 		t.Fatal("still resting after its own answer")
 	}

@@ -37,7 +37,7 @@ func TestGroupSpendsFreeQuotaSoonestToExpireFirst(t *testing.T) {
 	order := func() (string, []candidate, weighing) {
 		cs := []candidate{acct("paid", "pro", "Pro"), acct("workbuddy", "wb1", "Free plan"), acct("workbuddy", "wb2", "Free plan"),
 			acct("minimax-code", "mm", "Free"), acct("qoder-cn", "qoder", "Free")}
-		got, wg := weigh(g, cs, "m", provider.Chat)
+		got, wg := serverOf(t).weigh(g, cs, "m", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User)
@@ -102,7 +102,7 @@ func TestGroupPassesAnAccountThatLosesNothingAtTheReset(t *testing.T) {
 			return candidate{p: provider.Provider{ID: "workbuddy", Account: &provider.Account{Agent: "workbuddy", User: user, Plan: plan}}, model: "glm-5.1", rest: "workbuddy#" + user}
 		}
 		g := provider.Provider{ID: provider.GroupPrefix + "wb", Routing: routing}
-		got, _ := weigh(g, []candidate{acct("a"), acct("b"), acct("c")}, "glm-5.1", provider.Chat)
+		got, _ := serverOf(t).weigh(g, []candidate{acct("a"), acct("b"), acct("c")}, "glm-5.1", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User)

@@ -128,7 +128,7 @@ func TestAgyCLIQuotaRestsTheModelNotTheAccount(t *testing.T) {
 				return candidate{p: provider.PluginForTest("agy-cli", "agy-cli"), model: model, rest: "agy-cli"}
 			}
 			opus, carbon := acct("claude-opus-5-5"), acct("gemini-4-carbon")
-			s := &Server{}
+			s := serverOf(t)
 			r := s.restAfter(opus, http.StatusTooManyRequests, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+said+`"}}`))
 			if r.Why != failQuota || r.By != "resets" || r.Key != opus.restID() || r.Model != opus.model {
 				t.Fatalf("rest: %+v", r)
@@ -156,7 +156,7 @@ func TestAgyCLIQuotaRestsTheModelNotTheAccount(t *testing.T) {
 	} {
 		fresh(t)
 		other := candidate{p: c.p, model: "m", rest: c.p.ID}
-		if r := (&Server{}).restAfter(other, http.StatusTooManyRequests, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+c.said+`"}}`)); r.Key != other.restKey() {
+		if r := serverOf(t).restAfter(other, http.StatusTooManyRequests, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+c.said+`"}}`)); r.Key != other.restKey() {
 			t.Fatalf("%s %q rested %+v, want the account", c.p.ID, c.said, r)
 		}
 	}
@@ -222,7 +222,7 @@ func TestAgyThirdPartyQuotaRestsTheModelUntilItsReset(t *testing.T) {
 			return candidate{p: provider.PluginForTest("agy-cli", "agy-cli"), model: model, rest: "agy-cli"}
 		}
 		opus, gemini := acct("claude-opus-5-5"), acct("gemini-4-carbon")
-		r := (&Server{}).restAfter(opus, http.StatusTooManyRequests, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+said+`"}}`))
+		r := serverOf(t).restAfter(opus, http.StatusTooManyRequests, http.Header{}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+said+`"}}`))
 		if r.Why != failQuota || r.Key != opus.restID() || r.Model != opus.model {
 			t.Fatalf("%q rested %+v, want the model %s", said, r, opus.restID())
 		}
@@ -311,7 +311,7 @@ func TestAgyTUIQuotaRestsTheModelNotTheAccount(t *testing.T) {
 				return candidate{p: provider.PluginForTest("agy-tui", "agy-tui"), model: model, rest: "agy-tui"}
 			}
 			opus, neon := acct("claude-opus-5-5"), acct("gemini-4-neon")
-			r := (&Server{}).restAfter(opus, http.StatusTooManyRequests, http.Header{"Retry-After": {"16913"}}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+said+`"}}`))
+			r := serverOf(t).restAfter(opus, http.StatusTooManyRequests, http.Header{"Retry-After": {"16913"}}, []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"`+said+`"}}`))
 			if r.Why != failQuota || r.Key != opus.restID() || r.Model != opus.model {
 				t.Fatalf("rest: %+v, want the model %s", r, opus.restID())
 			}

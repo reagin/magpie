@@ -119,7 +119,7 @@ func TestOfflineRestsNobody(t *testing.T) {
 	// network
 	t.Run("another gateway heard a reply", func(t *testing.T) {
 		s := setup(t, "http://"+deadB+"/v1", true)
-		(&Server{}).network.heardNet()
+		(&Server{}).network.heardNet() // another gateway
 		_, _, r := ask(t, s)
 		if f := r.Tries[0]; f.Fail != failOffline || f.Rest != nil {
 			t.Fatalf("a's try %+v (dialled %s)", f, asked())

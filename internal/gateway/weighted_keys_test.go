@@ -25,7 +25,7 @@ func TestWeightedKeys(t *testing.T) {
 		restingUntil.Unlock()
 	})
 	pick := func() string {
-		cs := route(p, perKey(p, "m", provider.Chat), "m", provider.Chat)
+		cs := serverOf(t).route(p, perKey(p, "m", provider.Chat), "m", provider.Chat)
 		if len(cs) != 3 {
 			t.Fatalf("%d candidates: %s", len(cs), restsOf(cs))
 		}
@@ -62,7 +62,7 @@ func TestWeightedKeys(t *testing.T) {
 	restingUntil.Unlock()
 	got = map[string]int{}
 	for range 4 * 25 {
-		cs := route(p, perKey(p, "m", provider.Chat), "m", provider.Chat)
+		cs := serverOf(t).route(p, perKey(p, "m", provider.Chat), "m", provider.Chat)
 		cs, _ = restLast(cs, planned{order: make([]Weighed, len(cs))})
 		if cs[len(cs)-1].rest != c {
 			t.Fatalf("the resting key isn't last: %s", restsOf(cs))
@@ -80,7 +80,7 @@ func TestWeightedKeys(t *testing.T) {
 	routes.Forget(p.ID)
 	got = map[string]int{}
 	for i := range 8 * 10 {
-		cs := route(p, perKey(p, "m", provider.Chat), "m", provider.Chat)
+		cs := serverOf(t).route(p, perKey(p, "m", provider.Chat), "m", provider.Chat)
 		k := cs[0]
 		if i%8 == 0 { // every round, one request stays with b
 			for _, x := range cs {

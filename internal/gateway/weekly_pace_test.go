@@ -40,8 +40,9 @@ func TestWeeklyPace(t *testing.T) {
 			{Used: used, Resets: now.Add(in), Span: 7 * 24 * time.Hour},
 		}
 	}
+	gw := serverOf(t)
 	order := func(cs ...candidate) string {
-		got, _ := weigh(p, cs, "gpt-5.6-sol", provider.Chat)
+		got, _ := gw.weigh(p, cs, "gpt-5.6-sol", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User[:1])
@@ -105,7 +106,7 @@ func TestWeeklyPace(t *testing.T) {
 		c.model = "claude-opus-5-5"
 		return c
 	}
-	if got, _ := weigh(p, []candidate{opus("a@x.com"), opus("b@x.com")}, "claude-opus-5-5", provider.Anthropic); got[0].p.Account.User != "b@x.com" {
+	if got, _ := gw.weigh(p, []candidate{opus("a@x.com"), opus("b@x.com")}, "claude-opus-5-5", provider.Anthropic); got[0].p.Account.User != "b@x.com" {
 		t.Fatalf("Opus request goes by the Opus week: %s first", got[0].p.Account.User)
 	}
 	if got := order(acct("b@x.com"), acct("a@x.com")); got != "ab" {
@@ -130,12 +131,12 @@ func TestWeeklyPace(t *testing.T) {
 		c.p.Account.Agent, c.rest = "claude", "claude#"+user
 		return c
 	}
-	if got, _ := weigh(p, []candidate{claude("a@x.com"), claude("b@x.com"), claude("c@x.com")}, "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "c@x.com" {
+	if got, _ := gw.weigh(p, []candidate{claude("a@x.com"), claude("b@x.com"), claude("c@x.com")}, "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "c@x.com" {
 		t.Fatalf("one that learns goes first: %s", got[0].p.Account.User)
 	}
 	// ...and by its pace once its answer has told
 	share["c@x.com"] = week(50, 5*24*time.Hour) // 0.42, behind a's 0.5
-	if got, _ := weigh(p, []candidate{claude("c@x.com"), claude("a@x.com"), claude("b@x.com")}, "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "b@x.com" || got[1].p.Account.User != "a@x.com" {
+	if got, _ := gw.weigh(p, []candidate{claude("c@x.com"), claude("a@x.com"), claude("b@x.com")}, "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "b@x.com" || got[1].p.Account.User != "a@x.com" {
 		t.Fatalf("known, it goes by its pace: %s %s", got[0].p.Account.User, got[1].p.Account.User)
 	}
 	delete(share, "c@x.com")
@@ -197,12 +198,16 @@ func TestWeeklyPace(t *testing.T) {
 	share["b@x.com"] = week(9, 100*time.Hour)  // 0.91
 	share["c@x.com"] = week(17, 100*time.Hour) // 0.83
 	sent := func(c candidate, n float64) {
-		routed.Lock()
-		defer routed.Unlock()
-		if _, had := routed.used[c.restKey()]; !had {
-			t.Cleanup(func() { routed.Lock(); delete(routed.used, c.restKey()); routed.Unlock() })
+		gw.routed.Lock()
+		defer gw.routed.Unlock()
+		if _, had := gw.routed.used[c.restKey()]; !had {
+			t.Cleanup(func() {
+				gw.routed.Lock()
+				delete(gw.routed.used, c.restKey())
+				gw.routed.Unlock()
+			})
 		}
-		routed.used[c.restKey()] = tokenUse{n, now}
+		gw.routed.used[c.restKey()] = tokenUse{n, now}
 	}
 	sent(acct("a@x.com"), 3000)
 	sent(acct("b@x.com"), 2000)
@@ -226,18 +231,18 @@ func TestWeeklyPace(t *testing.T) {
 	sent(key("k1"), 500)
 	sent(key("k2"), 100)
 	kp := provider.Provider{ID: "keys", Routing: provider.Pace}
-	if got, _ := weigh(kp, []candidate{key("k1"), key("k2")}, "gpt-5.6-sol", provider.Chat); got[0].p.ID != "k2" {
+	if got, _ := gw.weigh(kp, []candidate{key("k1"), key("k2")}, "gpt-5.6-sol", provider.Chat); got[0].p.ID != "k2" {
 		t.Fatalf("keys by tokens: %s first", got[0].p.ID)
 	}
 	// a key follows the subscriptions with a week
-	if got, _ := weigh(p, []candidate{key("k2"), acct("a@x.com")}, "gpt-5.6-sol", provider.Chat); got[0].p.Account == nil {
+	if got, _ := gw.weigh(p, []candidate{key("k2"), acct("a@x.com")}, "gpt-5.6-sol", provider.Chat); got[0].p.Account == nil {
 		t.Fatal("a key before a subscription")
 	}
 	// the trace tells the pace and the window it went by, the week's
 	// (20 / 2 h, under what its five hours let through: 90 / 7 / 1 h)
 	share["a@x.com"] = week(40, 5*24*time.Hour)
 	share["b@x.com"] = week(80, 2*time.Hour)
-	got, wg := weigh(p, []candidate{acct("a@x.com"), acct("b@x.com")}, "gpt-5.6-sol", provider.Chat)
+	got, wg := gw.weigh(p, []candidate{acct("a@x.com"), acct("b@x.com")}, "gpt-5.6-sol", provider.Chat)
 	if w := weighed(got[0], p, wg, false, provider.Chat); w.Pace < 9.5 || w.Pace > 10.5 || w.Due == nil || !w.Due.Equal(share["b@x.com"][1].Resets) || w.DueBy != "" {
 		t.Fatalf("the trace: pace %v due %v", w.Pace, w.Due)
 	}
@@ -278,7 +283,7 @@ func TestUnknownCodexAccountIsAsked(t *testing.T) {
 	}
 	for _, routing := range []string{provider.Pace, ""} {
 		p := provider.Provider{ID: "codex", Routing: routing}
-		got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
+		got, _ := serverOf(t).weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
 		if u := got[0].p.Account.User; u != "u07@x.com" {
 			t.Fatalf("routing %q: %s first, the account not known is never asked", routing, u)
 		}
@@ -286,14 +291,14 @@ func TestUnknownCodexAccountIsAsked(t *testing.T) {
 	codex.NoteAnswered("codex", "u07@x.com", now)
 	for _, routing := range []string{provider.Pace, ""} {
 		p := provider.Provider{ID: "codex", Routing: routing}
-		got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
+		got, _ := serverOf(t).weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
 		if u := got[0].p.Account.User; u == "u07@x.com" {
 			t.Fatalf("routing %q: answered a moment ago and still first", routing)
 		}
 	}
 	codex.NoteAnswered("codex", "u07@x.com", now.Add(-codex.LearnAgain-time.Minute))
 	p := provider.Provider{ID: "codex", Routing: provider.Pace}
-	if got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "u07@x.com" {
+	if got, _ := serverOf(t).weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat); got[0].p.Account.User != "u07@x.com" {
 		t.Fatalf("an hour on, not known still, it isn't asked again: %s", got[0].p.Account.User)
 	}
 	// none known (every reading held, or not back yet): the order stands,
@@ -304,7 +309,7 @@ func TestUnknownCodexAccountIsAsked(t *testing.T) {
 	codex.NoteAnswered("codex", "u00@x.com", now) // not to be asked behind the rest
 	for _, routing := range []string{provider.Pace, ""} {
 		p := provider.Provider{ID: "codex", Routing: routing}
-		got, _ := weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
+		got, _ := serverOf(t).weigh(p, slices.Clone(cs), "gpt-5.6-sol", provider.Chat)
 		if u := got[0].p.Account.User; u != "u00@x.com" {
 			t.Fatalf("routing %q, none known: %s first, not the first listed", routing, u)
 		}

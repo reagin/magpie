@@ -94,7 +94,7 @@ func TestKeyOutOfCreditRestsLongerEachTime(t *testing.T) {
 			expire(id)
 			refuse() // 2h
 			// an answer clears the count
-			servedCandidate(key, 1)
+			s.servedCandidate(key, 1)
 			if r := refuse(); r.Failures != 1 || !near(time.Until(r.Until), creditRest) {
 				t.Fatalf("after an answer: %v, failures %d", time.Until(r.Until).Round(time.Second), r.Failures)
 			}

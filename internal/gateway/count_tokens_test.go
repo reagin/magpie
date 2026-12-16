@@ -264,9 +264,10 @@ func TestCountTokensTransportFailover(t *testing.T) {
 					delete(restingUntil.m, id)
 					delete(restingUntil.note, id)
 					restingUntil.Unlock()
-					routed.Lock()
-					delete(routed.failures, id)
-					routed.Unlock()
+					gw := serverOf(t)
+					gw.routed.Lock()
+					delete(gw.routed.failures, id)
+					gw.routed.Unlock()
 				}
 			})
 			if err := provider.Save(p); err != nil {

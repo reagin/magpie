@@ -18,7 +18,6 @@ import (
 // OpenCode Go, answered 502 ECONNRESET, and every turn lost its intent).
 func clsListed(t *testing.T, rules ...provider.Rule) (*Server, *clsUp, *clsUp) {
 	t.Helper()
-	resetClassified(t)
 	s, _, _, c := intented(t, rules...)
 	d := &clsUp{answer: "0"}
 	srv := httptest.NewServer(d)
@@ -56,7 +55,7 @@ func TestClassifierListFailsOver(t *testing.T) {
 	if len(cl.Tried) != 1 || cl.Tried[0].By != "c/cls" || !strings.Contains(cl.Tried[0].Error, "classifier down") {
 		t.Fatalf("tried: %+v", cl.Tried)
 	}
-	if _, _, ok := GroupClassifierFailure("r", ClassifiersKey([]string{"c/cls", "d/cls2"})); ok {
+	if _, _, ok := s.GroupClassifierFailure("r", ClassifiersKey([]string{"c/cls", "d/cls2"})); ok {
 		t.Fatal("a failure said for the group though its second classifier answered")
 	}
 	asked := c.n()
@@ -84,7 +83,7 @@ func TestClassifierListAllFail(t *testing.T) {
 	if !strings.Contains(out, "from kb") || cl.Intent != "refactoring" || cl.Fallback != "previous" || cl.By != "d/cls2" || len(cl.Tried) != 1 {
 		t.Fatalf("both down, an intent before: %s %+v", out, cl)
 	}
-	why, _, ok := GroupClassifierFailure("r", ClassifiersKey([]string{"c/cls", "d/cls2"}))
+	why, _, ok := s.GroupClassifierFailure("r", ClassifiersKey([]string{"c/cls", "d/cls2"}))
 	if !ok || !strings.Contains(why, "c/cls: ") || !strings.Contains(why, "d/cls2: ") {
 		t.Fatalf("the group's failure: %q %v", why, ok)
 	}
@@ -199,10 +198,10 @@ func TestClassifierListWaitsNoMoreThanTheMost(t *testing.T) {
 	if took < 3*time.Second || took > 15*time.Second {
 		t.Fatalf("took %s", took)
 	}
-	classified.Lock()
-	_, restC := classified.failed["c/cls"]
-	_, restD := classified.failed["d/cls2"]
-	classified.Unlock()
+	s.classified.Lock()
+	_, restC := s.classified.failed["c/cls"]
+	_, restD := s.classified.failed["d/cls2"]
+	s.classified.Unlock()
 	if !restC || restD {
 		t.Fatalf("resting: c %v d %v", restC, restD)
 	}

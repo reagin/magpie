@@ -21,7 +21,7 @@ func TestRateLimitBacksOffWhenItComesBack(t *testing.T) {
 	allowances = func(string) map[string]provider.Allowance {
 		return map[string]provider.Allowance{"a@x.com": {{Used: 5, Span: 30 * 24 * time.Hour}}}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "workbuddy", Account: &provider.Account{Agent: "workbuddy", User: "a@x.com"}}, model: "free-model", rest: "workbuddy#a"}
 	id := c.restKey()
 	body := []byte(`{"error":{"message":"Too many requests","type":"rate_limit_error"}}`)
@@ -52,7 +52,7 @@ func TestRateLimitBacksOffWhenItComesBack(t *testing.T) {
 
 	// tried anyway while resting (the last one left, again and again in one
 	// request): it doesn't stretch the rest further
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 	s.restAfter(c, 429, http.Header{}, body)
 	expire()
 	s.restAfter(c, 429, http.Header{}, body) // 2m
@@ -62,20 +62,20 @@ func TestRateLimitBacksOffWhenItComesBack(t *testing.T) {
 	}
 
 	// an answer starts it over
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 	if r := s.restAfter(c, 429, http.Header{}, body); !near(time.Until(r.Until), time.Minute) || r.By != "cooldown" {
 		t.Fatalf("after an answer: %v by %s", time.Until(r.Until), r.By)
 	}
 
 	// the vendor's Retry-After, when longer than the backoff, is what it waits
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 	h := http.Header{}
 	h.Set("Retry-After", "600")
 	if r := s.restAfter(c, 429, h, body); !near(time.Until(r.Until), 10*time.Minute) || r.By != "retry-after" {
 		t.Fatalf("Retry-After 600: %v by %s", time.Until(r.Until), r.By)
 	}
 	// and a reset time in the error, as keepRetry notes it
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 	h = http.Header{}
 	h.Set(resetsHeader, strconv.FormatInt(time.Now().Add(20*time.Minute).Unix(), 10))
 	if r := s.restAfter(c, 429, h, body); !near(time.Until(r.Until), 20*time.Minute) || r.By != "resets" {
@@ -88,5 +88,5 @@ func TestRateLimitBacksOffWhenItComesBack(t *testing.T) {
 	if r := s.restAfter(c, 429, http.Header{}, body); !near(time.Until(r.Until), time.Minute) || r.Failures != 1 {
 		t.Fatalf("long after: %v, %d failures", time.Until(r.Until), r.Failures)
 	}
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 }

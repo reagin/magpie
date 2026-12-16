@@ -320,7 +320,7 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 		took := time.Since(start).Milliseconds() // before what magpie writes down of it (#1939)
 		tried(status, errMsg, fail, rest, used)
 		if status < 400 {
-			servedCandidate(c, used.Input+used.Output)
+			s.servedCandidate(c, used.Input+used.Output)
 		}
 		call.Status, call.Error, call.Fallback = status, errMsg, strings.Join(skipped, "; ")
 		call.Usage = ir.Usage{Input: use.Usage.Input, Output: use.Usage.Output, Served: use.Model}
@@ -458,14 +458,14 @@ func (s *Server) askDecideTries(wait time.Duration, cs []candidate, intents []st
 			break // the wait is spent: the rest are not asked, nor rested
 		}
 		if v, err = s.askJev(context.WithValue(ctx, decideSeat{}, c), wait, c.p, c.model, intents, prev, effort, text); err == nil {
-			servedCandidate(c, 0)
+			s.servedCandidate(c, 0)
 			return v, nil
 		}
 		if errors.As(err, new(classify.IntentFailed)) || errors.As(err, new(classify.EffortFailed)) {
 			// it answered, declining one question: the other's answer
 			// holds, and another key of the same model would be asked
 			// the same words
-			servedCandidate(c, 0)
+			s.servedCandidate(c, 0)
 			return v, err
 		}
 		var refused decideRefused

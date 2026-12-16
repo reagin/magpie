@@ -22,14 +22,14 @@ import (
 // is, so one request's tries don't stretch it. A provider set never to
 // rest after a failure that says nothing of why (RestCapOff) isn't
 // rested, nor its slow starts counted.
-func restSlow(c candidate, now time.Time) (Rest, bool) {
+func (s *Server) restSlow(c candidate, now time.Time) (Rest, bool) {
 	if c.p.NoFailRest() || c.off {
 		return Rest{}, false
 	}
 	id := c.restID()
 	prev, resting := restOf(id)
-	routed.Lock()
-	run := routed.slow[id]
+	s.routed.Lock()
+	run := s.routed.slow[id]
 	if now.Sub(run.at) >= slowForget {
 		run.n = 0
 	}
@@ -37,8 +37,8 @@ func restSlow(c candidate, now time.Time) (Rest, bool) {
 		run.n++
 	}
 	run.at = now
-	routed.slow[id] = run
-	routed.Unlock()
+	s.routed.slow[id] = run
+	s.routed.Unlock()
 	if run.n < slowRests {
 		return Rest{}, false
 	}
@@ -79,14 +79,14 @@ func restSlow(c candidate, now time.Time) (Rest, bool) {
 // request's tries don't climb it; it climbs once a rest is over and the
 // vendor is still overloaded. The run ends when the model answers there
 // (servedCandidate), or overloadForget passes with no overload.
-func restOverload(c candidate, header http.Header, now time.Time) (time.Duration, string, int) {
+func (s *Server) restOverload(c candidate, header http.Header, now time.Time) (time.Duration, string, int) {
 	id := c.restID()
 	prev, resting := restOf(id)
-	routed.Lock()
-	run := routed.overloads[id]
+	s.routed.Lock()
+	run := s.routed.overloads[id]
 	overloadStep(&run, resting && prev.By == "overloaded", now)
-	routed.overloads[id] = run
-	routed.Unlock()
+	s.routed.overloads[id] = run
+	s.routed.Unlock()
 	return overloadRestFor(run, header, now), "overloaded", run.n
 }
 
@@ -126,15 +126,15 @@ var overloadJitter = func() float64 { return 0.8 + 0.4*rand.Float64() }
 // forgetOverload lifts c's overload rest and starts its ladder over:
 // what was overloaded is no longer where c is asked (a Remote magpie
 // saved at another address while a request to it waited, le13ure on X).
-func forgetOverload(c candidate) {
+func (s *Server) forgetOverload(c candidate) {
 	for _, key := range []string{c.restKey(), c.restID()} {
 		if r, ok := restOf(key); ok && overloadRested(r) {
 			clearRest(key)
 		}
 	}
-	routed.Lock()
-	delete(routed.overloads, c.restID())
-	routed.Unlock()
+	s.routed.Lock()
+	delete(s.routed.overloads, c.restID())
+	s.routed.Unlock()
 }
 
 // overloadRested says r is a rest its vendor's overload took

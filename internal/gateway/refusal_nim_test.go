@@ -88,7 +88,7 @@ func TestNIMContentSafetyScreeningIsAPolicyRefusal(t *testing.T) {
 // NIM's 422 screening refusal, as for a 400 one.
 func TestNIMContentSafetyScreeningRestsNobody(t *testing.T) {
 	fresh(t)
-	s := &Server{}
+	s := serverOf(t)
 	p := provider.Provider{ID: "nim", Name: "NVIDIA NIM", Preset: "nvidia", Chat: "https://integrate.api.nvidia.com/v1", Key: "k"}
 	c := candidate{p: p, model: "thinkingmachines/finkling-2-small", rest: p.ID}
 	if r := s.restAfter(c, 422, http.Header{}, []byte(nimScreenedBody)); r.Why != failRefused || r.By != "off" {

@@ -33,7 +33,7 @@ func TestTraceCarriesSmartSortKeys(t *testing.T) {
 	}
 	// the trace's rows in the order Smart put them
 	rows := func(cs ...candidate) ([]string, []Weighed) {
-		got, wg := weigh(p, cs, "hy3", provider.Chat)
+		got, wg := serverOf(t).weigh(p, cs, "hy3", provider.Chat)
 		var ids []string
 		var ws []Weighed
 		for _, c := range got {

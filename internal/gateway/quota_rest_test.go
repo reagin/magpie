@@ -16,7 +16,7 @@ import (
 // and a Codex reset spent lifts its rest out of quota, not one for a rate
 // limit or a failure.
 func TestQuotaRestsUntilItsReset(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	defer func() { allowances = old }()
 	now := time.Now()
@@ -25,7 +25,7 @@ func TestQuotaRestsUntilItsReset(t *testing.T) {
 	acct := func(user string) candidate {
 		return candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: user}}, model: "gpt-5.6-sol", rest: "codex#" + user}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 
 	// ChatGPT's refusal, put in words for the agent, with the headers

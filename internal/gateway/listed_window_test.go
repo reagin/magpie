@@ -12,7 +12,7 @@ import (
 // and usage records name the id the user lists it by
 func TestListedWindowRoutingAndCaps(t *testing.T) {
 	fresh(t)
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	st := settings.Load()
 	st.ModelIDs = map[string]string{
 		"relay/claude-opus-5.5": "openrouter-4o",
@@ -54,7 +54,7 @@ func TestListedWindowRoutingAndCaps(t *testing.T) {
 	for _, model := range []string{"claude-opus-5.5", "openrouter-4o"} {
 		t.Run(model, func(t *testing.T) {
 			spent := cand("spent", model)
-			out, wg := weigh(p, []candidate{spent, cand("room", model)}, model, provider.Chat)
+			out, wg := serverOf(t).weigh(p, []candidate{spent, cand("room", model)}, model, provider.Chat)
 			if out[0].p.Account.User != "room" {
 				t.Errorf("first account = %s, want room", out[0].p.Account.User)
 			}

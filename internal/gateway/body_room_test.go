@@ -251,7 +251,7 @@ func TestBodyRoomFullAnswers503(t *testing.T) {
 	if err := bodyRoom.take(hold, 60<<20); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{}
+	s := serverOf(t)
 	body := `{"model":"m","input":"` + strings.Repeat("x", 30<<20) + `"}`
 	r := httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(body)))
 	ctx, cancel := context.WithCancel(r.Context())

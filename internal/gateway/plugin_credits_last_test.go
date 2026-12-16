@@ -20,7 +20,7 @@ import (
 // eleven accounts' plan credits went unspent toward their reset.
 func TestPluginCreditsAfterTheOthers(t *testing.T) {
 	fresh(t)
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	now := time.Now()
 	reset := now.Add(12 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	month := func(used float64, credits bool) string {
@@ -73,7 +73,7 @@ func TestPluginCreditsAfterTheOthers(t *testing.T) {
 			cs = append(cs, acct(u))
 		}
 		p := provider.Provider{ID: "kiro", Routing: routing}
-		out, wg := weigh(p, cs, "claude-sonnet-4.5", provider.Chat)
+		out, wg := serverOf(t).weigh(p, cs, "claude-sonnet-4.5", provider.Chat)
 		var got []string
 		for _, c := range out {
 			got = append(got, c.p.Account.User)

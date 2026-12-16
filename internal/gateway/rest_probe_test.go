@@ -19,7 +19,7 @@ func probing(t *testing.T, list func(context.Context, provider.Provider) error) 
 	steps, was := restProbeSteps, listForProbe
 	restProbeSteps = []time.Duration{20 * time.Millisecond, 40 * time.Millisecond}
 	listForProbe = list
-	s := &Server{}
+	s := serverOf(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { s.keepProbingRests(ctx); close(done) }()
@@ -52,10 +52,11 @@ func probeKey(t *testing.T, id string) candidate {
 	t.Helper()
 	c := candidate{p: provider.Provider{ID: id, Key: "sk-" + id}, model: "m", rest: id}
 	forget := func() {
-		routed.Lock()
-		delete(routed.failures, c.restKey())
-		delete(routed.failures, c.restID())
-		routed.Unlock()
+		s := serverOf(t)
+		s.routed.Lock()
+		delete(s.routed.failures, c.restKey())
+		delete(s.routed.failures, c.restID())
+		s.routed.Unlock()
 		clearRest(c.restKey())
 		clearRest(c.restID())
 		probeAnswered(c.restKey())
@@ -121,10 +122,10 @@ func TestRestProbeLiftsAKeyBackUp(t *testing.T) {
 		t.Fatalf("failed again right after a probe lifted it, and asked again: %+v", r)
 	}
 	clearRest(c.restKey())
-	served(c.restKey(), c.restKey(), 1)
-	routed.Lock()
-	delete(routed.failures, c.restID())
-	routed.Unlock()
+	s.served(c.restKey(), c.restKey(), 1)
+	s.routed.Lock()
+	delete(s.routed.failures, c.restID())
+	s.routed.Unlock()
 	if r = s.restAfter(c, http.StatusBadGateway, http.Header{}, []byte(outage)); !r.Probed {
 		t.Fatalf("a later outage, after it answered, isn't asked again: %+v", r)
 	}
@@ -157,10 +158,10 @@ func TestRestProbeLeavesOtherRests(t *testing.T) {
 			if tc.acct {
 				c.p.Account = &provider.Account{Agent: "codex", User: "probe@example.com"}
 				t.Cleanup(func() {
-					routed.Lock()
-					delete(routed.failures, c.restKey())
-					delete(routed.failures, c.restID())
-					routed.Unlock()
+					s.routed.Lock()
+					delete(s.routed.failures, c.restKey())
+					delete(s.routed.failures, c.restID())
+					s.routed.Unlock()
 					clearRest(c.restKey())
 					clearRest(c.restID())
 				})
@@ -180,7 +181,7 @@ func TestRestProbeLeavesOtherRests(t *testing.T) {
 // that ends lets go of its keys once the asks under way have ended.
 func TestRestProbeOnlyByARunningLoop(t *testing.T) {
 	c := probeKey(t, "probe-idle")
-	if r := (&Server{}).restAfter(c, http.StatusServiceUnavailable, http.Header{}, []byte(outage)); probeQueued(c.restKey()) {
+	if r := serverOf(t).restAfter(c, http.StatusServiceUnavailable, http.Header{}, []byte(outage)); probeQueued(c.restKey()) {
 		t.Fatalf("queued with no loop: %+v", r)
 	}
 	clearRest(c.restKey())
@@ -196,7 +197,7 @@ func TestRestProbeOnlyByARunningLoop(t *testing.T) {
 		close(ended)
 		return ctx.Err()
 	}
-	s := &Server{}
+	s := serverOf(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { s.keepProbingRests(ctx); close(done) }()
@@ -205,10 +206,10 @@ func TestRestProbeOnlyByARunningLoop(t *testing.T) {
 		defer restProbes.Unlock()
 		return restProbes.asking[s]
 	})
-	routed.Lock()
-	delete(routed.failures, c.restKey())
-	delete(routed.failures, c.restID())
-	routed.Unlock()
+	s.routed.Lock()
+	delete(s.routed.failures, c.restKey())
+	delete(s.routed.failures, c.restID())
+	s.routed.Unlock()
 	if r := s.restAfter(c, http.StatusServiceUnavailable, http.Header{}, []byte(outage)); !r.Probed {
 		t.Fatalf("not asked again: %+v", r)
 	}

@@ -31,7 +31,7 @@ func TestSmartSpendsWorkBuddyCreditsRunningOutFirst(t *testing.T) {
 		return provider.Allowance{l}
 	}
 	order := func(cs ...candidate) string {
-		got, _ := weigh(p, cs, "hy3", provider.Chat)
+		got, _ := serverOf(t).weigh(p, cs, "hy3", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User[:1])
@@ -93,7 +93,7 @@ func TestSmartSpendsCreditsLapsingFirstWhenRenewingTogether(t *testing.T) {
 		return provider.Allowance{l}
 	}
 	order := func(cs ...candidate) string {
-		got, _ := weigh(p, cs, "hy3", provider.Chat)
+		got, _ := serverOf(t).weigh(p, cs, "hy3", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User)
@@ -150,7 +150,7 @@ func TestLeastUsedSpendsWorkBuddyCheckInCreditsAboutToLapse(t *testing.T) {
 		return candidate{p: provider.Provider{ID: "workbuddy", Account: &provider.Account{Agent: "workbuddy", User: user}}, model: "hy3", rest: "workbuddy#" + user}
 	}
 	order := func(cs ...candidate) string {
-		got, _ := weigh(p, cs, "hy3", provider.Chat)
+		got, _ := serverOf(t).weigh(p, cs, "hy3", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User)
@@ -185,7 +185,7 @@ func TestLeastUsedSpendsSmallCheckInRewardSixDaysOut(t *testing.T) {
 	}
 	share["old"] = provider.Allowance{{Used: 50, Amount: 2550, Of: 5100, Unit: "credits", RunsOut: now.Add(6 * 24 * time.Hour), RunsOutLeft: 20}}
 	share["new"] = provider.Allowance{{Used: 20, Amount: 1020, Of: 5100, Unit: "credits", RunsOut: now.Add(200 * 24 * time.Hour), RunsOutLeft: 4080}}
-	got, _ := weigh(p, []candidate{acct("new"), acct("old")}, "hy3", provider.Chat)
+	got, _ := serverOf(t).weigh(p, []candidate{acct("new"), acct("old")}, "hy3", provider.Chat)
 	if got[0].p.Account.User != "old" {
 		t.Fatalf("a small reward ending in 6 days not spent first: %s", got[0].p.Account.User)
 	}

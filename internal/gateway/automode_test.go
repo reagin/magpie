@@ -423,7 +423,7 @@ func TestAutoModeAnsweredOnlyWhereResultsComeBack(t *testing.T) {
 // the beta nor the safeguards, so it isn't refused and asked again; the
 // Claude subscription and Anthropic's API get both.
 func TestAutoModeReviewLeftOffOtherSubscriptions(t *testing.T) {
-	s := &Server{}
+	s := serverOf(t)
 	asked := []string{"dangerous-tool-use-2026-09-03", "interleaved-thinking-2025-05-14"} // as askedBetas splits them
 	body := []byte(`{"model":"claude-sonnet-5","safeguards":[{"type":"dangerous_tool_use"}],"messages":[]}`)
 	for _, c := range []struct {

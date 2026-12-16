@@ -255,7 +255,7 @@ func (y *serveTry) failLast() tryEnd {
 	// requests: alike from two accounts, it is the request's too
 	var words5xx string
 	rq.sameRefusal = false
-	if !plain403 && hw.failed() && !hw.refused && !hw.turnedAway && plainUnavailable(y.c, hw.code(), hw.errBody()) && answeredLately(y.c.p.ID) {
+	if !plain403 && hw.failed() && !hw.refused && !hw.turnedAway && plainUnavailable(y.c, hw.code(), hw.errBody()) && s.answeredLately(y.c.p.ID) {
 		words5xx = refusalWords(hw.code(), hw.errBody())
 	}
 	if alike, others := forbiddenAlike(rq.forbade, y.c, words5xx); (plain403 || words5xx != "") && len(alike) > 0 {
@@ -267,7 +267,7 @@ func (y *serveTry) failLast() tryEnd {
 		// isn't asked again after a moment, as one busy is
 		rq.sameRefusal = words5xx != ""
 		for _, f := range alike {
-			unforbid(f)
+			s.unforbid(f)
 		}
 		rq.forbade = others // each taken back once
 		y.try.Fail = failOther

@@ -25,9 +25,10 @@ import (
 // whose s := &typ{…} they follow). Every use of a variable or a function,
 // tests included, is written as x.v or x.f, x being the *typ in scope
 // there: the receiver of a function made a method, else a variable of
-// type *typ, or of a pointer to a struct with a *typ field (rq.s). A use
-// with none in scope is listed, and nothing is written; so is a function
-// that declares or uses a name s of its own.
+// type *typ, or of a pointer to a struct with a *typ field (rq.s); in a
+// test, where the package keeps one *typ a test (func serverOf(testing.TB)
+// *typ), serverOf(t). A use with none in scope is listed, and nothing is
+// written; so is a function that declares or uses a name s of its own.
 func hold(dir, typ string, vars, funcs []string) {
 	pkg := load(dir)
 	scope := pkg.Types.Scope()
@@ -222,6 +223,9 @@ func hold(dir, typ string, vars, funcs []string) {
 	if len(inits) > 0 {
 		add(newAt, newAt, "\n"+strings.TrimRight(strings.Join(inits, ""), "\n"))
 	}
+	// a test's own Server, where the tests keep one (serverOf)
+	sf, _ := scope.Lookup("serverOf").(*types.Func)
+	testServer := sf != nil && sf.Type().(*types.Signature).Results().Len() == 1 && types.Identical(sf.Type().(*types.Signature).Results().At(0).Type(), ptr)
 	// every use, written x.name
 	for _, f := range pkg.Syntax {
 		for _, d := range f.Decls {
@@ -243,6 +247,11 @@ func hold(dir, typ string, vars, funcs []string) {
 					x = "s"
 				} else {
 					x = holderIn(pkg.Types.Scope(), ptr, id.Pos())
+				}
+				if x == "" && testServer && strings.HasSuffix(pkg.Fset.File(f.Pos()).Name(), "_test.go") {
+					if tb := testIn(pkg.Types.Scope(), id.Pos()); tb != "" {
+						x = "serverOf(" + tb + ")"
+					}
 				}
 				if x == "" {
 					problems = append(problems, fmt.Sprintf("%s: no *%s in %s for %s", pkg.Fset.Position(id.Pos()), typ, fd.Name.Name, id.Name))
@@ -308,6 +317,47 @@ func holderIn(pkgScope *types.Scope, ptr types.Type, pos token.Pos) string {
 	return field
 }
 
+// testIn is the nearest *testing.T, *testing.B or testing.TB in scope at
+// pos, "" when there is none.
+func testIn(pkgScope *types.Scope, pos token.Pos) string {
+	for sc := pkgScope.Innermost(pos); sc != nil && sc != pkgScope; sc = sc.Parent() {
+		for _, vn := range sc.Names() {
+			v, ok := sc.Lookup(vn).(*types.Var)
+			if !ok || v.Pos() > pos {
+				continue
+			}
+			switch v.Type().String() {
+			case "*testing.T", "*testing.B", "testing.TB":
+				return vn
+			}
+		}
+	}
+	return ""
+}
+
+// usesImport is whether f uses the import of path p, named n or, when n
+// is empty, by its package's name: the last element of p, or the one before
+// a major version's (math/rand/v2 is rand), which astutil.UsesImport takes
+// for v2.
+func usesImport(f *ast.File, p, n string) bool {
+	if n == "" {
+		n = path.Base(p)
+		if len(n) > 1 && n[0] == 'v' && strings.Trim(n[1:], "0123456789") == "" {
+			n = path.Base(path.Dir(p))
+		}
+	}
+	used := false
+	ast.Inspect(f, func(x ast.Node) bool {
+		if sel, ok := x.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == n && id.Obj == nil {
+				used = true
+			}
+		}
+		return !used
+	})
+	return used
+}
+
 // holdImports adds needImports to the file when add is set, drops the
 // imports the file no longer uses, and formats it.
 func holdImports(name string, src []byte, add bool) []byte {
@@ -333,7 +383,7 @@ func holdImports(name string, src []byte, add bool) []byte {
 		if im.Name != nil {
 			n = im.Name.Name
 		}
-		if n != "_" && n != "." && !astutil.UsesImport(f, p) {
+		if n != "_" && n != "." && !usesImport(f, p, n) {
 			unused = append(unused, [2]string{n, p})
 		}
 	}

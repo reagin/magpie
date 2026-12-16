@@ -13,7 +13,7 @@ import (
 // not until the month renews 17 days on. With the booster used up, the
 // month counts as full as before (the rest held to its longest).
 func TestKimiKeyOnItsBoosterIsNotRestedToTheMonth(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	now := time.Now()
 	month := now.Add(17 * 24 * time.Hour)
 	windows := func(credits bool) provider.Allowance {
@@ -26,7 +26,7 @@ func TestKimiKeyOnItsBoosterIsNotRestedToTheMonth(t *testing.T) {
 	key := func(k string) candidate {
 		return candidate{p: provider.Provider{ID: "kimi-code", Key: k}, model: "kimi-for-coding", rest: "kimi-code#" + k}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	refused := []byte(`{"error":{"message":"You've reached your usage limit","type":"rate_limit_error"}}`)
 
 	if !key("sk-left").full(now).IsZero() {

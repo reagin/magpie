@@ -25,7 +25,7 @@ func TestRequestBodyRawValuesShareIt(t *testing.T) {
 	sent := gwtest.PromptBody(t.Name())
 	ctx, done := context.WithCancel(context.Background())
 	r := httptest.NewRequest("POST", "/v1/chat/completions", bytes.NewReader(sent)).WithContext(ctx)
-	body, ok := (&Server{}).readRequestBody(httptest.NewRecorder(), r, provider.Chat, 0)
+	body, ok := serverOf(t).readRequestBody(httptest.NewRecorder(), r, provider.Chat, 0)
 	if !ok {
 		t.Fatal("body not read")
 	}

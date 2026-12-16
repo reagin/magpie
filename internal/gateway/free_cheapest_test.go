@@ -53,7 +53,7 @@ func TestGroupSpendsFreeThenCheapest(t *testing.T) {
 		g := provider.Provider{ID: provider.GroupPrefix + "mix", Routing: routing}
 		cs := []candidate{acct("plan-c", "dear", "Pro"), acct("plan-a", "late", "Pro"), acct("workbuddy", "wb", "Free plan"),
 			key, acct("plan-b", "soon", "Pro"), acct("minimax-code", "mm", "Free")}
-		got, wg := weigh(g, cs, "m", provider.Chat)
+		got, wg := serverOf(t).weigh(g, cs, "m", provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, name(c))

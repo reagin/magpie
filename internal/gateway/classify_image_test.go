@@ -154,7 +154,6 @@ func TestClassifyBodyShowsTheThumb(t *testing.T) {
 // The thumbnail is part of the question: an answer kept for one image is
 // not reused for another with the same words.
 func TestClassifyKeyCoversTheThumb(t *testing.T) {
-	resetClassified(t)
 	n := 0
 	ask := func(_ access.Identity, _ string, intents []string, _ classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
@@ -167,7 +166,7 @@ func TestClassifyKeyCoversTheThumb(t *testing.T) {
 		asks   int
 		cached bool
 	}{{a, 1, false}, {a, 1, true}, {b, 2, false}, {"", 3, false}} {
-		_, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, classify.Before{Images: 1, Thumb: c.thumb}, false, "what's wrong here")
+		_, cached, err := serverOf(t).classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, classify.Before{Images: 1, Thumb: c.thumb}, false, "what's wrong here")
 		if err != nil || cached != c.cached || n != c.asks {
 			t.Fatalf("%d: cached %v, %d asks, %v", i, cached, n, err)
 		}

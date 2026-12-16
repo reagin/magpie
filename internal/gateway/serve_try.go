@@ -49,7 +49,7 @@ func (y *serveTry) admit() tryEnd {
 		// (le13ure on X), its overload at the old address
 		// forgotten
 		y.c.p = q
-		forgetOverload(y.c)
+		s.forgetOverload(y.c)
 	}
 	if y.i < len(rq.cands)-1 && lanUnreachable(y.c.p) {
 		// a Remote magpie on a network this computer isn't on now

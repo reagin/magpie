@@ -13,7 +13,7 @@ import (
 // as its rest is over, stops doubling: past the gateway's 10 and 30
 // minutes for a free key that is down for hours, or short of them.
 func TestOwnRestCap(t *testing.T) {
-	s := &Server{}
+	s := serverOf(t)
 	near := func(d, want time.Duration) bool { return restNear(d, want, 5*time.Second) }
 	ladder := func(name string, capMin, status int, body string, want ...time.Duration) {
 		t.Helper()
@@ -58,16 +58,16 @@ func TestRestCapOr(t *testing.T) {
 // says why still rests it as before: a rate limit (magpie's own 30
 // minutes cap), out of quota, its key refused, its model not served.
 func TestRestCapOff(t *testing.T) {
-	s := &Server{}
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "nofail", Key: "k", RestCap: provider.RestCapOff}, model: "m", rest: "nofail#k"}
 	id := c.restKey()
 	t.Cleanup(func() {
 		clearRest(id)
 		clearRest(c.restID())
-		routed.Lock()
-		delete(routed.failures, id)
-		delete(routed.failures, c.restID())
-		routed.Unlock()
+		s.routed.Lock()
+		delete(s.routed.failures, id)
+		delete(s.routed.failures, c.restID())
+		s.routed.Unlock()
 	})
 	fail := `{"error":{"message":"upstream connect error","type":"api_error"}}`
 	for i, status := range []int{500, 502, 503, 504, 520} {
@@ -79,9 +79,9 @@ func TestRestCapOff(t *testing.T) {
 			t.Fatalf("#%d %d: set aside", i+1, status)
 		}
 	}
-	routed.Lock()
-	n := routed.failures[id]
-	routed.Unlock()
+	s.routed.Lock()
+	n := s.routed.failures[id]
+	s.routed.Unlock()
 	if n != 0 {
 		t.Fatalf("%d failures counted", n)
 	}

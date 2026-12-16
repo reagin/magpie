@@ -18,23 +18,8 @@ type classifyResult struct {
 	err    error
 }
 
-func resetClassified(t *testing.T) {
-	t.Helper()
-	reset := func() {
-		classified.Lock()
-		defer classified.Unlock()
-		clear(classified.m)
-		clear(classified.failed)
-		clear(classified.last)
-		clear(classified.group)
-		clear(classified.inflight)
-	}
-	reset()
-	t.Cleanup(reset)
-}
-
 func TestConcurrentClassificationSharesAnswer(t *testing.T) {
-	resetClassified(t)
+	s := serverOf(t) // made outside the bubble
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		results := make(chan classifyResult, 17)
@@ -46,7 +31,7 @@ func TestConcurrentClassificationSharesAnswer(t *testing.T) {
 			return want, nil
 		}
 		run := func() {
-			v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename this package")
+			v, cached, err := s.classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename this package")
 			results <- classifyResult{v, cached, err}
 		}
 		go run()
@@ -73,7 +58,7 @@ func TestConcurrentClassificationSharesAnswer(t *testing.T) {
 		if shared != 16 {
 			t.Fatalf("shared answers = %d, want 16", shared)
 		}
-		v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename this package")
+		v, cached, err := s.classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename this package")
 		if v != want || !cached || err != nil || calls.Load() != 1 {
 			t.Fatalf("completed cache = %+v, %v, %v; calls = %d", v, cached, err, calls.Load())
 		}
@@ -81,7 +66,7 @@ func TestConcurrentClassificationSharesAnswer(t *testing.T) {
 }
 
 func TestConcurrentClassificationDistinctKeys(t *testing.T) {
-	resetClassified(t)
+	s := serverOf(t) // made outside the bubble
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		results := make(chan classifyResult, 7)
@@ -108,7 +93,7 @@ func TestConcurrentClassificationDistinctKeys(t *testing.T) {
 			{t.Name(), []string{"refactoring"}, classify.Before{}, false, "test"},
 		} {
 			go func() {
-				v, cached, err := classifyTurn(ask, access.Identity{}, input.model, input.intents, input.prev, input.effort, input.text)
+				v, cached, err := s.classifyTurn(ask, access.Identity{}, input.model, input.intents, input.prev, input.effort, input.text)
 				results <- classifyResult{v, cached, err}
 			}()
 		}
@@ -136,7 +121,7 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 		{"answer", classify.AnswerError{Err: errors.New("not a number")}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resetClassified(t)
+			s := serverOf(t) // made outside the bubble
 			synctest.Test(t, func(t *testing.T) {
 				release := make(chan struct{})
 				results := make(chan classifyResult, 2)
@@ -151,7 +136,7 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 					return want, nil
 				}
 				run := func() {
-					v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
+					v, cached, err := s.classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
 					results <- classifyResult{v, cached, err}
 				}
 				go run()
@@ -169,13 +154,13 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 					}
 				}
 				if tc.rests {
-					_, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
+					_, cached, err := s.classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
 					if cached || err == nil || !strings.Contains(err.Error(), "not asked again") || calls.Load() != 1 {
 						t.Fatalf("cooldown = %v, %v; calls = %d", cached, err, calls.Load())
 					}
 					time.Sleep(classifyRest + time.Second)
 				}
-				v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
+				v, cached, err := s.classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
 				if v != want || cached || err != nil || calls.Load() != 2 {
 					t.Fatalf("retry = %+v, %v, %v; calls = %d", v, cached, err, calls.Load())
 				}
@@ -185,7 +170,7 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 }
 
 func TestConcurrentClassificationPanicReleasesWaiters(t *testing.T) {
-	resetClassified(t)
+	s := serverOf(t) // made outside the bubble
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		panicked := make(chan any, 1)
@@ -198,11 +183,11 @@ func TestConcurrentClassificationPanicReleasesWaiters(t *testing.T) {
 		}
 		go func() {
 			defer func() { panicked <- recover() }()
-			classifyTurn(ask, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
+			s.classifyTurn(ask, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
 		}()
 		synctest.Wait()
 		go func() {
-			v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
+			v, cached, err := s.classifyTurn(ask, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
 			result <- classifyResult{v, cached, err}
 		}()
 		synctest.Wait()
@@ -218,7 +203,7 @@ func TestConcurrentClassificationPanicReleasesWaiters(t *testing.T) {
 		retry := func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 			return want, nil
 		}
-		v, cached, err := classifyTurn(retry, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
+		v, cached, err := s.classifyTurn(retry, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
 		if v != want || cached || err != nil {
 			t.Fatalf("retry after panic = %+v, %v, %v", v, cached, err)
 		}

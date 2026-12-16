@@ -32,7 +32,7 @@ func TestCommandCodeGoKeySaysWhereItWorks(t *testing.T) {
 		{"/v1/messages", `{"model":"commandcode/m1","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`},
 		{"/v1/responses", `{"model":"commandcode/m1","input":"hi"}`},
 	} {
-		forgetRouting()
+		forgetRouting(serverOf(t))
 		code, body := post(t, q.path, q.body)
 		if code < 400 || !strings.Contains(body, "Go plan doesn't include API access") || !strings.Contains(body, "Plugins › Command Code") {
 			t.Errorf("%s: %d %s", q.path, code, body)

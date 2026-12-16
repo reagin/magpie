@@ -31,7 +31,7 @@ func (s *Server) planPaused(p provider.Provider, model string, from provider.Pro
 		pl.left = append(pl.left, barredOf(barred, q, fallback, from, nil)...)
 		pl.held = append(pl.held, creditsHeld(barred)...)
 		pl.capped = append(pl.capped, capHeldOnly(barred)...)
-		cs, wg := weigh(q, cs, m, from)
+		cs, wg := s.weigh(q, cs, m, from)
 		for i, c := range cs {
 			w := weighed(c, q, wg, fallback, from)
 			w.Turn = i == 0 && goesRound(q.Routing) && len(cs) > 1
@@ -85,7 +85,7 @@ func (s *Server) planPaused(p provider.Provider, model string, from provider.Pro
 				seen[k] = true
 				return false
 			})
-			out = append(out, planFallbackGroup(g, ms, from, &pl)...)
+			out = append(out, s.planFallbackGroup(g, ms, from, &pl)...)
 			continue
 		}
 		fp, fm, ok := provider.ResolveRoute(id)
@@ -154,14 +154,14 @@ func groupsAfter(p provider.Provider, model string, also ...string) (provider.Pr
 // to, its rows added to pl as fallbacks reached through g: the group's
 // keys and accounts in its own order, sunk by its own Sink, those set
 // aside after them.
-func planFallbackGroup(g provider.Group, ms []provider.Member, from provider.Protocol, pl *planned) []candidate {
+func (s *Server) planFallbackGroup(g provider.Group, ms []provider.Member, from provider.Protocol, pl *planned) []candidate {
 	if len(ms) == 0 {
 		return nil
 	}
 	at, leftAt, unlistedAt := len(pl.order), len(pl.left), len(pl.unlistedW)
 	var asides []candidate
 	var wAsides []Weighed
-	out := planLevel(g, ms, 0, from, pl, &asides, &wAsides, []provider.Group{g})
+	out := s.planLevel(g, ms, 0, from, pl, &asides, &wAsides, []provider.Group{g})
 	if peaks(g.Routing) {
 		var order []Weighed
 		out, order = peakBehind(out, pl.order[at:], peakClock(), 0)
@@ -198,17 +198,17 @@ func planFallbackGroup(g provider.Group, ms []provider.Member, from provider.Pro
 // too, within its own order (#2255), before g's Sink orders the whole.
 // A member's fallbacks are not the group's.
 func (s *Server) planGroup(g provider.Group, ms []provider.Member, from provider.Protocol) ([]candidate, planned) {
-	return planGroupAs(g, ms, from, false)
+	return s.planGroupAs(g, ms, from, false)
 }
 
 // planGroupAs is planGroup, dry for a preview (PlanGroup): every pool's
 // strategy, the group's and each member's, orders from its state and
 // changes none of it (weighAs).
-func planGroupAs(g provider.Group, ms []provider.Member, from provider.Protocol, dry bool) ([]candidate, planned) {
+func (s *Server) planGroupAs(g provider.Group, ms []provider.Member, from provider.Protocol, dry bool) ([]candidate, planned) {
 	pl := planned{routing: g.Routing, grouped: true, dry: dry}
 	var asides []candidate
 	var wAsides []Weighed
-	out := planLevel(g, ms, 0, from, &pl, &asides, &wAsides, nil)
+	out := s.planLevel(g, ms, 0, from, &pl, &asides, &wAsides, nil)
 	// a member never another's stand-in goes only where the group's
 	// first, or those before it, are so set too
 	var other bool
@@ -270,7 +270,7 @@ func innerPatience(m provider.Member) int {
 // planLevel orders the models ms of g, a group depth groups down from the
 // one asked for, adding to pl's order as it goes: those set aside and
 // those unlisted it gathers for planGroup to put last.
-func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.Protocol, pl *planned, asides *[]candidate, wAsides *[]Weighed, hold []provider.Group) []candidate {
+func (s *Server) planLevel(g provider.Group, ms []provider.Member, depth int, from provider.Protocol, pl *planned, asides *[]candidate, wAsides *[]Weighed, hold []provider.Group) []candidate {
 	keys := func(m provider.Member) []candidate {
 		cs, aside, left, barred := perKeyBarred(m.Provider, m.Model, from)
 		// a group the member is reached through that is held to some
@@ -357,7 +357,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 					j++
 				}
 				sub := planned{dry: pl.dry}
-				cs := planLevel(m.Via[depth], ms[i:j], depth+1, from, &sub, asides, wAsides, hold)
+				cs := s.planLevel(m.Via[depth], ms[i:j], depth+1, from, &sub, asides, wAsides, hold)
 				cs, sub.order = sinkOwn(m.Via[depth], cs, sub.order, depth+1)
 				pl.left = append(pl.left, sub.left...)
 				pl.capped = append(pl.capped, sub.capped...)
@@ -374,7 +374,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 				// in the group does: weighed as one by the first it
 				// would try, and tried whole in its own order (kchen0x
 				// on X: Antigravity in order inside a Smart group)
-				cs, wg := weighAs(m.Provider, keys(m), m.Model, from, pl.dry)
+				cs, wg := s.weighAs(m.Provider, keys(m), m.Model, from, pl.dry)
 				var order []Weighed
 				for k, c := range cs {
 					w := weighed(c, m.Provider, wg, false, from)
@@ -418,7 +418,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 		if routing == provider.Manual {
 			routing = "" // the member picked, its keys or accounts weighed smartly
 		}
-		weighedHeads, wg := weighAs(provider.Provider{ID: provider.GroupPrefix + g.ID, Routing: routing}, heads, "", from, pl.dry)
+		weighedHeads, wg := s.weighAs(provider.Provider{ID: provider.GroupPrefix + g.ID, Routing: routing}, heads, "", from, pl.dry)
 		var out []candidate
 		for i, c := range weighedHeads {
 			k := at[c.seat()][0]
@@ -454,7 +454,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 				j++
 			}
 			at := len(pl.order)
-			cs := planLevel(m.Via[depth], ms[i:j], depth+1, from, pl, asides, wAsides, hold)
+			cs := s.planLevel(m.Via[depth], ms[i:j], depth+1, from, pl, asides, wAsides, hold)
 			var order []Weighed
 			cs, order = sinkOwn(m.Via[depth], cs, pl.order[at:], depth+1)
 			pl.order = append(pl.order[:at], order...)
@@ -462,7 +462,7 @@ func planLevel(g provider.Group, ms []provider.Member, depth int, from provider.
 			i = j
 			continue
 		}
-		cs, wg := weighAs(m.Provider, keys(m), m.Model, from, pl.dry)
+		cs, wg := s.weighAs(m.Provider, keys(m), m.Model, from, pl.dry)
 		for k, c := range cs {
 			w := weighed(c, m.Provider, wg, false, from)
 			w.Turn = k == 0 && goesRound(m.Provider.Routing) && len(cs) > 1

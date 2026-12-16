@@ -28,7 +28,6 @@ import (
 // it had less than its own wait.
 func TestNestedGroupsShareTheClassifierWait(t *testing.T) {
 	fresh(t)
-	resetClassified(t)
 	was := classifyUnit
 	classifyUnit = 40 * time.Millisecond // 25 seconds are 1s, the 60 together 2.4s
 	t.Cleanup(func() { classifyUnit = was })
@@ -104,11 +103,11 @@ func TestNestedGroupsShareTheClassifierWait(t *testing.T) {
 	}
 	mu.Unlock()
 	// only the classifiers given their whole wait rest for not answering
-	classified.Lock()
-	_, rest1 := classified.failed["c/cls1"]
-	_, rest2 := classified.failed["c/cls2"]
-	_, rest3 := classified.failed["c/cls3"]
-	classified.Unlock()
+	s.classified.Lock()
+	_, rest1 := s.classified.failed["c/cls1"]
+	_, rest2 := s.classified.failed["c/cls2"]
+	_, rest3 := s.classified.failed["c/cls3"]
+	s.classified.Unlock()
 	if !rest1 || !rest2 || rest3 {
 		t.Fatalf("resting: cls1 %v cls2 %v cls3 %v", rest1, rest2, rest3)
 	}
@@ -119,7 +118,6 @@ func TestNestedGroupsShareTheClassifierWait(t *testing.T) {
 // wait, so the next request asks it first again.
 func TestDecisionKeyCutShortIsNotRested(t *testing.T) {
 	fresh(t)
-	resetClassified(t)
 	was := classifyUnit
 	classifyUnit = 20 * time.Millisecond // the 15 seconds unset are 300ms
 	t.Cleanup(func() { classifyUnit = was })

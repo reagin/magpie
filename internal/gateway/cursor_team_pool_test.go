@@ -46,7 +46,7 @@ func TestCursorTeamOtherModelsOutRestsAutoAlone(t *testing.T) {
 			acct := func(model string) candidate {
 				return candidate{p: provider.Provider{ID: "cursor", Account: &provider.Account{Agent: "plugin:cursor", User: "team@x.com"}}, model: model, rest: "cursor"}
 			}
-			s := &Server{}
+			s := serverOf(t)
 
 			auto := acct("auto-smart")
 			if why := failureOf(auto, http.StatusTooManyRequests, body(way.msg)); why != failQuota {

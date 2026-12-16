@@ -81,7 +81,7 @@ func TestShutdownIgnoresAListenerClosedBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := &Server{}
+	s := serverOf(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	start := time.Now()
@@ -129,7 +129,7 @@ func TestShutdownCutsARequestStillAnswering(t *testing.T) {
 		t.Fatal("the request never reached the server")
 	}
 
-	s := &Server{}
+	s := serverOf(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	s.shutdownServer(srv, ctx)

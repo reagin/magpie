@@ -80,7 +80,7 @@ func TestKeysWeighedByTheirWindows(t *testing.T) {
 
 	// smart: b's week renews in a day, a's in six; c used up
 	of["a"], of["b"], of["c"] = week(10, now.Add(6*24*time.Hour)), week(40, now.Add(24*time.Hour)), week(99, now.Add(2*24*time.Hour))
-	got, wg := weigh(p, cs, "gpt-6-astra", provider.Responses)
+	got, wg := serverOf(t).weigh(p, cs, "gpt-6-astra", provider.Responses)
 	if restsOf(got) != "kw#b kw#a kw#c " {
 		t.Fatalf("smart: %s", restsOf(got))
 	}
@@ -91,14 +91,14 @@ func TestKeysWeighedByTheirWindows(t *testing.T) {
 	// least used: by the share
 	p.Routing = provider.LeastUsed
 	of["a"], of["b"], of["c"] = week(60, now.Add(6*24*time.Hour)), week(70, now.Add(24*time.Hour)), week(20, now.Add(2*24*time.Hour))
-	if got := restsOf(route(p, cs, "gpt-6-astra", provider.Responses)); got != "kw#c kw#a kw#b " {
+	if got := restsOf(serverOf(t).route(p, cs, "gpt-6-astra", provider.Responses)); got != "kw#c kw#a kw#b " {
 		t.Fatalf("least used: %s", got)
 	}
 
 	// weekly pace: a has 90% left for 20 hours, b 100% for a week
 	p.Routing = provider.Pace
 	of["a"], of["b"], of["c"] = week(10, now.Add(20*time.Hour)), week(0, now.Add(7*24*time.Hour)), week(99, now.Add(time.Hour))
-	if got := restsOf(route(p, []candidate{key("b"), key("a"), key("c")}, "gpt-6-astra", provider.Responses)); got != "kw#a kw#b kw#c " {
+	if got := restsOf(serverOf(t).route(p, []candidate{key("b"), key("a"), key("c")}, "gpt-6-astra", provider.Responses)); got != "kw#a kw#b kw#c " {
 		t.Fatalf("pace: %s", got)
 	}
 }
@@ -123,7 +123,7 @@ func TestGroupWeighsKeyWindows(t *testing.T) {
 		{p: relay, model: "gpt-6-astra", rest: "sub2api"},
 	}
 	g := provider.Provider{ID: provider.GroupPrefix + "g"}
-	got, wg := weigh(g, heads, "", provider.Responses)
+	got, wg := serverOf(t).weigh(g, heads, "", provider.Responses)
 	if restsOf(got) != "sub2api codex " {
 		t.Fatalf("the key renewing first: %s", restsOf(got))
 	}
@@ -131,7 +131,7 @@ func TestGroupWeighsKeyWindows(t *testing.T) {
 		t.Fatalf("the key's trace: %+v", w)
 	}
 	of["sk-relay"] = week(99, now.Add(24*time.Hour))
-	if got, _ := weigh(g, heads, "", provider.Responses); restsOf(got) != "codex sub2api " {
+	if got, _ := serverOf(t).weigh(g, heads, "", provider.Responses); restsOf(got) != "codex sub2api " {
 		t.Fatalf("the key used up: %s", restsOf(got))
 	}
 }
@@ -149,7 +149,7 @@ func TestKeyOutOfItsWindowRestsUntilReset(t *testing.T) {
 	key := func(k string) candidate {
 		return candidate{p: provider.Provider{ID: "kr", Key: k}, model: "gpt-6-astra", rest: "kr#" + k}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	body := []byte(`{"error":{"message":"api key 7天限额已用完","type":"rate_limit_exceeded"}}`)
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 
@@ -173,10 +173,15 @@ func TestKeyPoolErrorDoesNotRestForWindow(t *testing.T) {
 	of := map[string]provider.Allowance{"sk-pool": week(100, time.Now().Add(3*24*time.Hour))}
 	staled := keyWindows(t, of)
 	c := candidate{p: provider.Provider{ID: "kp", Key: "sk-pool"}, model: "gpt-6-astra", rest: "kp#sk-pool"}
-	forget := func() { routed.Lock(); delete(routed.failures, c.restKey()); routed.Unlock() }
+	forget := func() {
+		gw := serverOf(t)
+		gw.routed.Lock()
+		delete(gw.routed.failures, c.restKey())
+		gw.routed.Unlock()
+	}
 	forget() // its first failure
 	t.Cleanup(forget)
-	r := (&Server{}).restAfter(c, 503, http.Header{}, []byte(`{"error":{"message":"No available accounts","type":"api_error"}}`))
+	r := serverOf(t).restAfter(c, 503, http.Header{}, []byte(`{"error":{"message":"No available accounts","type":"api_error"}}`))
 	if r.Why != failOther || r.By != "backoff" || time.Until(r.Until) > fallbackCooldown {
 		t.Fatalf("pool empty: rests %v by %s (%s)", time.Until(r.Until), r.By, r.Why)
 	}
@@ -222,9 +227,10 @@ func TestKeyBackOnceItsWindowIsNotFull(t *testing.T) {
 	}
 	a, b, c := keys["sk-a"], keys["sk-b"], keys["sk-c"]
 	forget := func() {
-		routed.Lock()
-		delete(routed.failures, c.restKey())
-		routed.Unlock()
+		gw := serverOf(t)
+		gw.routed.Lock()
+		delete(gw.routed.failures, c.restKey())
+		gw.routed.Unlock()
 		for _, k := range keys {
 			clearRest(k.restKey())
 		}
@@ -232,7 +238,7 @@ func TestKeyBackOnceItsWindowIsNotFull(t *testing.T) {
 	forget()
 	t.Cleanup(forget)
 	provider.KeyBalances(context.Background()) // each key's week read: used up
-	s := &Server{}
+	s := serverOf(t)
 	quota := []byte(`{"error":{"message":"api key 7天限额已用完","type":"rate_limit_exceeded"}}`)
 	for _, k := range []candidate{a, b} {
 		if r := s.restAfter(k, 429, http.Header{}, quota); r.Why != failQuota || r.By != "window" {
@@ -318,7 +324,7 @@ func TestRestingKeyReadAgainInAnOrderedGroup(t *testing.T) {
 	// key refuses, whose reading again after it would come before the
 	// limit is raised, and read it unraised
 	provider.KeyBalances(context.Background()) // its card: its week used up
-	s := &Server{}
+	s := serverOf(t)
 	first := func() (string, *Rest) {
 		out, pl := s.planGroup(g, ms, provider.Responses)
 		for i, c := range out {

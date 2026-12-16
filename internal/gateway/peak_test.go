@@ -32,7 +32,7 @@ var utc8 = time.FixedZone("UTC+8", 8*3600)
 // used up; a group In turn, by weight or Manual keeps its order.
 func TestPlanPeakGoesBehindTheSameModelOnAnotherPlan(t *testing.T) {
 	forgetSinks(t)
-	s := &Server{}
+	s := serverOf(t)
 	glm := func(id string) provider.Member {
 		return provider.Member{ID: id + "/glm-5.3", Path: []string{id + "/glm-5.3"}, Model: "glm-5.3",
 			Provider: provider.Provider{ID: id, Preset: "zai", Chat: "https://api.z.ai/api/coding/paas/v4", Key: "k-" + id}}
@@ -121,7 +121,7 @@ func TestPlanPeakGoesBehindTheSameModelOnAnotherPlan(t *testing.T) {
 				t.Fatalf("trace says %v went behind for peak hours, want %v", peaked, c.peaked)
 			}
 			// the preview (PlanGroup) plans the same
-			if dry, _ := planGroupAs(g, c.ms, provider.Chat, true); ids(dry) != c.want {
+			if dry, _ := s.planGroupAs(g, c.ms, provider.Chat, true); ids(dry) != c.want {
 				t.Fatalf("preview order %q, want %q", ids(dry), c.want)
 			}
 		})
@@ -138,7 +138,7 @@ func TestPlanPeakStaysAheadOfAPlanUsedUp(t *testing.T) {
 		return map[string]provider.Allowance{"a@x.com": {{Name: "5h", Used: 100, Span: 5 * time.Hour, Resets: time.Now().Add(time.Hour)}}}
 	}
 	holdPeakClock(t, time.Date(2026, 12, 10, 15, 0, 0, 0, utc8))
-	s := &Server{}
+	s := serverOf(t)
 	ms := []provider.Member{
 		{ID: "z/glm-5.3", Path: []string{"z/glm-5.3"}, Model: "glm-5.3",
 			Provider: provider.Provider{ID: "z", Preset: "zai", Chat: "https://api.z.ai/api/coding/paas/v4", Key: "k-z"}},
@@ -158,7 +158,7 @@ func TestPlanPeakStaysAheadOfAPlanUsedUp(t *testing.T) {
 func TestPlanPeakInAGroupInTheGroup(t *testing.T) {
 	forgetSinks(t)
 	holdPeakClock(t, time.Date(2026, 12, 10, 15, 0, 0, 0, utc8))
-	s := &Server{}
+	s := serverOf(t)
 	mem := func(id string, p provider.Provider, via ...provider.Group) provider.Member {
 		path := []string{}
 		for _, g := range via {
@@ -237,7 +237,7 @@ func TestPlanPeakKeepsACachedConversation(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "glm", Name: "glm", Routing: provider.Ordered, Members: []string{"glm/glm-5.3", "other/glm-5.3"}}); err != nil {
 		t.Fatal(err)
 	}
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	// the test server stands in for Z.ai: the glm provider's plan is in
 	// peak hours while inPeak is
 	inPeak := false

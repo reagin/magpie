@@ -56,7 +56,7 @@ func TestCarriedMinuteLimitRestsAMinute(t *testing.T) {
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
 	clineRestsCleared(t)
-	s := &Server{}
+	s := serverOf(t)
 	p := provider.Provider{ID: "custom", Chat: "https://relay.example/v1", Key: "k"}
 	c := candidate{p: p, model: "gpt-6.1-sol", rest: p.ID}
 	r := s.restAfter(c, 200, nil, []byte(carriedTPM))

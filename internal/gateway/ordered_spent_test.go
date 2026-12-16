@@ -13,7 +13,7 @@ import (
 // not until the week renews; Smart keeps it for when nothing else can take
 // a request, as before. A week used up is out either way (#530).
 func TestOrderedKeepsAnAccountAt98(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	defer func() { allowances = old }()
 	now := time.Now()
@@ -27,7 +27,7 @@ func TestOrderedKeepsAnAccountAt98(t *testing.T) {
 	acct := func(routing, user string) candidate {
 		return candidate{p: provider.Provider{ID: "codex", Routing: routing, Account: &provider.Account{Agent: "codex", User: user}}, model: "gpt-5.6-sol", rest: "codex#" + routing + user}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 
 	if !acct(provider.Ordered, "low@x.com").full(now).IsZero() {

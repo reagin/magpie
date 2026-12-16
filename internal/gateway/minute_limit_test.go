@@ -56,7 +56,7 @@ func TestMinuteLimitRestsAMinute(t *testing.T) {
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
 	clineRestsCleared(t)
-	s := &Server{}
+	s := serverOf(t)
 	body := []byte(`{"error":{"code":429,"message":"Quota exceeded for aiplatform.googleapis.com/generate_content_requests_per_minute_per_project_per_base_model with base model: gemini-2.5-pro. Please submit a quota increase request.","status":"RESOURCE_EXHAUSTED"}}`)
 	for i, h := range []http.Header{{}, {"Retry-After": {"20"}}, {"X-Ratelimit-Reset-Tokens": {"45s"}}} {
 		clineRestsCleared(t)

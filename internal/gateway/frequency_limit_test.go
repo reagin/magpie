@@ -56,7 +56,7 @@ func TestShortResetRestsWhatItSays(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "lan"}, model: "m", rest: "lan#k"}
 	clearRest(c.restKey())
 	t.Cleanup(func() { clearRest(c.restKey()) })

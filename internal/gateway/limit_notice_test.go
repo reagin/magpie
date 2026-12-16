@@ -124,7 +124,7 @@ func TestLimitNoticeWithNoTimeLastsTillAnAnswer(t *testing.T) {
 		t.Fatalf("a refusal naming no time dropped the 2 hours an earlier one named: %+v", n)
 	}
 
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 	if _, ok := noticeOf(t, id); ok {
 		t.Fatal("an answer left the notice")
 	}
@@ -166,11 +166,11 @@ func TestLimitNoticeLiftedAndScoped(t *testing.T) {
 	}
 	other := c
 	other.model = "kimi-k3"
-	servedCandidate(other, 1)
+	s.servedCandidate(other, 1)
 	if _, ok := noticeOf(t, c.restID()); !ok {
 		t.Fatal("another model's answer let the model's notice go")
 	}
-	servedCandidate(c, 1)
+	s.servedCandidate(c, 1)
 	if _, ok := noticeOf(t, c.restID()); ok {
 		t.Fatal("the model's own answer left its notice")
 	}

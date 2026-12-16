@@ -93,7 +93,7 @@ func TestSocketPostReusesTurnBody(t *testing.T) {
 	body := []byte(`{"input":"` + strings.Repeat("x", promptBodyMax) + `"}`)
 	rs := responsesSocket{o: &wire.SocketOrigin{Req: httptest.NewRequest(http.MethodGet, "/v1/responses", nil)}}
 	req := rs.request(context.Background(), body)
-	w, req, unwatch := (&Server{}).watchUnrouted(httptest.NewRecorder(), req, &inflight{})
+	w, req, unwatch := serverOf(t).watchUnrouted(httptest.NewRecorder(), req, &inflight{})
 	defer unwatch()
 	got, _, err := readBoundedRequestBody(w, req, requestLimits{body: int64(len(body))})
 	if err != nil || !bytes.Equal(got, body) {

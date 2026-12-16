@@ -159,14 +159,14 @@ func TestAutoEffortKeepsTheCacheAcrossARestart(t *testing.T) {
 
 	// the restart: the gateway ends (flushSticks, as it does), and what
 	// magpie had in memory is gone
-	flushSticks()
-	turnRules.Lock()
-	turnRules.m = map[string]turnRule{}
-	turnRules.Unlock()
+	s.flushSticks()
+	s.turnRules.Lock()
+	s.turnRules.m = map[string]turnRule{}
+	s.turnRules.Unlock()
 	forgetRulesRead()
-	classified.Lock()
-	classified.m, classified.failed = map[string]classifiedAs{}, map[string]classifyFailure{}
-	classified.Unlock()
+	s.classified.Lock()
+	s.classified.m, s.classified.failed = map[string]classifiedAs{}, map[string]classifyFailure{}
+	s.classified.Unlock()
 	s = New()
 
 	turn(2, "rename the helper", "xhigh", "high", "xhigh") // down: still kept for the cache

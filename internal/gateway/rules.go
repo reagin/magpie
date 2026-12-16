@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
@@ -251,11 +250,6 @@ type turnRule struct {
 	reqs, upAt, downAt int
 }
 
-var turnRules = struct {
-	sync.Mutex
-	m map[string]turnRule // group|conversation → what its turn's rule was
-}{m: map[string]turnRule{}}
-
 // ruleKey is the conversation a group's rules keep a turn's decision for:
 // the agent's session and the conversation's first words (firstWords).
 func ruleKey(g provider.Group, in http.Header, req *Request) string {
@@ -308,8 +302,8 @@ func firstWords(req *Request) string {
 // asked for the effort again — the intents, when its rules have them, are
 // still this group's own routing. It returns nil for a group that decides
 // nothing.
-func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, agent string, ask classifier, pick string) *RuleHit {
-	rl := &ruleLookup{key: key, g: g, ms: ms, req: req, agent: agent, ask: ask, pick: pick}
+func (s *Server) ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, agent string, ask classifier, pick string) *RuleHit {
+	rl := &ruleLookup{s: s, key: key, g: g, ms: ms, req: req, agent: agent, ask: ask, pick: pick}
 	if rl.read() {
 		return rl.r0
 	}
@@ -342,6 +336,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 // it comes to.
 type ruleLookup struct {
 	// what ruleFor was given
+	s     *Server
 	key   string
 	g     provider.Group
 	ms    []provider.Member
@@ -398,9 +393,9 @@ func (rl *ruleLookup) read() bool {
 			break
 		}
 	}
-	turnRules.Lock()
-	rl.tr, rl.had = ruleOf(key) // the file's, after a restart
-	turnRules.Unlock()
+	rl.s.turnRules.Lock()
+	rl.tr, rl.had = rl.s.ruleOf(key) // the file's, after a restart
+	rl.s.turnRules.Unlock()
 	if rl.had && rl.now.Sub(rl.tr.at) > stickKeep {
 		rl.had = false
 	}
@@ -481,9 +476,9 @@ func (rl *ruleLookup) sameTurn() bool {
 				downCost = stepDownCost(membersNamed(tr.use, ms), membersNamed(g.Rules[down].Use, ms), tr, restOfTurn(req, turn, began), now)
 			}
 		}
-		defer noteRules() // once turnRules is let go
-		turnRules.Lock()
-		defer turnRules.Unlock()
+		defer rl.s.noteRules() // once turnRules is let go
+		rl.s.turnRules.Lock()
+		defer rl.s.turnRules.Unlock()
 		switch {
 		case !rl.had || tr.turn != turn && turn > 0:
 			rl.hit.Waits = true
@@ -499,7 +494,7 @@ func (rl *ruleLookup) sameTurn() bool {
 		}
 		if grown, ok := outgrown(g, ctx, rl.hit, rl.q); ok {
 			rl.hit = grown
-			turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, down: tr.down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.downAt}
+			rl.s.turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, down: tr.down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.downAt}
 			return rl.answer(rl.hit)
 		}
 		if up, ok := stepUp(g, ctx, tr, rl.hit, rl.q, steps); ok {
@@ -508,7 +503,7 @@ func (rl *ruleLookup) sameTurn() bool {
 			// before keeps that it was, and moves down no more
 			rl.hit = up
 			rl.hit.Down = tr.down
-			turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, ruleIntent: provider.IntentHard, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: rl.hit.Step, down: tr.down, reqs: tr.reqs + 1, upAt: cmp.Or(tr.upAt, tr.reqs+1), downAt: tr.downAt}
+			rl.s.turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, ruleIntent: provider.IntentHard, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: rl.hit.Step, down: tr.down, reqs: tr.reqs + 1, upAt: cmp.Or(tr.upAt, tr.reqs+1), downAt: tr.downAt}
 			return rl.answer(rl.hit)
 		} else if dn, ok := stepDown(g, ctx, tr, rl.hit, rl.q, steps, down, downCost); ok {
 			// held on the easy rule from here, which a stuck round can
@@ -518,7 +513,7 @@ func (rl *ruleLookup) sameTurn() bool {
 			// requests, instead of spending the strong model's price on
 			// the rest of it; the trace names the latest move, this one
 			rl.hit = dn
-			turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, ruleIntent: provider.IntentEasy, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: tr.step, down: rl.hit.Down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.reqs + 1}
+			rl.s.turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, ruleIntent: provider.IntentEasy, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: tr.step, down: rl.hit.Down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.reqs + 1}
 			return rl.answer(rl.hit)
 		} else if rl.hit.Held && tr.step != nil && (tr.down == nil || tr.ruleIntent == provider.IntentHard) {
 			rl.hit.Step, rl.hit.Down = tr.step, tr.down // moved up earlier in the turn, and held there
@@ -526,12 +521,12 @@ func (rl *ruleLookup) sameTurn() bool {
 			rl.hit.Down = tr.down // moved down earlier in the turn, and held there
 		}
 		if rl.had {
-			if cur, ok := turnRules.m[key]; ok {
+			if cur, ok := rl.s.turnRules.m[key]; ok {
 				cur.at, cur.size = now, size
 				if cur.reqs > 0 {
 					cur.reqs++
 				}
-				turnRules.m[key] = cur
+				rl.s.turnRules.m[key] = cur
 			}
 		}
 		return rl.answer(rl.hit)
@@ -624,12 +619,12 @@ func (rl *ruleLookup) intent() {
 				}
 				prev.Then = len(list) - 1 - i
 				c.By = cl
-				if v, cached, err = classifyTurn(ask, classifierHeld(g, ms, cl), cl, intents, prev, effort, text); !failsOver(err) {
+				if v, cached, err = rl.s.classifyTurn(ask, classifierHeld(g, ms, cl), cl, intents, prev, effort, text); !failsOver(err) {
 					break
 				}
 			}
 			prev.Then = 0
-			classifiedFor(g.ID, list, err)
+			rl.s.classifiedFor(g.ID, list, err)
 			v.Intent = intentOf(v, g) // the group's own sure of an intent (#5101)
 			c.Intent, c.Said, c.Cached, c.Ms = v.Intent, v.Said, cached, int(time.Since(t0).Milliseconds())
 			if !cached {
@@ -698,19 +693,19 @@ func (rl *ruleLookup) decide() {
 			rl.hit.Ended = tr.n
 		}
 	}
-	defer noteRules() // once turnRules is let go
-	turnRules.Lock()
-	defer turnRules.Unlock()
+	defer rl.s.noteRules() // once turnRules is let go
+	rl.s.turnRules.Lock()
+	defer rl.s.turnRules.Unlock()
 	input, answered, hour, cold, by := tr.input, tr.answered, tr.hour, tr.cold, tr.by
-	if cur, ok := turnRules.m[key]; ok {
+	if cur, ok := rl.s.turnRules.m[key]; ok {
 		// answered while the classifier was asked
 		input, answered, hour, cold, by = cur.input, cur.answered, cur.hour, cur.cold, cur.by
 	}
-	turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: input, intent: rl.q.Intent, ruleIntent: ruleIntent, by: by, effort: rl.hit.Pick, wanted: rl.hit.Wanted, answered: answered, size: size, hour: hour, cold: cold, reqs: 1}
-	if len(turnRules.m) > 4096 {
-		for k, tr := range turnRules.m {
+	rl.s.turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: input, intent: rl.q.Intent, ruleIntent: ruleIntent, by: by, effort: rl.hit.Pick, wanted: rl.hit.Wanted, answered: answered, size: size, hour: hour, cold: cold, reqs: 1}
+	if len(rl.s.turnRules.m) > 4096 {
+		for k, tr := range rl.s.turnRules.m {
 			if now.Sub(tr.at) > stickKeep {
-				delete(turnRules.m, k)
+				delete(rl.s.turnRules.m, k)
 			}
 		}
 	}
@@ -1065,15 +1060,15 @@ func (a answeredBy) of(m provider.Member) bool {
 
 // ruleAnswered keeps what the vendor counted a conversation's request as,
 // and who answered it (c), for its next turn's rules to go by.
-func ruleAnswered(key string, u ir.Usage, cold time.Duration, c candidate) {
+func (s *Server) ruleAnswered(key string, u ir.Usage, cold time.Duration, c candidate) {
 	n := u.Input + u.CacheRead + u.CacheWrite
 	if n <= 0 {
 		return
 	}
-	defer noteRules() // once turnRules is let go
-	turnRules.Lock()
-	defer turnRules.Unlock()
-	if tr, ok := ruleOf(key); ok {
+	defer s.noteRules() // once turnRules is let go
+	s.turnRules.Lock()
+	defer s.turnRules.Unlock()
+	if tr, ok := s.ruleOf(key); ok {
 		now := ruleClock()
 		by := answeredBy{model: c.model, effort: c.effort, rest: c.rest, levels: c.levels}
 		switch {
@@ -1085,7 +1080,7 @@ func ruleAnswered(key string, u ir.Usage, cold time.Duration, c candidate) {
 			by.before = &priorAnswer{by: was, at: tr.answered, input: tr.input, cold: tr.cold, hour: tr.hour}
 		}
 		tr.input, tr.answered, tr.hour, tr.cold, tr.by = n, now, tr.hour.after(u, now), cold, by
-		turnRules.m[key] = tr
+		s.turnRules.m[key] = tr
 	}
 }
 
@@ -1347,7 +1342,7 @@ func (s *Server) nestedRules(at string, req *Request, agent string, ask classifi
 		// the outermost pick stands (#4358): a group in the group asked
 		// once one above it has picked only pays for an answer the turn
 		// would throw away
-		h := ruleFor(at, sub, subMs, req, agent, ask, picked)
+		h := s.ruleFor(at, sub, subMs, req, agent, ask, picked)
 		keys = append(keys, at)
 		out = append(out, NestedRule{Group: sub.ID, Name: sub.Name, Rule: h})
 		if h != nil && h.Pick != "" && picked == "" {

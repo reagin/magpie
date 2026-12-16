@@ -124,15 +124,15 @@ func TestRestAfterPolicyRefusal(t *testing.T) {
 		{"words, no code", `{"error":{"type":"invalid_request_error","code":null,"message":"Unsupported value in 'instructions': safety filter: cyber_policy, Daybreak access"}}`, true},
 	} {
 		t.Run(x.name, func(t *testing.T) {
-			s := &Server{}
+			s := serverOf(t)
 			c := candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "refusal-" + strings.ReplaceAll(x.name, " ", "-") + "@x.com"}}, model: "gpt-5.5", rest: "codex#" + x.name}
 			t.Cleanup(func() {
 				clearRest(c.restKey())
 				clearRest(c.restID())
-				routed.Lock()
-				delete(routed.failures, c.restKey())
-				delete(routed.failures, c.restID())
-				routed.Unlock()
+				s.routed.Lock()
+				delete(s.routed.failures, c.restKey())
+				delete(s.routed.failures, c.restID())
+				s.routed.Unlock()
 			})
 			for i := 0; i < 3; i++ {
 				r := s.restAfter(c, 400, http.Header{}, []byte(x.body))
@@ -150,9 +150,9 @@ func TestRestAfterPolicyRefusal(t *testing.T) {
 			if x.rest {
 				return
 			}
-			routed.Lock()
-			n, m := routed.failures[c.restKey()], routed.failures[c.restID()]
-			routed.Unlock()
+			s.routed.Lock()
+			n, m := s.routed.failures[c.restKey()], s.routed.failures[c.restID()]
+			s.routed.Unlock()
 			if n != 0 || m != 0 {
 				t.Fatalf("refusal counted %d account and %d model failures", n, m)
 			}

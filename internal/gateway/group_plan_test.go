@@ -35,7 +35,7 @@ func planOrder(p GroupPlan) string {
 // same, and the request after it goes where it showed, turn after turn.
 func TestGroupPlanIsTheNextRequestsOrder(t *testing.T) {
 	planTrio(t)
-	s := &Server{}
+	s := serverOf(t)
 	for _, routing := range []string{provider.Rotate, provider.Weighted} {
 		g := provider.Group{ID: "trio-" + routing, Name: "Trio", Members: []string{"pa/m", "pb/m", "pc/m"}, Routing: routing,
 			Weights: map[string]int{"pa/m": 2}}
@@ -43,8 +43,8 @@ func TestGroupPlanIsTheNextRequestsOrder(t *testing.T) {
 		t.Cleanup(func() { routes.Forget(provider.GroupPrefix + g.ID) })
 		var firsts []string
 		for range 4 {
-			shown := PlanGroup(g)
-			if again := planOrder(PlanGroup(g)); again != planOrder(shown) {
+			shown := s.PlanGroup(g)
+			if again := planOrder(s.PlanGroup(g)); again != planOrder(shown) {
 				t.Fatalf("%s: shown again, %q then %q: the preview moved the turn", routing, planOrder(shown), again)
 			}
 			cs, _ := s.planGroup(g, provider.MembersOf(g), provider.Chat)
@@ -65,7 +65,7 @@ func TestGroupPlanIsTheNextRequestsOrder(t *testing.T) {
 		}
 		if routing == provider.Weighted {
 			share := map[string]float64{}
-			for _, r := range PlanGroup(g).Rows {
+			for _, r := range s.PlanGroup(g).Rows {
 				share[r.Member] = r.Share
 			}
 			if share["pa/m"] != 0.5 || share["pb/m"] != 0.25 || share["pc/m"] != 0.25 {
@@ -82,10 +82,10 @@ func TestGroupPlanSaysWhatDecides(t *testing.T) {
 	planTrio(t)
 	members := []string{"pa/m", "pb/m", "pc/m"}
 
-	if got := PlanGroup(provider.Group{ID: "fit", Members: members, Routing: provider.SmallFirst}); got.Depends != "fit" || len(got.Rows) != 3 {
+	if got := serverOf(t).PlanGroup(provider.Group{ID: "fit", Members: members, Routing: provider.SmallFirst}); got.Depends != "fit" || len(got.Rows) != 3 {
 		t.Fatalf("fit: %+v", got)
 	}
-	got := PlanGroup(provider.Group{ID: "man", Members: members, Routing: provider.Manual, Pick: "pb/m"})
+	got := serverOf(t).PlanGroup(provider.Group{ID: "man", Members: members, Routing: provider.Manual, Pick: "pb/m"})
 	if got.Depends != "manual" || planOrder(got) != "pb" {
 		t.Fatalf("manual: %q %+v", got.Depends, got.Rows)
 	}
@@ -99,11 +99,11 @@ func TestGroupPlanSaysWhatDecides(t *testing.T) {
 		}
 		return out
 	}})()
-	got = PlanGroup(provider.Group{ID: "plug", Members: members, Routing: "planplug/rev"})
+	got = serverOf(t).PlanGroup(provider.Group{ID: "plug", Members: members, Routing: "planplug/rev"})
 	if got.Depends != "plugin" || planOrder(got) != "pa pb pc" || asked != 0 {
 		t.Fatalf("plugin: %q %q, its strategy asked %d times", got.Depends, planOrder(got), asked)
 	}
-	if got := PlanGroup(provider.Group{ID: "ord", Members: members, Routing: provider.Ordered}); got.Depends != "" || planOrder(got) != "pa pb pc" {
+	if got := serverOf(t).PlanGroup(provider.Group{ID: "ord", Members: members, Routing: provider.Ordered}); got.Depends != "" || planOrder(got) != "pa pb pc" {
 		t.Fatalf("in order: %+v", got)
 	}
 }
@@ -119,7 +119,7 @@ func TestGroupPlanCheapest(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	got := PlanGroup(provider.Group{ID: "cheap", Members: []string{"pa/m", "pb/m", "pc/m"}, Routing: provider.Cheapest})
+	got := serverOf(t).PlanGroup(provider.Group{ID: "cheap", Members: []string{"pa/m", "pb/m", "pc/m"}, Routing: provider.Cheapest})
 	if planOrder(got) != "pb pc pa" {
 		t.Fatalf("cheapest: %q", planOrder(got))
 	}

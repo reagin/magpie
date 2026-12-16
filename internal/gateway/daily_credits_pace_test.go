@@ -34,7 +34,7 @@ func TestDailyCreditsPaceBeforeThoseThatKeep(t *testing.T) {
 	share["c"] = credits(1035, 12100, 95*time.Hour, 135)
 	for _, routing := range []string{provider.Pace, provider.PaceDrain} {
 		p := provider.Provider{ID: "raccoon", Routing: routing, Account: &provider.Account{Agent: agent, User: "b"}}
-		got, _ := weigh(p, []candidate{acct("b"), acct("a"), acct("c")}, model, provider.Chat)
+		got, _ := serverOf(t).weigh(p, []candidate{acct("b"), acct("a"), acct("c")}, model, provider.Chat)
 		var s []string
 		for _, c := range got {
 			s = append(s, c.p.Account.User)

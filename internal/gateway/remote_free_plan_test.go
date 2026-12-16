@@ -61,7 +61,7 @@ func TestRemoteMagpieFreePlanSpentFirst(t *testing.T) {
 	}
 	a, b := member("mac-paid"), member("mac-free")
 	g := provider.Provider{ID: "auto-free", Routing: provider.FreeExpiring}
-	got, wg := weigh(g, []candidate{a, b}, "claude-sonnet-5-5", provider.Anthropic)
+	got, wg := serverOf(t).weigh(g, []candidate{a, b}, "claude-sonnet-5-5", provider.Anthropic)
 	if got[0].p.ID != "mac-free" {
 		t.Errorf("%s first, want the Remote magpie on a free plan", got[0].p.ID)
 	}

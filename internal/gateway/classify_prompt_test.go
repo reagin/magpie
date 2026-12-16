@@ -116,7 +116,7 @@ func TestClassifyKeyCoversThePrompt(t *testing.T) {
 		{"The user writes fiction.", 2, true},
 		{"The user writes code.", 3, false},
 	} {
-		_, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), intents, classify.Before{Prompt: c.prompt}, false, "continue the scene")
+		_, cached, err := serverOf(t).classifyTurn(ask, access.Identity{}, t.Name(), intents, classify.Before{Prompt: c.prompt}, false, "continue the scene")
 		if err != nil || cached != c.cached || n != c.asks {
 			t.Fatalf("%d (%q): cached %v, %d asks, %v; want cached %v, %d asks", i, c.prompt, cached, n, err, c.cached, c.asks)
 		}

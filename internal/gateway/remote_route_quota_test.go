@@ -71,7 +71,7 @@ func TestRemoteMagpiesWeighedByTheirCards(t *testing.T) {
 	a, b := member("mac-a"), member("mac-b")
 	for _, routing := range []string{provider.Pace, ""} {
 		g := provider.Provider{ID: "auto-6708", Routing: routing}
-		got, wg := weigh(g, []candidate{a, b}, "claude-sonnet-5-5", provider.Anthropic)
+		got, wg := serverOf(t).weigh(g, []candidate{a, b}, "claude-sonnet-5-5", provider.Anthropic)
 		if got[0].p.ID != "mac-b" {
 			t.Errorf("routing %q: %s first, want mac-b", routing, got[0].p.ID)
 		}

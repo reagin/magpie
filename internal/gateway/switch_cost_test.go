@@ -107,32 +107,33 @@ func TestRuleAnsweredKeepsWhoBefore(t *testing.T) {
 	ruleClock = func() time.Time { return now }
 	t.Cleanup(func() { ruleClock = time.Now })
 	key := "test|before"
-	turnRules.Lock()
-	turnRules.m[key] = turnRule{use: "a/small", n: 2, at: at}
-	turnRules.Unlock()
+	s := serverOf(t)
+	s.turnRules.Lock()
+	s.turnRules.m[key] = turnRule{use: "a/small", n: 2, at: at}
+	s.turnRules.Unlock()
 	t.Cleanup(func() {
-		turnRules.Lock()
-		delete(turnRules.m, key)
-		turnRules.Unlock()
+		s.turnRules.Lock()
+		delete(s.turnRules.m, key)
+		s.turnRules.Unlock()
 	})
 	get := func() turnRule {
-		turnRules.Lock()
-		defer turnRules.Unlock()
-		return turnRules.m[key]
+		s.turnRules.Lock()
+		defer s.turnRules.Unlock()
+		return s.turnRules.m[key]
 	}
 	small, big := candidate{model: "small", rest: "a"}, candidate{model: "big", rest: "b"}
-	ruleAnswered(key, ir.Usage{Input: 100, CacheRead: 20_000}, 0, small)
+	s.ruleAnswered(key, ir.Usage{Input: 100, CacheRead: 20_000}, 0, small)
 	if tr := get(); tr.by.model != "small" || tr.by.before != nil {
 		t.Fatalf("first answer: %+v", tr.by)
 	}
 	now = now.Add(time.Minute)
-	ruleAnswered(key, ir.Usage{Input: 21_000}, 0, big)
+	s.ruleAnswered(key, ir.Usage{Input: 21_000}, 0, big)
 	tr := get()
 	if p := tr.by.before; tr.by.model != "big" || p == nil || p.by.model != "small" || p.input != 20_100 || !p.at.Equal(at) || p.by.before != nil {
 		t.Fatalf("moved to big: %+v %+v", tr.by, p)
 	}
 	now = now.Add(time.Minute)
-	ruleAnswered(key, ir.Usage{Input: 100, CacheRead: 21_000}, 0, big)
+	s.ruleAnswered(key, ir.Usage{Input: 100, CacheRead: 21_000}, 0, big)
 	if p := get().by.before; p == nil || p.by.model != "small" || p.input != 20_100 {
 		t.Fatalf("big again: %+v", p)
 	}

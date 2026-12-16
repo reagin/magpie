@@ -145,7 +145,7 @@ type groupJSON struct {
 	// a group magpie found, group/<id> for any other
 	Ref string `json:"ref"`
 	// ClassifierFailed: its classifier couldn't say the last time this
-	// group asked it, and why (gateway.GroupClassifierFailure), which its
+	// group asked it, and why (Server.GroupClassifierFailure), which its
 	// card says (#1929): otherwise only each request's details did
 	ClassifierFailed *classifierFailedJSON `json:"classifierFailed,omitempty"`
 	// Deciding: how long its classifier kept its turns waiting over the
@@ -171,9 +171,15 @@ type classifierFailedJSON struct {
 	At    time.Time `json:"at"`
 }
 
-// classifierFailure is gateway.GroupClassifierFailure, which a test stands
-// in for
-var classifierFailure = gateway.GroupClassifierFailure
+// classifierFailure is the served gateway's GroupClassifierFailure, none
+// before it serves, which a test stands in for
+var classifierFailure = func(group, model string) (string, time.Time, bool) {
+	gw := served.Load()
+	if gw == nil {
+		return "", time.Time{}, false
+	}
+	return gw.GroupClassifierFailure(group, model)
+}
 
 // groupDeciding is gateway.GroupDeciding, which a test stands in for
 var groupDeciding = gateway.GroupDeciding

@@ -41,7 +41,7 @@ func TestOrderedGroupGivesTheConversationBackToItsFirstMember(t *testing.T) {
 			sticks.Lock()
 			sticks.m = map[string]stick{}
 			sticks.Unlock()
-			forgetRouting()
+			forgetRouting(serverOf(t))
 			key := &downThenUp{cacheWriter: cacheWriter{wrote: 3000}, down: c.keyFails}
 			ku := httptest.NewServer(key)
 			t.Cleanup(ku.Close)

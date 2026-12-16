@@ -27,17 +27,17 @@ func restsOf(cs []candidate) string {
 }
 
 func TestRouting(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	cs := []candidate{{rest: "r#a"}, {rest: "r#b"}, {rest: "r#c"}}
 	p := provider.Provider{ID: "r"}
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "r#a r#b r#c " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "r#a r#b r#c " {
 		t.Fatalf("smart: %s", got)
 	}
 
 	p.Routing = provider.Rotate
 	var firsts string
 	for range 4 {
-		firsts += route(p, cs, "m", provider.Chat)[0].rest + " "
+		firsts += serverOf(t).route(p, cs, "m", provider.Chat)[0].rest + " "
 	}
 	if firsts != "r#a r#b r#c r#a " {
 		t.Fatalf("in turn: %s", firsts)
@@ -47,15 +47,15 @@ func TestRouting(t *testing.T) {
 	}
 
 	p.Routing = provider.Ordered
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "r#a r#b r#c " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "r#a r#b r#c " {
 		t.Fatalf("in order: %s", got)
 	}
 
 	p.ID, p.Routing = "u", provider.LeastUsed
 	cs = []candidate{{rest: "u#a"}, {rest: "u#b"}, {rest: "u#c"}}
-	served("u#a", "u#a", 5000)
-	served("u#c", "u#c", 10)
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "u#b u#c u#a " {
+	serverOf(t).served("u#a", "u#a", 5000)
+	serverOf(t).served("u#c", "u#c", 10)
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "u#b u#c u#a " {
 		t.Fatalf("least used: %s", got)
 	}
 }
@@ -79,7 +79,7 @@ func TestRoutingKeepsModelAllowancesSeparate(t *testing.T) {
 			if reverse {
 				cs[0], cs[1] = cs[1], cs[0]
 			}
-			got, wg := weigh(p, cs, "group/mixed", provider.Chat)
+			got, wg := serverOf(t).weigh(p, cs, "group/mixed", provider.Chat)
 			if got[0].model != "grok-4.7-xhigh-fast" {
 				t.Errorf("routing %q, reverse %v: exhausted model goes first: %s", routing, reverse, got[0].model)
 			}
@@ -100,7 +100,7 @@ func TestRoutingKeepsModelAllowancesSeparate(t *testing.T) {
 // Smart routing keeps the first while it has quota to spare, then goes to
 // whichever has the most; a failure rests as long as it says.
 func TestSmartRouting(t *testing.T) {
-	forgetRouting()
+	forgetRouting(serverOf(t))
 	old := allowances
 	defer func() { allowances = old }()
 	one := func(used float64, resets time.Time) provider.Allowance {
@@ -114,11 +114,11 @@ func TestSmartRouting(t *testing.T) {
 	acct := func(user string) candidate { return acctFor(user, "m") }
 	p := provider.Provider{ID: "s", Account: &provider.Account{Agent: "x"}}
 	cs := []candidate{acct("a"), acct("b"), acct("c")}
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "s#a s#b s#c " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "s#a s#b s#c " {
 		t.Fatalf("all fine: %s", got)
 	}
 	share["a"], share["b"] = one(99, time.Time{}), one(93, time.Time{})
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "s#c s#b s#a " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "s#c s#b s#a " {
 		t.Fatalf("a used up, b low: %s", got)
 	}
 
@@ -134,13 +134,13 @@ func TestSmartRouting(t *testing.T) {
 		"f": one(99, now.Add(-time.Hour)), // used up, but that has renewed since
 	}
 	cs = []candidate{acct("a"), acct("b"), acct("c"), acct("d"), acct("e"), acct("f")}
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "s#b s#d s#a s#c s#f s#e " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "s#b s#d s#a s#c s#f s#e " {
 		t.Fatalf("by reset: %s", got)
 	}
 	// minutes apart is the same hour: the order given stays
 	share["a"] = one(5, share["b"][0].Resets.Truncate(time.Hour).Add(time.Minute))
 	share["b"] = one(70, share["b"][0].Resets.Truncate(time.Hour).Add(2*time.Minute))
-	if got := restsOf(route(p, cs, "m", provider.Chat)[:2]); got != "s#a s#b " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)[:2]); got != "s#a s#b " {
 		t.Fatalf("same hour: %s", got)
 	}
 
@@ -162,7 +162,7 @@ func TestSmartRouting(t *testing.T) {
 		"c": both(3*time.Hour, 2*day+time.Minute),
 	}
 	cs = []candidate{acct("a"), acct("b"), acct("c")}
-	if got := restsOf(route(p, cs, "m", provider.Chat)); got != "s#c s#b s#a " {
+	if got := restsOf(serverOf(t).route(p, cs, "m", provider.Chat)); got != "s#c s#b s#a " {
 		t.Fatalf("week, then five hours: %s", got)
 	}
 
@@ -173,7 +173,7 @@ func TestSmartRouting(t *testing.T) {
 	}
 	for _, c := range []struct{ model, want string }{{"claude-opus-5-5", "s#b s#a "}, {"claude-sonnet-5", "s#a s#b "}} {
 		cs = []candidate{acctFor("a", c.model), acctFor("b", c.model)}
-		if got := restsOf(route(p, cs, c.model, provider.Chat)); got != c.want {
+		if got := restsOf(serverOf(t).route(p, cs, c.model, provider.Chat)); got != c.want {
 			t.Fatalf("%s: %s", c.model, got)
 		}
 	}
@@ -206,7 +206,7 @@ func TestSmartRouting(t *testing.T) {
 		}
 	}
 
-	s := &Server{}
+	s := serverOf(t)
 	until := func(id string) time.Duration {
 		restingUntil.Lock()
 		defer restingUntil.Unlock()
@@ -232,7 +232,7 @@ func TestSmartRouting(t *testing.T) {
 	if until("t#credit") != creditRest || until("t#rate") != 5*time.Minute || until("t#fail") != 2*time.Minute {
 		t.Fatalf("rests: %v %v %v", until("t#credit"), until("t#rate"), until("t#fail"))
 	}
-	served("t#fail", "t#fail", 1)
+	s.served("t#fail", "t#fail", 1)
 	s.restAfter(key("t#fail"), 500, http.Header{}, nil)
 	if until("t#fail") != time.Minute {
 		t.Fatalf("answering again starts over: %v", until("t#fail"))
@@ -302,7 +302,7 @@ func TestUnknownClaudeGoesFirst(t *testing.T) {
 	}
 	p := provider.Provider{ID: "g"}
 	cs := []candidate{acct("codex", "k"), acct("x", "u"), acct("claude", "c")}
-	got, wg := weigh(p, cs, "m", provider.Anthropic)
+	got, wg := serverOf(t).weigh(p, cs, "m", provider.Anthropic)
 	if s := restsOf(got); s != "g#c g#k g#u " {
 		t.Fatalf("order: %s", s)
 	}
@@ -339,15 +339,15 @@ func TestSmartFiveHoursAlone(t *testing.T) {
 		return candidate{p: provider.Provider{Account: &provider.Account{Agent: "x", User: user}}, model: "m", rest: "s#" + user}
 	}
 	p := provider.Provider{ID: "s", Account: &provider.Account{Agent: "x"}}
-	if got := restsOf(route(p, []candidate{acct("w"), acct("e")}, "m", provider.Chat)); got != "s#e s#w " {
+	if got := restsOf(serverOf(t).route(p, []candidate{acct("w"), acct("e")}, "m", provider.Chat)); got != "s#e s#w " {
 		t.Fatalf("five hours not started, ahead of a week in two days: %s", got)
 	}
 	share["e"] = provider.Allowance{{Used: 40, Resets: now.Add(3 * time.Hour), Span: five}}
-	if got := restsOf(route(p, []candidate{acct("w"), acct("e")}, "m", provider.Chat)); got != "s#e s#w " {
+	if got := restsOf(serverOf(t).route(p, []candidate{acct("w"), acct("e")}, "m", provider.Chat)); got != "s#e s#w " {
 		t.Fatalf("five hours started, ahead of a week in two days: %s", got)
 	}
 	share["w"] = weekly(time.Hour)
-	if got := restsOf(route(p, []candidate{acct("e"), acct("w")}, "m", provider.Chat)); got != "s#w s#e " {
+	if got := restsOf(serverOf(t).route(p, []candidate{acct("e"), acct("w")}, "m", provider.Chat)); got != "s#w s#e " {
 		t.Fatalf("a week renewing within the hour first: %s", got)
 	}
 }
@@ -370,7 +370,7 @@ func TestModelCoolingDownRestsTheModelOnly(t *testing.T) {
 	key := func(model string) candidate {
 		return candidate{p: provider.Provider{ID: "relay", Key: "sk-relay"}, model: model, rest: "relay"}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	header := http.Header{}
 	header.Set("Retry-After", "3597")
 	for _, tc := range []struct {

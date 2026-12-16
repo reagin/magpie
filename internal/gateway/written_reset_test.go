@@ -156,7 +156,7 @@ func TestWrittenResetRestsUntilThen(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	acct := func(id, user, model string) candidate {
 		return candidate{p: provider.Provider{ID: id, Account: &provider.Account{Agent: id, User: user}}, model: model, rest: id + "#" + user}
 	}
@@ -233,7 +233,7 @@ func TestMonthlyWrittenResetRestsTheMonth(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "ark-plan"}, model: "deepseek-v4.1-flash", rest: "ark-plan#k"}
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 	for _, back := range []time.Duration{3*24*time.Hour + 7*time.Hour, 9*24*time.Hour + 12*time.Hour} {
@@ -285,7 +285,7 @@ func TestRateLimitBelievesItsReset(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "r@x.com"}}, model: "gpt-5.6-sol", rest: "codex#r"}
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 
@@ -418,7 +418,7 @@ func TestRateLimitedModelListedUnderAccount(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	acct := func(id, user, model string) candidate {
 		return candidate{p: provider.Provider{ID: id, Account: &provider.Account{Agent: id, User: user}}, model: model, rest: id + "#" + user}
 	}
@@ -483,7 +483,7 @@ func TestBracketedResetRestsTheModelRateLimited(t *testing.T) {
 	old := allowances
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
-	s := &Server{}
+	s := serverOf(t)
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 	back := 5*time.Hour + 13*time.Minute
 	until := time.Now().Add(back).In(time.FixedZone("", 8*3600)).Format("2006-01-02 15:04:05")

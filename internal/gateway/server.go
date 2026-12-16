@@ -253,6 +253,37 @@ type Server struct {
 		sync.Mutex
 		m map[string]bool
 	}
+
+	classified struct {
+		sync.Mutex
+		m      map[string]classifiedAs
+		failed map[string]classifyFailure // classifier model → its last failure
+		// last: classifier model → why it couldn't say when last asked, an
+		// answer that wasn't one among them; gone once it answers
+		// (ClassifierFailure, #1929)
+		last map[string]classifyFailure
+		// group: routing group id → why its classifier couldn't say when that
+		// group last asked it; gone once it answers that group
+		// (GroupClassifierFailure)
+		group    map[string]groupFailure
+		inflight map[string]*classifyCall
+	}
+
+	routed struct {
+		sync.Mutex
+		used     map[string]tokenUse // candidate restKey → tokens it served
+		failures map[string]int      // candidate restKey → failures since it last answered
+		slow     map[string]slowRun  // candidate restID → its slow starts since it last answered (restSlow)
+		// candidate restID → its overloads in a row since it last answered
+		// (restOverload)
+		overloads map[string]slowRun
+		answered  map[string]time.Time // provider ID → when one of its candidates last answered (answeringLately)
+	}
+
+	turnRules struct {
+		sync.Mutex
+		m map[string]turnRule // group|conversation → what its turn's rule was
+	}
 }
 
 // New makes a gateway.
@@ -274,6 +305,17 @@ func New() *Server {
 		debug:         os.Getenv("MAGPIE_DEBUG") != "",
 		sightFile:     sightsPath(),
 	}
+	s.classified.m = map[string]classifiedAs{}
+	s.classified.failed = map[string]classifyFailure{}
+	s.classified.last = map[string]classifyFailure{}
+	s.classified.group = map[string]groupFailure{}
+	s.classified.inflight = map[string]*classifyCall{}
+	s.routed.used = map[string]tokenUse{}
+	s.routed.failures = map[string]int{}
+	s.routed.slow = map[string]slowRun{}
+	s.routed.overloads = map[string]slowRun{}
+	s.routed.answered = map[string]time.Time{}
+	s.turnRules.m = map[string]turnRule{}
 	s.overflowLearned.m = map[string]map[string]refusedLong{}
 	s.refusedSeals.m = map[string]sealsRefused{}
 	s.sealedWho.m = map[[sha256.Size]byte]sealing{}
@@ -442,7 +484,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 		s.subscription.abortAll()
 		close(s.sessionsSaved)
 		provider.FlushServed() // what answered last, kept for the next start and the CLI
-		flushSticks()          // who answered which conversation, for the next start or the magpie handed over to
+		s.flushSticks()        // who answered which conversation, for the next start or the magpie handed over to
 		redact.FlushSent()     // how each text sent was masked, so the next start sends it the same
 		// the MCP servers the hub started end with the gateway
 		mcpserver.StopHub()

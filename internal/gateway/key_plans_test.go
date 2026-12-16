@@ -23,9 +23,10 @@ func TestKeyPlansEachToItsOwnEndpoint(t *testing.T) {
 	restingUntil.Lock()
 	restingUntil.m, restingUntil.note = map[string]time.Time{}, map[string]Rest{}
 	restingUntil.Unlock()
-	routed.Lock()
-	routed.failures = map[string]int{}
-	routed.Unlock()
+	gw := serverOf(t)
+	gw.routed.Lock()
+	gw.routed.failures = map[string]int{}
+	gw.routed.Unlock()
 	home := map[string]string{"k-coding": "/api/coding/v3", "k-api": "/api/v3", "k-agent": "/api/plan/v3"}
 	var mu sync.Mutex
 	var seen []string

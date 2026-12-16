@@ -249,7 +249,7 @@ func (y *serveTry) answered() tryEnd {
 			}
 		}
 	} else if rq.call.Status < 400 {
-		servedCandidate(y.c, rq.call.Usage.Input+rq.call.Usage.Output+rq.call.Usage.CacheRead+rq.call.Usage.CacheWrite)
+		s.servedCandidate(y.c, rq.call.Usage.Input+rq.call.Usage.Output+rq.call.Usage.CacheRead+rq.call.Usage.CacheWrite)
 		// a thinking reply that went on to an answer is one more in the
 		// row that trusts the member's reasoning as it comes
 		// (holdsThinking, #4512); one whose filter's content_filter
@@ -274,10 +274,10 @@ func (y *serveTry) answered() tryEnd {
 		// only it can read (#2271)
 		rq.sealedBy = &y.c
 		if rq.hit != nil && !rq.hit.Compact {
-			ruleAnswered(rq.ruleAt, rq.call.Usage, coldAfter(y.c.p), y.c)
+			s.ruleAnswered(rq.ruleAt, rq.call.Usage, coldAfter(y.c.p), y.c)
 		}
 		for _, at := range rq.nestedAt {
-			ruleAnswered(at, rq.call.Usage, coldAfter(y.c.p), y.c)
+			s.ruleAnswered(at, rq.call.Usage, coldAfter(y.c.p), y.c)
 		}
 	} else if hw.refused {
 		y.try.Fail = failRefused

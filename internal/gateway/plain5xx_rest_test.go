@@ -94,9 +94,9 @@ func TestPlain5xxOnTwoMatesRestsNeither(t *testing.T) {
 					t.Fatalf("%s resting %v, want %v; tried %v; tries %+v", w, ok, want, tried, r.Tries)
 				}
 				if !ok {
-					routed.Lock()
-					f := routed.failures[w]
-					routed.Unlock()
+					s.routed.Lock()
+					f := s.routed.failures[w]
+					s.routed.Unlock()
 					if f != 0 {
 						t.Fatalf("%s still counts %d failures", w, f)
 					}

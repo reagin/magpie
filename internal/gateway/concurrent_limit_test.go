@@ -124,8 +124,8 @@ func TestConcurrentLimitIsRateNotQuota(t *testing.T) {
 }
 
 func TestConcurrentLimit403RestsAsRateNotQuota(t *testing.T) {
-	forgetRouting()
-	s := &Server{}
+	forgetRouting(serverOf(t))
+	s := serverOf(t)
 	c := candidate{
 		p:     provider.Provider{ID: "kimi-a", Name: "Kimi Code", Preset: "kimi-code-cn"},
 		model: "kimi-k3.1-pro",

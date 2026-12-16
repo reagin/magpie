@@ -36,7 +36,7 @@ func TestWeekLowIsSpentBeforeItsReset(t *testing.T) {
 		name := map[string]string{provider.Pace: "pace", "": "smart"}[routing]
 		p := provider.Provider{ID: "codex", Routing: routing, Account: &provider.Account{Agent: "codex", User: "b@x.com"}}
 		order := func() (string, []Weighed) {
-			got, wg := weigh(p, []candidate{acct("b@x.com"), acct("a@x.com")}, "gpt-5.6-sol", provider.Chat)
+			got, wg := serverOf(t).weigh(p, []candidate{acct("b@x.com"), acct("a@x.com")}, "gpt-5.6-sol", provider.Chat)
 			var s []string
 			var ws []Weighed
 			for _, c := range got {
@@ -80,7 +80,7 @@ func TestWeekLowIsSpentBeforeItsReset(t *testing.T) {
 	// the trace doesn't call it kept with those with room
 	p := provider.Provider{ID: "codex", Routing: provider.LeastUsed, Account: &provider.Account{Agent: "codex", User: "b@x.com"}}
 	share["a@x.com"] = plan(20, 91, 3*time.Hour)
-	got, wg := weigh(p, []candidate{acct("a@x.com"), acct("b@x.com")}, "gpt-5.6-sol", provider.Chat)
+	got, wg := serverOf(t).weigh(p, []candidate{acct("a@x.com"), acct("b@x.com")}, "gpt-5.6-sol", provider.Chat)
 	if got[0].p.Account.User != "b@x.com" {
 		t.Fatalf("least used: %s first, want b", got[0].p.Account.User)
 	}
@@ -118,7 +118,7 @@ func TestOpenCodeGoMonthAt90IsSpentByPace(t *testing.T) {
 		return candidate{p: provider.Provider{ID: "opencode-go", Key: k}, model: "deepseek-v4.1-flash", rest: "opencode-go#" + k}
 	}
 	p := provider.Provider{ID: "opencode-go", Routing: provider.PaceDrain}
-	got, wg := weigh(p, []candidate{key("a"), key("b"), key("c")}, "deepseek-v4.1-flash", provider.Chat)
+	got, wg := serverOf(t).weigh(p, []candidate{key("a"), key("b"), key("c")}, "deepseek-v4.1-flash", provider.Chat)
 	if s := restsOf(got); s != "opencode-go#b opencode-go#a opencode-go#c " {
 		t.Fatalf("order %s, want b a c", s)
 	}

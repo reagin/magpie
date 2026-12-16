@@ -41,7 +41,7 @@ func TestSmartSpendsAWeekTheMonthCantWait(t *testing.T) {
 
 	// as reported: 18,372 of the month left, four weeks to carry it
 	of["ark-key"] = agentPlan(1628, 1628, now.Add(696*time.Hour))
-	got, wg := weigh(g, heads, "", provider.Responses)
+	got, wg := serverOf(t).weigh(g, heads, "", provider.Responses)
 	if restsOf(got) != "codex volcengine " {
 		t.Fatalf("the month within reach: %s", restsOf(got))
 	}
@@ -51,7 +51,7 @@ func TestSmartSpendsAWeekTheMonthCantWait(t *testing.T) {
 
 	// two weeks on, the plan not used: two weeks hold 14,000 of 18,372
 	of["ark-key"] = agentPlan(0, 1628, weekRenews.Add(2*7*24*time.Hour+24*time.Minute))
-	got, wg = weigh(g, heads, "", provider.Responses)
+	got, wg = serverOf(t).weigh(g, heads, "", provider.Responses)
 	if restsOf(got) != "volcengine codex " {
 		t.Fatalf("the month out of reach: %s", restsOf(got))
 	}
@@ -62,7 +62,7 @@ func TestSmartSpendsAWeekTheMonthCantWait(t *testing.T) {
 	// a month holding less than its weeks add up to, with 9,000 left
 	// that two weeks carry: the month ranks it, as before (#1778)
 	of["ark-key"] = agentPlan(0, 11000, weekRenews.Add(2*7*24*time.Hour))
-	if got, _ := weigh(g, heads, "", provider.Responses); restsOf(got) != "codex volcengine " {
+	if got, _ := serverOf(t).weigh(g, heads, "", provider.Responses); restsOf(got) != "codex volcengine " {
 		t.Fatalf("the month the real cap: %s", restsOf(got))
 	}
 }

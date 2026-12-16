@@ -175,10 +175,10 @@ func TestCanceledSlowStartRestsNothing(t *testing.T) {
 	if _, ok := restOf("a#" + provider.KeyID("k1") + "/m"); ok {
 		t.Fatal("a canceled request rests the model")
 	}
-	routed.Lock()
-	defer routed.Unlock()
-	if len(routed.slow) != 0 {
-		t.Fatalf("counted: %v", routed.slow)
+	s.routed.Lock()
+	defer s.routed.Unlock()
+	if len(s.routed.slow) != 0 {
+		t.Fatalf("counted: %v", s.routed.slow)
 	}
 }
 

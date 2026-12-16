@@ -41,7 +41,7 @@ func TestReroutedGroupTakesTheConversationAtItsNextTurn(t *testing.T) {
 			if err := provider.SaveGroup(g); err != nil {
 				t.Fatal(err)
 			}
-			forgetRouting()
+			forgetRouting(serverOf(t))
 			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			conv := `{"role":"user","content":"fix the bug"}`
@@ -57,7 +57,7 @@ func TestReroutedGroupTakesTheConversationAtItsNextTurn(t *testing.T) {
 					if err := provider.SaveGroup(g); err != nil {
 						t.Fatal(err)
 					}
-					forgetRouting()
+					forgetRouting(s)
 				}
 				body := `{"model":"group/rr","max_tokens":100,"messages":[` + conv + `]}`
 				r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

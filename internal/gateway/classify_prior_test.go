@@ -203,7 +203,6 @@ func TestChatClassifierIsToldWhatCameBefore(t *testing.T) {
 // An answer is kept for the message with what came before it: 继续 after
 // one request is not 继续 after another.
 func TestClassifyKeepsAnAnswerPerTurnBefore(t *testing.T) {
-	resetClassified(t)
 	n := 0
 	ask := func(_ access.Identity, _ string, _ []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
@@ -218,7 +217,7 @@ func TestClassifyKeepsAnAnswerPerTurnBefore(t *testing.T) {
 		{classify.Before{User: "design the sync protocol"}, false},
 		{classify.Before{User: "design the sync protocol", Reply: "Here is a plan."}, false},
 	} {
-		v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, c.prev, false, "继续")
+		v, cached, err := serverOf(t).classifyTurn(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, c.prev, false, "继续")
 		if err != nil || cached != c.cached || v.Intent != c.prev.User {
 			t.Fatalf("%+v: %+v cached %v %v", c.prev, v, cached, err)
 		}
@@ -395,14 +394,13 @@ func TestClassifierIsToldTheOpeningTask(t *testing.T) {
 	if b := classify.Body("m", "", []string{"x", "y"}, classify.Before{User: "now the tests"}, "继续"); strings.Contains(string(b), "opening_task") {
 		t.Errorf("no task: %s", b)
 	}
-	resetClassified(t)
 	n := 0
 	ask := func(_ access.Identity, _ string, _ []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
 		return classify.Verdict{Intent: prev.Task}, nil
 	}
 	for _, task := range []string{"rename a variable", "design the sync protocol"} {
-		v, _, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, classify.Before{Task: task, User: "now the tests"}, false, "继续")
+		v, _, err := serverOf(t).classifyTurn(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, classify.Before{Task: task, User: "now the tests"}, false, "继续")
 		if err != nil || v.Intent != task {
 			t.Fatalf("%s: %+v %v", task, v, err)
 		}
@@ -478,14 +476,13 @@ func TestClassifierIsToldTheMessagesImages(t *testing.T) {
 			}
 		}
 	}
-	resetClassified(t)
 	n := 0
 	ask := func(_ access.Identity, _ string, _ []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
 		return classify.Verdict{Intent: map[bool]string{false: "x", true: "y"}[prev.Images > 0]}, nil
 	}
 	for _, imgs := range []int{0, 2} {
-		v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, classify.Before{Images: imgs}, false, "what's wrong here")
+		v, cached, err := serverOf(t).classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, classify.Before{Images: imgs}, false, "what's wrong here")
 		if err != nil || cached || v.Intent != map[bool]string{false: "x", true: "y"}[imgs > 0] {
 			t.Fatalf("%d images: %+v cached %v %v", imgs, v, cached, err)
 		}

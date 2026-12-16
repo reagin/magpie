@@ -70,7 +70,7 @@ func TestLimitRestOffKeepsAsking(t *testing.T) {
 // count toward no backoff and sink nothing; a refused key still rests.
 // Off by default: the same refusals rest a provider without it.
 func TestLimitRestOffRestsNothingForALimit(t *testing.T) {
-	s := &Server{}
+	s := serverOf(t)
 	limits := []struct {
 		status int
 		body   string
@@ -87,10 +87,10 @@ func TestLimitRestOffRestsNothingForALimit(t *testing.T) {
 		clean := func() {
 			clearRest(id)
 			clearRest(c.restID())
-			routed.Lock()
-			delete(routed.failures, id)
-			delete(routed.failures, c.restID())
-			routed.Unlock()
+			s.routed.Lock()
+			delete(s.routed.failures, id)
+			delete(s.routed.failures, c.restID())
+			s.routed.Unlock()
 			sunk.Lock()
 			delete(sunk.m, id)
 			sunk.Unlock()
@@ -106,9 +106,9 @@ func TestLimitRestOffRestsNothingForALimit(t *testing.T) {
 			if !off && (r.By == "off" || !resting(c)) {
 				t.Fatalf("on, %d %s: not rested (%s by %s)", k.status, k.body, r.Why, r.By)
 			}
-			routed.Lock()
-			f := routed.failures[id]
-			routed.Unlock()
+			s.routed.Lock()
+			f := s.routed.failures[id]
+			s.routed.Unlock()
 			sunk.Lock()
 			_, sank := sunk.m[id]
 			sunk.Unlock()

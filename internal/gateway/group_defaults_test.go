@@ -67,7 +67,7 @@ func TestGroupFirstTokenFollowsTheDefault(t *testing.T) {
 func TestGroupSinkFollowsTheDefault(t *testing.T) {
 	fresh(t)
 	forgetSinks(t)
-	s := &Server{}
+	s := serverOf(t)
 	mem := func(id string) provider.Member {
 		return provider.Member{ID: id + "/m", Path: []string{id + "/m"}, Provider: provider.Provider{ID: id, Chat: "http://127.0.0.1:1/v1", Key: "k-" + id}, Model: "m"}
 	}

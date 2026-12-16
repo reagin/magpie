@@ -97,7 +97,7 @@ func TestZhipuAnthropicWindowRenewedIsAsked(t *testing.T) {
 	c := perKey(*saved, "glm-5.3", provider.Anthropic)[0]
 	t.Cleanup(func() { clearRest(c.restKey()) })
 	provider.KeyBalances(context.Background()) // its five hours read: used up
-	s := &Server{}
+	s := serverOf(t)
 	refusal := []byte(anthropicRateError(strings.Replace(zhipu1308Zh, "2026-11-10 16:01:04", reset.In(failwords.ZhipuZone).Format("2006-01-02 15:04:05"), 1)))
 	r := s.restAfter(c, http.StatusTooManyRequests, http.Header{}, refusal)
 	if r.Why != failQuota || r.By != "resets" {

@@ -621,7 +621,7 @@ func TestRPMReserveKeepsTheSlack(t *testing.T) {
 // try is of, however the provider names its account; a request to another
 // provider made on the way is counted against that one's.
 func TestRPMTicketOfATry(t *testing.T) {
-	s := &Server{}
+	s := serverOf(t)
 	p := provider.Provider{ID: "codex", MaxRPM: 3, Account: &provider.Account{}}
 	ctx := s.paidFor(context.Background(), p, "codex@someone")
 	if got := s.metered(ctx, p, ""); got != ctx {

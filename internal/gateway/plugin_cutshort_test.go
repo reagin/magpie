@@ -53,8 +53,8 @@ func TestPluginCutShortIsRetriedNotRested(t *testing.T) {
 	if len(r.Tries) != 2 || r.Tries[0].Fail != failCut || r.Tries[0].Rest != nil || r.Tries[1].Status != 200 {
 		t.Fatalf("tries: %+v", r.Tries)
 	}
-	if s.resting("a") || s.resting("b") || len(routed.failures) != 0 {
-		t.Fatalf("a cut is nobody's fault: a resting %v, b %v, failures %v", s.resting("a"), s.resting("b"), routed.failures)
+	if s.resting("a") || s.resting("b") || len(s.routed.failures) != 0 {
+		t.Fatalf("a cut is nobody's fault: a resting %v, b %v, failures %v", s.resting("a"), s.resting("b"), s.routed.failures)
 	}
 
 	// the next request finds the account as good as it was: asked first
@@ -88,8 +88,8 @@ func TestPluginCutShortEveryMemberCutEndsTheTurn(t *testing.T) {
 		t.Fatalf("a asked %d, b %d", a.n, b.n)
 	}
 	r := s.trace.routes[len(s.trace.routes)-1]
-	if s.resting("a") || s.resting("b") || len(routed.failures) != 0 {
-		t.Fatalf("nobody rests for a cut: a %v, b %v, failures %v", s.resting("a"), s.resting("b"), routed.failures)
+	if s.resting("a") || s.resting("b") || len(s.routed.failures) != 0 {
+		t.Fatalf("nobody rests for a cut: a %v, b %v, failures %v", s.resting("a"), s.resting("b"), s.routed.failures)
 	}
 	for i, try := range r.Tries {
 		if try.Rest != nil {

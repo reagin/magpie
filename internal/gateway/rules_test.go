@@ -498,10 +498,10 @@ func TestNoRulesUnchanged(t *testing.T) {
 	if a.n() != 3 || b.n() != 0 {
 		t.Fatalf("a %d b %d", a.n(), b.n())
 	}
-	turnRules.Lock()
-	defer turnRules.Unlock()
-	if len(turnRules.m) != 0 {
-		t.Fatalf("kept %v", turnRules.m)
+	s.turnRules.Lock()
+	defer s.turnRules.Unlock()
+	if len(s.turnRules.m) != 0 {
+		t.Fatalf("kept %v", s.turnRules.m)
 	}
 }
 

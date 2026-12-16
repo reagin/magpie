@@ -15,7 +15,7 @@ import (
 // "failed · back in 16s", and nothing on the page said why).
 func TestRestCarriesTheVendorsWords(t *testing.T) {
 	clineRestsCleared(t)
-	s := &Server{}
+	s := serverOf(t)
 	p := provider.Provider{ID: "custom", Chat: "https://relay.example/v1", Key: "k"}
 	c := candidate{p: p, model: "deepseek-v4.1-flash", rest: p.ID}
 

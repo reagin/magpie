@@ -20,9 +20,10 @@ func forgetSinks(t *testing.T) {
 		restingUntil.m = map[string]time.Time{}
 		restingUntil.note = map[string]Rest{}
 		restingUntil.Unlock()
-		routed.Lock()
-		routed.failures = map[string]int{}
-		routed.Unlock()
+		s := serverOf(t)
+		s.routed.Lock()
+		s.routed.failures = map[string]int{}
+		s.routed.Unlock()
 	}
 	clear()
 	t.Cleanup(clear)
@@ -62,14 +63,14 @@ func TestRateLimitedSinksToTheBack(t *testing.T) {
 		}
 		return out
 	}
-	s := &Server{}
+	s := serverOf(t)
 	acct := func(user string) candidate {
 		return candidate{p: provider.Provider{ID: "workbuddy", Routing: provider.Ordered, Account: &provider.Account{Agent: "workbuddy", User: user}}, model: "m", rest: "workbuddy@" + user}
 	}
 	cs := []candidate{acct("a@x.com"), acct("b@x.com"), acct("c@x.com")}
 	p := provider.Provider{ID: "workbuddy", Routing: provider.Ordered, Sink: true}
 	order := func(p provider.Provider) []string {
-		out, _ := weigh(p, slices.Clone(cs), "m", "")
+		out, _ := s.weigh(p, slices.Clone(cs), "m", "")
 		out, _ = restLast(out, planned{order: make([]Weighed, len(out))})
 		return whoOf(out)
 	}
@@ -101,7 +102,7 @@ func TestRateLimitedSinksToTheBack(t *testing.T) {
 	want(p, "b@x.com", "c@x.com", "a@x.com")
 
 	// in the trace, the one at the back says when it sank
-	_, wg := weigh(p, slices.Clone(cs), "m", "")
+	_, wg := s.weigh(p, slices.Clone(cs), "m", "")
 	if w := weighed(cs[0], p, wg, false, ""); w.Sunk == nil {
 		t.Fatal("trace: a sank, and doesn't say so")
 	}
@@ -139,7 +140,7 @@ func TestRateLimitedSinksToTheBack(t *testing.T) {
 // follows it.
 func TestGroupRateLimitedSinks(t *testing.T) {
 	forgetSinks(t)
-	s := &Server{}
+	s := serverOf(t)
 	mem := func(id string) provider.Member {
 		return provider.Member{ID: id + "/m", Path: []string{id + "/m"}, Provider: provider.Provider{ID: id, Chat: "http://127.0.0.1:1/v1", Key: "k-" + id}, Model: "m"}
 	}
@@ -179,7 +180,7 @@ func TestGroupRateLimitedSinks(t *testing.T) {
 // group's Sink off, and the outer's off, the order is the routing's.
 func TestNestedGroupSinksItsOwnOrder(t *testing.T) {
 	forgetSinks(t)
-	s := &Server{}
+	s := serverOf(t)
 	prov := func(id string) provider.Provider {
 		return provider.Provider{ID: id, Chat: "http://127.0.0.1:1/v1", Key: "k-" + id}
 	}

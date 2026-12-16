@@ -48,7 +48,7 @@ func TestCaptureResponseWriterPreservesResponse(t *testing.T) {
 func TestRecentCallsShareACutStart(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	showRequestTextForTest(t)
-	s := &Server{}
+	s := serverOf(t)
 	start := strings.Repeat("system and history ", callBodyLimit/19+1)[:callBodyLimit]
 	keep := func(body string) string {
 		got, cut := s.keptRequestBody([]byte(body))

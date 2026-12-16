@@ -41,7 +41,7 @@ func TestClineFreeLimitRestsTheModel(t *testing.T) {
 	defer func() { allowances = old }()
 	allowances = func(string) map[string]provider.Allowance { return nil }
 	clineRestsCleared(t)
-	s := &Server{}
+	s := serverOf(t)
 	cline := provider.Provider{ID: "cline", Preset: "clinepass", Chat: "https://api.cline.bot/api/v1", Key: "clp_key"}
 	other := provider.Provider{ID: "relay", Chat: "https://relay.test/v1", Key: "k"}
 	at := func(p provider.Provider, model string) candidate {

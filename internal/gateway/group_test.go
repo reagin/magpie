@@ -83,12 +83,6 @@ func fresh(t *testing.T) {
 	sticks.Unlock()
 	provider.ForgetReorders()
 	t.Cleanup(provider.ForgetReorders)
-	turnRules.Lock()
-	turnRules.m = map[string]turnRule{}
-	turnRules.Unlock()
-	classified.Lock()
-	classified.m, classified.failed = map[string]classifiedAs{}, map[string]classifyFailure{}
-	classified.Unlock()
 	// a turn's state another test's account was told: its fake upstream
 	// numbers states by request, so -count=2 sent the first count's state
 	// on the second count's first request
@@ -100,7 +94,7 @@ func fresh(t *testing.T) {
 	provider.ForgetKeptCardsForTest()
 	provider.ForgetCodexClientsForTest()
 	resetAuthThrottle()
-	forgetRouting()
+	routes.Forget()
 }
 
 // describedWithin is how long fresh waits for the image descriptions still
@@ -125,13 +119,13 @@ func describedAll(d time.Duration) bool {
 }
 
 // forgetRouting clears what routing keeps for the gateway's life — each
-// provider's turn, each candidate's failures and tokens, each weighted
-// round — so a test run again (-count) starts where it did the first time
-// rather than a turn on, or with a failure already counted.
-func forgetRouting() {
-	routed.Lock()
-	routed.used, routed.failures, routed.slow, routed.overloads, routed.answered = map[string]tokenUse{}, map[string]int{}, map[string]slowRun{}, map[string]slowRun{}, map[string]time.Time{}
-	routed.Unlock()
+// provider's turn, each candidate's failures and tokens in s, each
+// weighted round in the process's routes — so a test starts its routing
+// over midway, rather than a turn on or with a failure counted.
+func forgetRouting(s *Server) {
+	s.routed.Lock()
+	s.routed.used, s.routed.failures, s.routed.slow, s.routed.overloads, s.routed.answered = map[string]tokenUse{}, map[string]int{}, map[string]slowRun{}, map[string]slowRun{}, map[string]time.Time{}
+	s.routed.Unlock()
 	routes.Forget()
 }
 

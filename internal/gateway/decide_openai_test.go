@@ -286,9 +286,9 @@ func TestOpenAIDecisionsIntentRefusalSaysWhy(t *testing.T) {
 		!strings.Contains(c.Error, "declined to say which kind") {
 		t.Fatalf("declined after an intent: %+v %+v", r.Rule, c)
 	}
-	classified.Lock()
-	rested := len(classified.failed)
-	classified.Unlock()
+	s.classified.Lock()
+	rested := len(s.classified.failed)
+	s.classified.Unlock()
 	if rested != 0 {
 		t.Fatalf("a declined question rested the classifier: %d", rested)
 	}

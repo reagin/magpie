@@ -135,8 +135,8 @@ func (s savedRule) rule() turnRule {
 // restart, or written by the magpie that handed over. Called with
 // turnRules held. A file that can't be read or parsed adds nothing: the
 // turn is decided as a new one is.
-func ruleOf(key string) (turnRule, bool) {
-	if tr, ok := turnRules.m[key]; ok {
+func (s *Server) ruleOf(key string) (turnRule, bool) {
+	if tr, ok := s.turnRules.m[key]; ok {
 		return tr, true
 	}
 	path := rulesPath()
@@ -166,21 +166,21 @@ func ruleOf(key string) (turnRule, bool) {
 		if now.Sub(v.At) > stickKeep {
 			continue
 		}
-		if cur, ok := turnRules.m[k]; ok && !cur.at.Before(v.At) {
+		if cur, ok := s.turnRules.m[k]; ok && !cur.at.Before(v.At) {
 			continue // what this magpie knows is newer
 		}
-		turnRules.m[k] = v.rule()
+		s.turnRules.m[k] = v.rule()
 	}
-	tr, ok := turnRules.m[key]
+	tr, ok := s.turnRules.m[key]
 	return tr, ok
 }
 
 // noteRules has the file written within sticksFlushAfter (at once in a
 // test binary), as noteSticks has affinity.json. Called without turnRules
 // held.
-func noteRules() {
+func (s *Server) noteRules() {
 	if sticksFlushAfter <= 0 {
-		saveRules()
+		s.saveRules()
 		return
 	}
 	path := rulesPath()
@@ -191,11 +191,11 @@ func noteRules() {
 	}
 	rulesFlush.pending, rulesFlush.path = true, path
 	rulesFlush.Unlock()
-	time.AfterFunc(sticksFlushAfter, func() { flushRulesAt(path) })
+	time.AfterFunc(sticksFlushAfter, func() { s.flushRulesAt(path) })
 }
 
 // flushRulesAt writes the file at path when a write for it is waiting.
-func flushRulesAt(path string) {
+func (s *Server) flushRulesAt(path string) {
 	rulesFlush.Lock()
 	if !rulesFlush.pending || rulesFlush.path != path {
 		rulesFlush.Unlock()
@@ -204,13 +204,13 @@ func flushRulesAt(path string) {
 	rulesFlush.pending = false
 	rulesFlush.Unlock()
 	if path == rulesPath() {
-		saveRules()
+		s.saveRules()
 	}
 }
 
 // saveRules writes the latest conversations' rules to the file, only for
 // this user to read.
-func saveRules() {
+func (s *Server) saveRules() {
 	rulesSaving.Lock()
 	defer rulesSaving.Unlock()
 	rulesFlush.Lock()
@@ -224,13 +224,13 @@ func saveRules() {
 		v savedRule
 	}
 	var ks []kept
-	turnRules.Lock()
-	for k, tr := range turnRules.m {
+	s.turnRules.Lock()
+	for k, tr := range s.turnRules.m {
 		if now.Sub(tr.at) <= stickKeep {
 			ks = append(ks, kept{k, saveRule(tr)})
 		}
 	}
-	turnRules.Unlock()
+	s.turnRules.Unlock()
 	path := rulesPath()
 	if len(ks) == 0 {
 		if _, err := os.Stat(path); err != nil {

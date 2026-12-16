@@ -37,7 +37,7 @@ func TestOrderedAccountsGiveTheConversationToTheFirst(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				forgetRouting()
+				forgetRouting(serverOf(t))
 			}
 			save("k1", "k2")
 			s := serverOf(t)

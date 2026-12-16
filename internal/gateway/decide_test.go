@@ -391,9 +391,9 @@ func TestJevGivenTheClassifierTimeout(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	classified.Lock()
-	delete(classified.failed, "ts/jev-latest")
-	classified.Unlock()
+	s.classified.Lock()
+	delete(s.classified.failed, "ts/jev-latest")
+	s.classified.Unlock()
 	out, r := postOK(t, s, "s2", chat("why does this hang?", nil, 0, ""))
 	if !strings.Contains(out, "from kb") || r.Rule.N != 1 || r.Rule.Classified.Intent != "debugging" || r.Rule.Classified.Error != "" {
 		t.Fatalf("given 60s: %s %+v", out, r.Rule.Classified)

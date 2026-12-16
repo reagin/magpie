@@ -18,7 +18,7 @@ import (
 // member counts against that member, so new ones make up the share.
 func TestWeightedGroup(t *testing.T) {
 	forgetSinks(t)
-	s := &Server{}
+	s := serverOf(t)
 	url := "http://127.0.0.1:1/v1"
 	a := provider.Provider{ID: "wa", Chat: url, Key: "k-a"}
 	b := provider.Provider{ID: "wb", Chat: url, Key: "k-b1", Keys: []provider.KeyAccount{{Key: "k-b2", Weight: 50}}, Routing: provider.Ordered}

@@ -30,17 +30,6 @@ import (
 // it when choosing by use: half of them after an hour.
 const usageHalfLife = time.Hour
 
-var routed = struct {
-	sync.Mutex
-	used     map[string]tokenUse // candidate restKey → tokens it served
-	failures map[string]int      // candidate restKey → failures since it last answered
-	slow     map[string]slowRun  // candidate restID → its slow starts since it last answered (restSlow)
-	// candidate restID → its overloads in a row since it last answered
-	// (restOverload)
-	overloads map[string]slowRun
-	answered  map[string]time.Time // provider ID → when one of its candidates last answered (answeringLately)
-}{used: map[string]tokenUse{}, failures: map[string]int{}, slow: map[string]slowRun{}, overloads: map[string]slowRun{}, answered: map[string]time.Time{}}
-
 // slowRun is a model's slow starts in a row on one account or key, and
 // when the last of them was.
 type slowRun struct {
@@ -61,34 +50,34 @@ func (u tokenUse) now(t time.Time) float64 {
 // rest for a key, an account by its user whichever the agent is signed in
 // to (restKey, as key is), so a switch doesn't hand one account's count to
 // another (#209).
-func served(rest, key string, tokens int) {
+func (s *Server) served(rest, key string, tokens int) {
 	if tokens <= 0 {
 		tokens = 1 // it answered, whether or not it said how much
 	}
 	now := time.Now()
-	routed.Lock()
-	routed.used[rest] = tokenUse{routed.used[rest].now(now) + float64(tokens), now}
-	delete(routed.failures, rest)
-	routed.Unlock()
+	s.routed.Lock()
+	s.routed.used[rest] = tokenUse{s.routed.used[rest].now(now) + float64(tokens), now}
+	delete(s.routed.failures, rest)
+	s.routed.Unlock()
 	clearRest(key)
 	probeAnswered(key)
 }
 
 // servedCandidate records an answer and ends both the provider's rest and,
 // when it has one, the candidate's model-specific rest.
-func servedCandidate(c candidate, tokens int) {
-	served(c.restKey(), c.restKey(), tokens)
-	routed.Lock()
-	routed.answered[c.p.ID] = time.Now()
-	routed.Unlock()
+func (s *Server) servedCandidate(c candidate, tokens int) {
+	s.served(c.restKey(), c.restKey(), tokens)
+	s.routed.Lock()
+	s.routed.answered[c.p.ID] = time.Now()
+	s.routed.Unlock()
 	provider.NoteServed(c.p, time.Now())
 	provider.Unretire(c.p.ID, c.model) // back in service, if it was said retired
 	if id := c.restID(); id != c.restKey() {
-		routed.Lock()
-		delete(routed.failures, id)
-		delete(routed.slow, id)
-		delete(routed.overloads, id)
-		routed.Unlock()
+		s.routed.Lock()
+		delete(s.routed.failures, id)
+		delete(s.routed.slow, id)
+		delete(s.routed.overloads, id)
+		s.routed.Unlock()
 		clearRest(id)
 	}
 }
@@ -110,8 +99,8 @@ const (
 )
 
 // route orders one provider's candidates as its routing says.
-func route(p provider.Provider, cs []candidate, model string, from provider.Protocol) []candidate {
-	cs, _ = weigh(p, cs, model, from)
+func (s *Server) route(p provider.Provider, cs []candidate, model string, from provider.Protocol) []candidate {
+	cs, _ = s.weigh(p, cs, model, from)
 	return cs
 }
 
@@ -247,8 +236,8 @@ func learns(c candidate, lefts map[allowanceKey]left) bool {
 // account; with Sink on, those rate limited with quota left behind the
 // others (sink.go). A group's heads keep the group's order: a member's
 // trial is spent before the next member.
-func weigh(p provider.Provider, cs []candidate, model string, from provider.Protocol) ([]candidate, weighing) {
-	return weighAs(p, cs, model, from, false)
+func (s *Server) weigh(p provider.Provider, cs []candidate, model string, from provider.Protocol) ([]candidate, weighing) {
+	return s.weighAs(p, cs, model, from, false)
 }
 
 // weighAs is weigh, dry for a preview (PlanGroup): the routing's strategy
@@ -256,8 +245,8 @@ func weigh(p provider.Provider, cs []candidate, model string, from provider.Prot
 // another magpie's card isn't asked for again, and a strategy a plugin
 // registered isn't run — it may keep state of its own — so its pool is
 // left in its listed order.
-func weighAs(p provider.Provider, cs []candidate, model string, from provider.Protocol, dry bool) ([]candidate, weighing) {
-	cs, wg := weighRouted(p, cs, model, from, dry)
+func (s *Server) weighAs(p provider.Provider, cs []candidate, model string, from provider.Protocol, dry bool) ([]candidate, weighing) {
+	cs, wg := s.weighRouted(p, cs, model, from, dry)
 	if p.Routing != provider.Manual && !strings.HasPrefix(p.ID, provider.GroupPrefix) {
 		cs, wg.behind = behindOthers(cs, time.Now())
 	}
@@ -297,7 +286,7 @@ func goesRound(routing string) bool {
 }
 
 // weighRouted is weigh by the routing alone.
-func weighRouted(p provider.Provider, cs []candidate, model string, from provider.Protocol, dry bool) ([]candidate, weighing) {
+func (s *Server) weighRouted(p provider.Provider, cs []candidate, model string, from provider.Protocol, dry bool) ([]candidate, weighing) {
 	var wg weighing
 	if len(cs) == 0 {
 		return cs, wg
@@ -364,7 +353,7 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 		return cs, wg
 	}
 	seats := make([]routes.Seat, len(cs))
-	routed.Lock()
+	s.routed.Lock()
 	for i, c := range cs {
 		l, known := wg.lefts[c.allowanceKey()]
 		pace := l.pace
@@ -372,11 +361,11 @@ func weighRouted(p provider.Provider, cs []candidate, model string, from provide
 			pace = provider.FreshPace
 		}
 		seats[i] = routes.Seat{Key: c.rest, Account: c.p.Account != nil, Known: known, Learns: learns(c, wg.lefts),
-			Used: l.used, WeekLow: l.weekLow, Soon: l.soon, Unreached: l.unreached, Lapse: l.lapse, Lapsing: l.lapsing, Pace: pace, Weight: keyWeight(c), Resting: resting(c), Tokens: routed.used[c.restKey()].now(now), Credits: l.credits, First: l.first,
+			Used: l.used, WeekLow: l.weekLow, Soon: l.soon, Unreached: l.unreached, Lapse: l.lapse, Lapsing: l.lapsing, Pace: pace, Weight: keyWeight(c), Resting: resting(c), Tokens: s.routed.used[c.restKey()].now(now), Credits: l.credits, First: l.first,
 			Trial: l.credits && c.p.Account != nil && strings.HasPrefix(c.p.Account.UsageAgent(), "plugin:"),
 			Left:  l.bal, LeftIn: l.balIn, Spent: spentRest(c), Lead: c.p.UseFirst}
 	}
-	routed.Unlock()
+	s.routed.Unlock()
 	if st.ByUse {
 		wg.tokens = map[string]float64{}
 		for i, c := range cs {

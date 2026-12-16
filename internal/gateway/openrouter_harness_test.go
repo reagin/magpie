@@ -18,7 +18,7 @@ const openRouterHarness403 = `{"error":{"message":"thinkingmachines/inkling-2-sm
 // rests the key.
 func TestOpenRouterHarnessOnlyRestsNothing(t *testing.T) {
 	clineRestsCleared(t)
-	s := &Server{}
+	s := serverOf(t)
 	or := provider.Provider{ID: "openrouter", Preset: "openrouter", Chat: "https://openrouter.ai/api/v1", Key: "sk-or-v1-test"}
 	at := func(model string) candidate { return candidate{p: or, model: model, rest: or.ID} }
 	gated := at("thinkingmachines/inkling-2-small:free")

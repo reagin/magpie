@@ -18,7 +18,7 @@ func TestSticksWrittenBehind(t *testing.T) {
 	fresh(t)
 	was := sticksFlushAfter
 	sticksFlushAfter = 2 * time.Second // as outside a test binary
-	t.Cleanup(func() { flushSticks(); sticksFlushAfter = was })
+	t.Cleanup(func() { serverOf(t).flushSticks(); sticksFlushAfter = was })
 	sticks.Lock()
 	sticks.m = map[string]stick{}
 	sticks.Unlock()
@@ -36,7 +36,7 @@ func TestSticksWrittenBehind(t *testing.T) {
 	if !ok {
 		t.Fatal("the last answer isn't known in memory")
 	}
-	flushSticks() // as the gateway ends
+	serverOf(t).flushSticks() // as the gateway ends
 	b, err := os.ReadFile(sticksPath())
 	if err != nil {
 		t.Fatalf("not written as the gateway ends: %v", err)
@@ -63,7 +63,7 @@ func TestSticksWrittenBehind(t *testing.T) {
 func BenchmarkAnswered(b *testing.B) {
 	was := sticksFlushAfter
 	sticksFlushAfter = 2 * time.Second // as outside a test binary
-	b.Cleanup(func() { flushSticks(); sticksFlushAfter = was })
+	b.Cleanup(func() { serverOf(b).flushSticks(); sticksFlushAfter = was })
 	sticks.Lock()
 	sticks.m = map[string]stick{}
 	for i := range sticksKept {
@@ -76,5 +76,5 @@ func BenchmarkAnswered(b *testing.B) {
 		answered(fmt.Sprintf("conv-%d", i%sticksKept), c, 3, ir.Usage{Input: 100})
 	}
 	b.StopTimer()
-	flushSticks()
+	serverOf(b).flushSticks()
 }

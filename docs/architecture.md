@@ -236,7 +236,11 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 
 ### 把包级状态收进 Server
 
-网关自己的运行状态，例如学到的超长上限、被拒的加密内容和它的归属、Jev 对意图的判断，是 `Server` 的字段，不是包级变量。这样每个 `New()` 都从空开始，两个 `Server` 互不影响，测试也不用在 `fresh()` 里逐个清空。几个进程共用、存在磁盘上的状态（路由历史）写成自带锁的存储对象，目录由调用方给出（`daylog.Store`），它的测试用临时目录，不必设置 `HOME`。
+网关自己的运行状态，例如学到的超长上限、被拒的加密内容和它的归属、Jev 对意图的判断、轮次规则和路由计数，是 `Server` 的字段，不是包级变量。这样每个 `New()` 都从空开始，两个 `Server` 互不影响，测试也不用在 `fresh()` 里逐个清空。几个进程共用、存在磁盘上的状态（路由历史）写成自带锁的存储对象，目录由调用方给出（`daylog.Store`），它的测试用临时目录，不必设置 `HOME`。
+
+一个进程只服务一个网关，所以一个测试也只用一个：`serverOf(t)` 是这个测试的 `Server`，在第一次请求时创建，`post()` 等辅助函数都用它，上一个请求留下的休息、轮次和计数在下一个请求里仍在。测试要的是另一个网关时才写 `New()`：模拟重启、两个网关并排、或者每次调用都返回新网关的辅助函数（`vertexServe`）。
+
+保护进程端口的状态留在包级：认证限流计的是进程收到的错误密钥，`lanGuard` 和 `callerGuard` 包着的处理器不只属于 `Server`（网页端内嵌的处理器也经过它们）。
 
 | 要做的事 | 命令 |
 | --- | --- |
@@ -245,13 +249,15 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 看几个函数在哪里被调用，调用处有没有 `*Server` | `mvpkg -dir internal/gateway callsites Server noteRefused refused` |
 | 把变量变成 `Server` 的字段，把用到它们的普通函数变成方法 | `mvpkg -dir internal/gateway hold Server refusedSeals,sealedWho noteRefused,refused` |
 
-`hold` 把每处引用改写成作用域里那个 `*Server` 的字段或方法：在变成方法的函数里用接收者 `s`；在其他地方用类型为 `*Server` 的变量，或者指向一个含 `*Server` 字段的结构体的变量（`rq.s`）。变量的文档注释随它移到字段上，初始值改在 `New()` 里设置。
+`hold` 把每处引用改写成作用域里那个 `*Server` 的字段或方法：在变成方法的函数里用接收者 `s`；在其他地方用类型为 `*Server` 的变量，或者指向一个含 `*Server` 字段的结构体的变量（`rq.s`）；在测试里两者都没有时用 `serverOf(t)`。变量的文档注释随它移到字段上，初始值改在 `New()` 里设置。
 
 遇到下面的情况，`hold` 只列出问题，一处也不改。先手工处理，再重跑：
 
 | 问题 | 处理 |
 | --- | --- |
-| 某处引用找不到 `*Server` | `fresh()` 和测试里清空这个变量的语句直接删掉；直接调用这些函数的单元测试，开头加上 `s := New()` |
+| 某处引用找不到 `*Server` | `fresh()` 和测试里清空这个变量的语句直接删掉；普通函数里的，把函数一并列进 `hold`，或者给没有 `Server` 的状态结构体加一个 `s` 字段（`ruleLookup`） |
+| 测试在 `synctest.Test` 的气泡里用到 | 在气泡外先写 `s := serverOf(t)`：气泡给闭包的是另一个 `t`，在气泡里建的 `Server` 不是这个测试的 |
+| 测试写的是零值 `&Server{}` | 改成 `serverOf(t)`：零值的 map 是 nil，写入时 panic |
 | 函数里有名为 `s` 的参数或局部变量 | 先给它改名 |
 | `Server` 已有同名的字段或方法 | 先用 `mvpkg rename` 给函数改名（`withoutRefused` 改为 `withoutRefusedSeals`） |
 | 变量不是单独声明，或者初始值不是它那个类型的复合字面量 | 先改写声明 |
@@ -297,5 +303,6 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 20 | 拆 `admin/api` 里超过 300 行的函数：`providerAction`（1716 行）分两层拆进 `providerTurn` 和 `providerSave`，`providerInfoWith` 拆进 `providerView`，`settingsRoutes`、`usageRoutes`、`pluginRoutes`、`callerKeyRoutes` 按设置页和用量页的区域拆成各自注册一组路由的函数 | 已完成 |
 | 21 | 拆 `gateway` 里超过 300 行的 16 个函数：`readOutput` 的闭包改成 `outputRead` 的方法，再把处理一行输出的 `line` 拆进 `outputLine`；`forwardTranslated` 的循环体拆进 `translatedTry`；`codexUpstreamOn`、`forwardOnce`、`startRun`、`serveSubscriptionAs` 等各拆进自己的状态类型。步骤多的放进沿用原文件名作前缀的新文件：`claude_output_line.go`、`claude_subscription_turn.go`、`codex_backend_upstream.go`、`forward_translated_retry.go`、`responses_read.go`。之后仓库里不再有超过 300 行的函数 | 已完成 |
 | 22 | 拆其他包里超过 300 行的函数：`settings` 的 `saveOwn` 把检查和整理拆成 `Settings` 的四个方法，`toolschema` 的 `AntigravityPlain` 把闭包改成 `antigravitySchema` 的方法，`access` 的 `Update` 把两种改限额的操作改成 `Key` 的方法，`catalog` 的 `fetchPage` 把发请求的闭包改成 `pageAsk` 的方法 | 已完成 |
-| 23 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、轮次规则、分类结果、路由计数、认证限流、Codex 的轮次状态 | 待做 |
-| 24 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |
+| 23 | 同一测试共用一个 `Server`（`serverOf`），再把轮次规则、分类结果和路由计数收进 `Server`；`admin/api` 经它服务的 `Server` 读分类器的失败。认证限流保护进程的端口，留在包级 | 已完成 |
+| 24 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、Codex 的轮次状态 | 待做 |
+| 25 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |

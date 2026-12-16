@@ -51,7 +51,7 @@ const planFrom = provider.Chat
 // members found now (provider.MembersOf), the pauses that hold for a
 // request with no agent or folder named, the manual group's rules
 // waiting as the gateway's do (Group.Live).
-func PlanGroup(g provider.Group) GroupPlan {
+func (s *Server) PlanGroup(g provider.Group) GroupPlan {
 	g = g.Live()
 	out := GroupPlan{Routing: g.Routing, Rows: []PlanRow{}}
 	switch {
@@ -73,7 +73,7 @@ func PlanGroup(g provider.Group) GroupPlan {
 		return ""
 	}
 	if len(live) > 0 {
-		cs, pl := planGroupAs(g, live, planFrom, true)
+		cs, pl := s.planGroupAs(g, live, planFrom, true)
 		for i, c := range cs {
 			if i >= len(pl.order) {
 				break

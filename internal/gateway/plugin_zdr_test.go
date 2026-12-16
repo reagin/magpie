@@ -35,13 +35,14 @@ func noneRested(t *testing.T, id string) {
 		}
 	}
 	restingUntil.Unlock()
-	routed.Lock()
-	for k, n := range routed.failures {
+	gw := serverOf(t)
+	gw.routed.Lock()
+	for k, n := range gw.routed.failures {
 		if strings.HasPrefix(k, id) && n > 0 {
 			t.Errorf("%s has %d failures counted", k, n)
 		}
 	}
-	routed.Unlock()
+	gw.routed.Unlock()
 }
 
 // A Zero Data Retention refusal from Command Code (plugin 0.1.14's switch)

@@ -224,9 +224,9 @@ func TestIntentChoosesAmongRules(t *testing.T) {
 		if !strings.Contains(out, "from ka") || r.Rule.N != 0 || r.Rule.Classified.Error == "" {
 			t.Fatalf("answer %q: %s %+v", bad, out, r.Rule)
 		}
-		classified.Lock()
-		delete(classified.failed, "c/cls") // an answer that isn't one rests it too; let it be asked again
-		classified.Unlock()
+		s.classified.Lock()
+		delete(s.classified.failed, "c/cls") // an answer that isn't one rests it too; let it be asked again
+		s.classified.Unlock()
 	}
 	// an answer with words around the number is read
 	c.set("Kind 1.", 0)
@@ -259,7 +259,7 @@ func TestIntentNotAskedWhenItCantMatter(t *testing.T) {
 	g, ms, _ := provider.FindGroup("group/r")
 	img := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Image}}}}}}
 	asked := 0
-	hit := ruleFor("img", g, ms, img, "claude", func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
+	hit := s.ruleFor("img", g, ms, img, "claude", func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 		asked++
 		return classify.Verdict{Intent: "debugging"}, nil
 	}, "")
@@ -284,11 +284,11 @@ func TestIntentClassifierFails(t *testing.T) {
 		t.Fatalf("resting: %s %+v %d/%d", out, r.Rule, c.n(), asked)
 	}
 	// once it has rested, it's asked again
-	classified.Lock()
-	f := classified.failed["c/cls"]
+	s.classified.Lock()
+	f := s.classified.failed["c/cls"]
 	f.at = time.Now().Add(-classifyRest - time.Second)
-	classified.failed["c/cls"] = f
-	classified.Unlock()
+	s.classified.failed["c/cls"] = f
+	s.classified.Unlock()
 	out, r = postOK(t, s, "f3", chat("rename it back", nil, 0, ""))
 	if !strings.Contains(out, "from kb") || r.Rule.N != 1 || r.Rule.Classified.Error != "" {
 		t.Fatalf("rested: %s %+v", out, r.Rule)
@@ -332,9 +332,9 @@ func TestClassifierTimeoutSetting(t *testing.T) {
 			t.Fatal(err)
 		}
 		// a failure rests the classifier: each case asks it afresh
-		classified.Lock()
-		delete(classified.failed, "c/cls")
-		classified.Unlock()
+		s.classified.Lock()
+		delete(s.classified.failed, "c/cls")
+		s.classified.Unlock()
 		out, r := postOK(t, s, fmt.Sprintf("ct%d", i), chat(fmt.Sprintf("rename package %d", i), nil, 0, ""))
 		cl := r.Rule.Classified
 		if x.answers && (!strings.Contains(out, "from kb") || r.Rule.N != 1 || cl.Intent != "refactoring" || cl.Error != "") {

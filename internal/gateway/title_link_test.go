@@ -317,7 +317,7 @@ func TestTitleParentSurvivesTraceEvictionAndHistory(t *testing.T) {
 	titleTestKey(t)
 	t.Setenv("CODEX_HOME", t.TempDir())
 	at := time.Now().UTC()
-	s := &Server{}
+	s := serverOf(t)
 	req := httptest.NewRequest("POST", "/responses", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("User-Agent", "codex/1.0")
@@ -346,7 +346,7 @@ func TestTitleParentSurvivesTraceEvictionAndHistory(t *testing.T) {
 	b, _ := json.Marshal([]Route{main, title})
 	var history []Route
 	json.Unmarshal(b, &history)
-	if got := (&Server{}).ResolveTitleParents(history); got[1].ParentSession != "main" {
+	if got := serverOf(t).ResolveTitleParents(history); got[1].ParentSession != "main" {
 		t.Fatal("history lost association after restart")
 	}
 }
@@ -501,7 +501,7 @@ func BenchmarkTitleParentResolution(b *testing.B) {
 	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
 	titleTestKey(b)
 	at := time.Now()
-	s := &Server{}
+	s := serverOf(b)
 	req := httptest.NewRequest("POST", "/responses", nil)
 	req.RemoteAddr = "127.0.0.1:1"
 	req.Header.Set("User-Agent", "codex/1.0")

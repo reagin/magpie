@@ -34,7 +34,7 @@ func TestPaceWeighsTheFiveHours(t *testing.T) {
 		{Name: "5 hours", Used: 0, Span: 5 * time.Hour},
 		{Name: "Week", Used: 50, Resets: now.Add(100 * time.Hour), Span: 7 * 24 * time.Hour},
 	}
-	got, wg := weigh(p, []candidate{acct("a@x.com"), acct("b@x.com")}, model, provider.Chat)
+	got, wg := serverOf(t).weigh(p, []candidate{acct("a@x.com"), acct("b@x.com")}, model, provider.Chat)
 	var order []string
 	for _, c := range got {
 		order = append(order, c.p.Account.User[:1])

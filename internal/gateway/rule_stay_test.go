@@ -107,12 +107,12 @@ func TestRuleStayNeedsTheCacheThere(t *testing.T) {
 	c.set("1", 0)
 	first := "the parser deadlocks under load, find out why"
 	postOK(t, s, "cc", chat(first, nil, 0, ""))
-	turnRules.Lock()
-	for k, tr := range turnRules.m {
+	s.turnRules.Lock()
+	for k, tr := range s.turnRules.m {
 		tr.by = answeredBy{model: "small", rest: "a"} // as if a/small had answered
-		turnRules.m[k] = tr
+		s.turnRules.m[k] = tr
 	}
-	turnRules.Unlock()
+	s.turnRules.Unlock()
 	wait(30 * time.Second)
 	c.set("2", 0)
 	if out, r := postOK(t, s, "cc", chat(first, []string{"now rename the helper"}, 0, "")); !strings.Contains(out, "from ka") || r.Rule.Stay != nil {

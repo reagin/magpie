@@ -16,7 +16,7 @@ func TestClaudeModelRateRestsThatModelOnly(t *testing.T) {
 	acct := func(model string) candidate {
 		return candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "rate@example.com"}}, model: model, rest: "claude"}
 	}
-	s := &Server{}
+	s := serverOf(t)
 	body := func(msg string) []byte {
 		return []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"` + msg + `"}}`)
 	}

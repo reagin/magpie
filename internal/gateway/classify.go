@@ -381,27 +381,6 @@ var classifyUnit = time.Second
 // so it goes on the group's accounts as the turn does (AWilsonPeng on X).
 type classifier func(held access.Identity, model string, intents []string, prev classify.Before, effort bool, text string) (classify.Verdict, error)
 
-var classified = struct {
-	sync.Mutex
-	m      map[string]classifiedAs
-	failed map[string]classifyFailure // classifier model → its last failure
-	// last: classifier model → why it couldn't say when last asked, an
-	// answer that wasn't one among them; gone once it answers
-	// (ClassifierFailure, #1929)
-	last map[string]classifyFailure
-	// group: routing group id → why its classifier couldn't say when that
-	// group last asked it; gone once it answers that group
-	// (GroupClassifierFailure)
-	group    map[string]groupFailure
-	inflight map[string]*classifyCall
-}{
-	m:        map[string]classifiedAs{},
-	failed:   map[string]classifyFailure{},
-	last:     map[string]classifyFailure{},
-	group:    map[string]groupFailure{},
-	inflight: map[string]*classifyCall{},
-}
-
 type groupFailure struct {
 	classifyFailure
 	model string
@@ -448,7 +427,7 @@ func cutShort(model string, wait time.Duration) error {
 // doesn't part the answers kept; a failure is the accounts' it was asked
 // on, so one account's limit rests the classifier for the groups held to
 // it alone.
-func classifyTurn(ask classifier, held access.Identity, model string, intents []string, prev classify.Before, effort bool, text string) (v classify.Verdict, cached bool, err error) {
+func (s *Server) classifyTurn(ask classifier, held access.Identity, model string, intents []string, prev classify.Before, effort bool, text string) (v classify.Verdict, cached bool, err error) {
 	rest := model
 	if len(held.Accounts) > 0 {
 		rest += "\x00" + strings.Join(held.Accounts, "\x00")
@@ -457,75 +436,75 @@ func classifyTurn(ask classifier, held access.Identity, model string, intents []
 	h.Write([]byte(model + "\x00" + strings.ToLower(strings.Join(intents, "\x00")) + "\x00" + prev.Intent + "\x00" + prev.Effort + "\x00" + prev.Task + "\x00" + prev.User + "\x00" + prev.Reply + "\x00" + prev.Tools + "\x00" + strconv.Itoa(prev.Images) + "\x00" + prev.Thumb + "\x00" + prev.Prompt + "\x00" + strconv.FormatBool(effort) + "\x00" + text))
 	key := hex.EncodeToString(h.Sum(nil))
 	now := time.Now()
-	classified.Lock()
-	if c, ok := classified.m[key]; ok && now.Sub(c.at) < classifyKeep {
-		classified.Unlock()
+	s.classified.Lock()
+	if c, ok := s.classified.m[key]; ok && now.Sub(c.at) < classifyKeep {
+		s.classified.Unlock()
 		return c.v, true, nil
 	}
-	if c, ok := classified.inflight[key]; ok {
-		classified.Unlock()
+	if c, ok := s.classified.inflight[key]; ok {
+		s.classified.Unlock()
 		<-c.done
 		return c.v, c.err == nil, c.err
 	}
-	if f, ok := classified.failed[rest]; ok && now.Sub(f.at) < classifyRest {
-		classified.Unlock()
+	if f, ok := s.classified.failed[rest]; ok && now.Sub(f.at) < classifyRest {
+		s.classified.Unlock()
 		return classify.Verdict{}, false, fmt.Errorf("%s failed %s ago (%s); not asked again for now", model, now.Sub(f.at).Round(time.Second), f.err)
 	}
 	c := &classifyCall{done: make(chan struct{}), err: errors.New("classifier did not finish")}
-	classified.inflight[key] = c
-	classified.Unlock()
+	s.classified.inflight[key] = c
+	s.classified.Unlock()
 	// Release waiters even if ask panics; its caller still sees the panic.
 	defer func() {
-		classified.Lock()
-		delete(classified.inflight, key)
+		s.classified.Lock()
+		delete(s.classified.inflight, key)
 		close(c.done)
-		classified.Unlock()
+		s.classified.Unlock()
 	}()
 	v, err = ask(held, model, intents, prev, effort, text)
-	classified.Lock()
-	defer classified.Unlock()
+	s.classified.Lock()
+	defer s.classified.Unlock()
 	c.err = err
 	if errors.As(err, new(classify.EffortFailed)) {
 		// the intent alone, said this time and not kept: the effort is
 		// asked again with the next turn
 		c.v, c.err = v, nil
-		if was, ok := classified.last[model]; !ok || was.err != err.Error() {
+		if was, ok := s.classified.last[model]; !ok || was.err != err.Error() {
 			log.Printf("routing: the classifier %s couldn't say: %s", model, err)
 		}
-		classified.last[model] = classifyFailure{err: err.Error(), at: time.Now()}
-		delete(classified.failed, rest)
+		s.classified.last[model] = classifyFailure{err: err.Error(), at: time.Now()}
+		delete(s.classified.failed, rest)
 		return v, false, err
 	}
 	if errors.As(err, new(classify.IntentFailed)) {
 		// the effort alone, said this time and not kept, nor rested for
 		c.v = v
-		if was, ok := classified.last[model]; !ok || was.err != err.Error() {
+		if was, ok := s.classified.last[model]; !ok || was.err != err.Error() {
 			log.Printf("routing: the classifier %s couldn't say: %s", model, err)
 		}
-		classified.last[model] = classifyFailure{err: err.Error(), at: time.Now()}
-		delete(classified.failed, rest)
+		s.classified.last[model] = classifyFailure{err: err.Error(), at: time.Now()}
+		delete(s.classified.failed, rest)
 		return v, false, err
 	}
 	if err != nil {
 		f := classifyFailure{err: err.Error(), at: time.Now()}
 		if !errors.As(err, new(classify.AnswerError)) && !errors.As(err, new(waitSpent)) {
-			classified.failed[rest] = f
+			s.classified.failed[rest] = f
 		}
-		if was, ok := classified.last[model]; !ok || was.err != f.err {
+		if was, ok := s.classified.last[model]; !ok || was.err != f.err {
 			// said once in the log, not at every turn it fails the same way
 			log.Printf("routing: the classifier %s couldn't say: %s", model, f.err)
 		}
-		classified.last[model] = f
+		s.classified.last[model] = f
 		return classify.Verdict{}, false, err
 	}
 	c.v = v
-	delete(classified.failed, rest)
-	delete(classified.last, model)
-	classified.m[key] = classifiedAs{v: v, at: time.Now()}
-	if len(classified.m) > 4096 {
-		for k, c := range classified.m {
+	delete(s.classified.failed, rest)
+	delete(s.classified.last, model)
+	s.classified.m[key] = classifiedAs{v: v, at: time.Now()}
+	if len(s.classified.m) > 4096 {
+		for k, c := range s.classified.m {
 			if time.Since(c.at) > classifyKeep {
-				delete(classified.m, k)
+				delete(s.classified.m, k)
 			}
 		}
 	}
@@ -537,23 +516,23 @@ func classifyTurn(ask classifier, held access.Identity, model string, intents []
 // is the one each classifier last had (classified.last), resting from it
 // or not, so the group's card says the vendor's words and when they were
 // said, not the rest's; with several, each one's, in order.
-func classifiedFor(group string, list []string, err error) {
-	classified.Lock()
-	defer classified.Unlock()
+func (s *Server) classifiedFor(group string, list []string, err error) {
+	s.classified.Lock()
+	defer s.classified.Unlock()
 	if err == nil || len(list) == 0 {
-		delete(classified.group, group)
+		delete(s.classified.group, group)
 		return
 	}
 	f := classifyFailure{err: err.Error(), at: time.Now()}
 	if len(list) == 1 {
-		if last, ok := classified.last[list[0]]; ok {
+		if last, ok := s.classified.last[list[0]]; ok {
 			f = last
 		}
 	} else {
 		var whys []string
 		for i, m := range list {
 			why := f.err
-			if last, ok := classified.last[m]; ok {
+			if last, ok := s.classified.last[m]; ok {
 				why = last.err
 				if i == 0 || last.at.Before(f.at) {
 					f.at = last.at
@@ -563,7 +542,7 @@ func classifiedFor(group string, list []string, err error) {
 		}
 		f.err = strings.Join(whys, "; ")
 	}
-	classified.group[group] = groupFailure{classifyFailure: f, model: ClassifiersKey(list)}
+	s.classified.group[group] = groupFailure{classifyFailure: f, model: ClassifiersKey(list)}
 }
 
 // ClassifiersKey is the key of a group's classifiers, list in order,
@@ -581,10 +560,10 @@ func ClassifiersKey(list []string) string { return strings.Join(list, ",") }
 // group no request reached showed the failures of another group that
 // shares its classifier, as though its own turns were being judged (jjt on
 // Discord: "claude难易", not in use, said Claude Haiku's weekly limit).
-func GroupClassifierFailure(group, model string) (why string, at time.Time, ok bool) {
-	classified.Lock()
-	defer classified.Unlock()
-	f, ok := classified.group[group]
+func (s *Server) GroupClassifierFailure(group, model string) (why string, at time.Time, ok bool) {
+	s.classified.Lock()
+	defer s.classified.Unlock()
+	f, ok := s.classified.group[group]
 	if !ok || f.model != model {
 		return "", time.Time{}, false
 	}
@@ -597,10 +576,10 @@ func GroupClassifierFailure(group, model string) (why string, at time.Time, ok b
 // page says it on the group's card (#1929, versun): a classifier that fails
 // at every turn otherwise only showed in each request's own details, while
 // its group's rules with an intent quietly never matched.
-func ClassifierFailure(model string) (why string, at time.Time, ok bool) {
-	classified.Lock()
-	defer classified.Unlock()
-	f, ok := classified.last[model]
+func (s *Server) ClassifierFailure(model string) (why string, at time.Time, ok bool) {
+	s.classified.Lock()
+	defer s.classified.Unlock()
+	f, ok := s.classified.last[model]
 	return f.err, f.at, ok
 }
 

@@ -41,9 +41,10 @@ func TestModelNamedLimitRestsTheModelNotTheKey(t *testing.T) {
 			restingUntil.Lock()
 			restingUntil.m, restingUntil.note = map[string]time.Time{}, map[string]Rest{}
 			restingUntil.Unlock()
-			routed.Lock()
-			routed.failures = map[string]int{}
-			routed.Unlock()
+			gw := serverOf(t)
+			gw.routed.Lock()
+			gw.routed.failures = map[string]int{}
+			gw.routed.Unlock()
 			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var req struct {
 					Model string `json:"model"`
@@ -98,7 +99,7 @@ func TestLimitNamingNoModelRestsTheKey(t *testing.T) {
 	restingUntil.Lock()
 	restingUntil.m, restingUntil.note = map[string]time.Time{}, map[string]Rest{}
 	restingUntil.Unlock()
-	s := &Server{}
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "relay", Key: "k-one"}, model: "gpt-4o", rest: "relay"}
 	r := s.restAfter(c, 429, http.Header{}, []byte(anthropicOrgRate))
 	if r.Key != c.restKey() || r.Model != "" {

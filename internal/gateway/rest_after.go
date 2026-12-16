@@ -467,7 +467,7 @@ func (fr *failureRest) howLong() bool {
 			// and more as each of Codex's retries asked it (希莉綾 on
 			// Discord: two ChatGPT Business accounts banned after days of
 			// 529s)
-			fr.d, fr.r.By, fr.r.Failures = restOverload(c, header, now)
+			fr.d, fr.r.By, fr.r.Failures = s.restOverload(c, header, now)
 			break
 		}
 		counted := c.restKey()
@@ -484,11 +484,11 @@ func (fr *failureRest) howLong() bool {
 		// them all the 10-minute cap at once (ly on Discord: seven Codex
 		// accounts on gpt-6-astra, all resting minutes)
 		again := backingOff(counted, now) || !unserved && c.model != "" && backingOff(c.restID(), now)
-		routed.Lock()
+		s.routed.Lock()
 		if !again {
-			routed.failures[counted]++
+			s.routed.failures[counted]++
 		}
-		n := max(routed.failures[counted], 1)
+		n := max(s.routed.failures[counted], 1)
 		// the model's own count too, which only its own answer clears: on
 		// an account serving several models, a sibling's answer clears
 		// the account's count, and a model that keeps failing between
@@ -498,13 +498,13 @@ func (fr *failureRest) howLong() bool {
 		// candidate naming no model has no sibling to tell apart
 		if !unserved && c.model != "" {
 			if !again {
-				routed.failures[c.restID()]++
+				s.routed.failures[c.restID()]++
 			}
-			if own := routed.failures[c.restID()]; own > n {
+			if own := s.routed.failures[c.restID()]; own > n {
 				n, fr.modelBackoff = own, true
 			}
 		}
-		routed.Unlock()
+		s.routed.Unlock()
 		fr.d, fr.r.By, fr.r.Failures = min(fallbackCooldown<<min(n-1, 10), c.p.RestCapOr(longestRetry)), "backoff", n
 		// a subscription that failed with a window full is out of it,
 		// whatever it said; a key isn't: a relay out of accounts for

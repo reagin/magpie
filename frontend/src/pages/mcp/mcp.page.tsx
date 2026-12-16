@@ -143,9 +143,11 @@ export function MCPPage() {
             )}
             {/* the servers: their heading and bar, then their list */}
             <section className="flex flex-col gap-1.5">
-              {/* the servers' own bar, on their heading: adding beside it,
-                  Select and the search at its end, both gone while the list
-                  is (adding); picking takes the heading's place */}
+              {/* the servers' own bar, on their heading: adding, Select
+                  and last the search at its end, as the keys' bar ends;
+                  while the editor takes the list's place (adding) only the
+                  heading is left, and picking takes the heading's and
+                  adding's place, Done where Select was */}
               <div className="flex min-h-8 items-center gap-1 px-0.5">
                 {/* a phone gives the search what the heading and its actions
                     leave, the picking bar half */}
@@ -155,8 +157,8 @@ export function MCPPage() {
                   ) : (
                     <>
                       <span className="mr-1 shrink-0 text-2xs font-semibold tracking-[.05em] whitespace-nowrap text-muted-foreground">MCP 服务器</span>
-                      <Button variant="ghost" aria-label="添加 MCP 服务器" onClick={openAdding}><Plus />添加</Button>
                       <span className="flex-1" />
+                      {!adding && <Button variant="ghost" aria-label="添加 MCP 服务器" onClick={openAdding}><Plus />添加</Button>}
                       {servers.length > 0 && !adding && <Button variant="ghost" title="勾选 MCP 服务器，一起删除" onClick={startPicking}>选择</Button>}
                     </>
                   )}

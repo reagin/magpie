@@ -237,7 +237,7 @@ export function MaskingPage() {
         onConfirm={() => allowing && void allow(allowing)}
       />
       <RecordDialog record={opened} kinds={kinds} onOpenChange={(o) => !o && setOpened(null)} onAllow={setAllowing} />
-      <PreviewDialog open={trying} onOpenChange={setTrying} scope={scope as string[]} personal={!!st?.redactPersonal} />
+      <PreviewDialog open={trying} onOpenChange={setTrying} scope={scope as string[]} personal={!!st?.redactPersonal} kinds={kinds} />
     </Page>
   );
 }

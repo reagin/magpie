@@ -11,6 +11,8 @@ export type GatewayModel = {
   icon?: string;
   icons?: string[];
   group: boolean;
+  // decides: a decision model, which System One asks and agents never see
+  decides?: boolean;
   efforts: string[];
   images: boolean;
   context?: number;
@@ -22,9 +24,12 @@ export type GatewayModel = {
 
 // gatewayModels lists every model the gateway serves: the routing groups
 // first, as agents' pickers list them, then each provider's that is on;
-// a provider switched off is left out, as the gateway refuses its models
+// a provider switched off is left out, as the gateway refuses its models.
+// Last come the decision models no provider lists (a gateway's Jev served
+// beside its chat models), each marked, as are those a provider lists.
 export function gatewayModels(st: ProvidersState | undefined): GatewayModel[] {
   if (!st) return [];
+  const deciding = new Set((st.deciders ?? []).map((d) => d.id));
   const out: GatewayModel[] = (st.gateway?.groups ?? [])
     .filter((g) => g && typeof g.id === "string")
     .map((g) => ({
@@ -47,8 +52,13 @@ export function gatewayModels(st: ProvidersState | undefined): GatewayModel[] {
       // those it was given when its levels aren't known; none when it is
       // sent no reasoning field
       const efforts = m.reasonless ? [] : m.kept?.length || m.given ? m.kept ?? m.efforts ?? [] : m.efforts ?? [];
-      out.push({ id: `${p.id}/${m.id}`, name: m.name, providerName: p.name, icon: p.icon, group: false, efforts, images: !!m.images, context: m.context, whole: m.whole, output: m.output, members: [] });
+      const id = `${p.id}/${m.id}`;
+      out.push({ id, name: m.name, providerName: p.name, icon: p.icon, group: false, decides: deciding.has(id), efforts: deciding.has(id) ? [] : efforts, images: !!m.images, context: m.context, whole: m.whole, output: m.output, members: [] });
     }
+  }
+  for (const d of st.deciders ?? []) {
+    if (out.some((m) => m.id === d.id)) continue;
+    out.push({ id: d.id, name: d.name, providerName: d.providerName, icon: d.icon, group: false, decides: true, efforts: [], images: false, members: [] });
   }
   return out;
 }
@@ -64,6 +74,7 @@ export const ctxShort = (n?: number) => (!n ? "" : n >= 1e6 ? `${n % 1e6 ? (n / 
 
 // infoOf is what a model's badges say, in full, for their tooltip
 export function infoOf(m: GatewayModel): string {
+  if (m.decides) return "决策模型：System One 和路由组向它提问，Agent 看不到它";
   const lines = [
     m.efforts.length ? `推理强度：${m.efforts.map(effortWord).join("、")}` : "推理强度：未知",
     m.images ? (m.group ? "支持图片输入（组内有一个模型支持）" : "支持图片输入") : "仅文本",

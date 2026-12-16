@@ -142,10 +142,34 @@ export type GatewayGroup = {
   members?: string[];
 };
 
+// GatewayState is where the gateway answers and the routing groups it
+// lists. url is loopback on the machine it runs on; lan (always, as it
+// listens on the network in Docker) adds where else clients reach it:
+// lanURLs, MAGPIE_PUBLIC_URL among them as publicURL, those of them on
+// the internet (lanPublic), and the host's address other containers use
+// (containerHost); container says lanURLs are the container's own, which
+// other machines can't reach
+export type GatewayState = {
+  url: string;
+  running: boolean;
+  models: number;
+  groups?: GatewayGroup[];
+  lan?: boolean;
+  lanURLs?: string[];
+  publicURL?: string;
+  lanPublic?: string[];
+  container?: boolean;
+  containerHost?: string;
+};
+
+// Decider is a decision model System One asks (a Jev, a Clef), as the
+// gateway serves it: provider/model
+export type Decider = { id: string; name: string; provider: string; providerName: string; icon?: string };
+
 export type ProvidersState = {
   providers: Provider[];
-  // where the gateway answers and the routing groups it lists
-  gateway?: { url: string; running: boolean; models: number; groups?: GatewayGroup[] };
+  gateway?: GatewayState;
+  deciders?: Decider[];
   presets: Preset[];
   // built-in subscriptions that now run on a plugin, and those magpie gives nobody new
   movable?: string[];

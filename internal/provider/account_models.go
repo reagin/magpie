@@ -6,7 +6,7 @@ package provider
 // the big ones don't spend it. Its list is a subset of the provider's;
 // an account without one serves every model the provider does, as before.
 // The gateway never sends a model to an account whose list leaves it out
-// (gateway/fallback.go).
+// (gateway/fallback_keys.go).
 //
 // A list is the user's pick from the models the provider had then, not a
 // rule about models to come (xybioinfo on X: two Codex accounts each

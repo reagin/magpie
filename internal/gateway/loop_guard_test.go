@@ -283,7 +283,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var texts = map[string]string{}
 	for _, f := range []string{
-		"internal/gateway/serve.go", "internal/gateway/fallback.go", "internal/gateway/anthropic.go",
+		"internal/gateway/serve.go", "internal/gateway/passthrough.go", "internal/gateway/anthropic.go",
 		"internal/provider/provider.go", "internal/settings/settings.go",
 		"internal/platform/notices/THIRD_PARTY_NOTICES", "README.md",
 		"go.sum",

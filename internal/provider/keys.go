@@ -4,7 +4,7 @@ package provider
 // keys — a personal one and the team's, a paid plan and a free one. Any
 // number of them can be on at once: requests go to the first, and when it
 // is out of quota or rate limited the gateway moves on to the next one
-// that's on (see gateway/fallback.go). Key stays the first, so everything
+// that's on (see gateway/fallback_keys.go). Key stays the first, so everything
 // else that talks to the vendor reads it as before.
 
 import (

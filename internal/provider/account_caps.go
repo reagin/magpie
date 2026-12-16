@@ -6,7 +6,7 @@ package provider
 // that counts the model is at or past it, routing takes the account for
 // used up — as at 100% — and goes on to the user's other accounts; the
 // account is free again when that window renews. The gateway leaves it out
-// of a request (gateway/fallback.go), and Codex or Claude Code signed in
+// of a request (gateway/fallback_caps.go), and Codex or Claude Code signed in
 // to it are signed in to another (NextLogin).
 //
 // One share for every window by default, and a share of its own for any

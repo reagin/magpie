@@ -193,7 +193,7 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' to
 | 11 | `plugin`、`usage`：评估后不拆。`plugin` 里成组的文件（`bun*`、`dist*`、`git*`、`readme_*`）都要用 `store.go` 的 `Entry`、`Dir`，包里其余部分又反过来用它们，拆开得先为两边设计接口，已按文件名前缀成组。`usage` 的 `request_*`、`log_*` 几乎都在 `rowSource`、`logSource` 的嵌入列表里，搬走会改调用缓存的键 | 已完成 |
 | 12 | 测试提速：新增 `tools/testshard`，把测试分批放进多个进程同时运行；测试里 Codex 旁路调用等待回合的时间从 5 秒缩短为 100 毫秒 | 已完成 |
 | 13 | 拆 `gateway.go`：1.4 万行按职责拆成 27 个文件（`server.go`、`serve.go`、`passthrough.go`、`forward.go`、`models_list.go`、`refused_fields.go`、`error_reply.go` 等），只搬动声明；`gateway.go` 只留版本、地址与运行状态。`serve.go` 和 `passthrough.go` 各是一个超长函数，留到阶段 16 | 已完成 |
-| 14 | 拆 `gateway` 里其余超过 2000 行的文件（`claude_subscription.go`、`fallback.go`、`routing.go`、`codex_backend.go` 等），同样只搬动声明 | 待做 |
+| 14 | 拆 `gateway` 里其余 8 个超过 2000 行的文件（`claude_subscription.go`、`fallback.go`、`routing.go`、`codex_backend.go`、`affinity.go`、`prompt.go`、`draw.go`、`codeassist.go`），按职责拆出 69 个文件，只搬动声明。新文件沿用原文件的前缀（`claude_*`、`fallback_*`、`codex_*` 等）；`fallback.go` 里暂扣回复的 `holdWriter` 和 `routing.go` 里的休息另起前缀 `hold_*`、`rest_*`。拆完后网关里只剩 `serve.go` 超过 2000 行 | 已完成 |
 | 15 | 拆其他包里超过 2000 行的文件（`provider/models.go`、`settings/settings.go` 等）；`usage/request_page.go` 决定调用缓存的键，不拆 | 待做 |
 | 16 | 拆超过 300 行的函数，先拆 `serve`（4341 行）和 `passthrough`（1779 行）：一次请求的状态收进一个结构体，各个步骤成为它的方法 | 待做 |
 | 17 | 把 `gateway` 里不依赖 `Server` 的代码拆成子包（`classify`、`history`、`codeassist`、`textcalls`、`stepsignals`、Gemini 格式转换），单元测试随代码搬走 | 待做 |

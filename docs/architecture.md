@@ -178,6 +178,7 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs awk 'FNR == 1 {s = 0
 | 看函数顶层每条语句的行号、声明的局部变量、里面的 `return`、`defer`、`continue` 和 `break`，以及每个局部变量从哪行用到哪行 | `mvpkg -dir internal/gateway outline Server.passthrough` |
 | 看某一行开始的循环或代码块里的语句 | `mvpkg -dir internal/gateway outline Server.serve 154` |
 | 按计划把函数拆成方法 | `mvpkg -dir internal/gateway steps plan.txt` |
+| 把函数顶层的闭包改成一个新类型的方法 | `mvpkg -dir internal/gateway/toolschema closures AntigravityPlain antigravitySchema as 类型的文档` |
 | 把方法按职责收进文件 | `mvpkg -dir internal/gateway -relocate 'passTurn.send,passTurn.retryFields' -into passthrough_retry.go` |
 | 核对注释一行不少 | `mvpkg -dir internal/gateway moved /tmp/passthrough.old.go` |
 
@@ -196,12 +197,15 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | `type 类型名 接收者` | 状态结构体和它方法的接收者名；接收者名不能是函数里已经用到的名字。不写 `type` 时每个步骤成为一个函数，参数是它用到的形参（用到接收者时是同一类型的方法），各步骤不能用函数里在它之外声明的局部变量 |
 | `step 方法名 起行-止行` | 一个步骤：这些行里同一个语句列表的整条语句，可以是函数顶层的几条，也可以是 `switch` 里一个 `case` 的全部语句，或一个 `if`、`else` 里的几条。`steps` 会把紧贴在上面的注释一起带走 |
 | `step 方法名 起行-止行 defers` | 同上，并允许步骤里有 `defer`，它在步骤结束时运行。只用于步骤结束和函数返回之间不再执行别的代码的情况，例如以 `return` 结尾、`defer` 只取消本步骤自己的上下文的 `case` |
+| `ptr 形参` | 不写 `type` 时，步骤拿到这个形参的地址，可以改写它；形参的类型在本包声明时，用到它的步骤成为这个类型的方法（`saveOwn` 的 `s`） |
 | `answer` | 有返回值的函数里，步骤借以结束函数的 `answer` 方法的文档 |
 | `carry 行号` | 这一行开始的顶层语句用到的局部变量也收进结构体，留给之后用 `loop` 拆它 |
 | `loop 行号 方法名` | 不拆函数顶层，改拆这一行开始的循环的循环体：每一轮的状态收进新的结构体，循环体成为它的方法 |
 | `ends 类型 继续 下一轮 结束` | `loop` 的步骤怎样结束：做这一轮的下一步、进入下一轮、结束循环 |
 
 `serve` 分两次拆：先用 `carry` 拆循环以外的部分，循环用到的局部变量收进 `serveTurn`；再用 `loop` 把循环体拆进 `serveTry`。
+
+由闭包组成的函数（`AntigravityPlain`、`fetchPage`），先用 `closures` 把它顶层声明的闭包改成一个新类型的方法：闭包用到的局部变量和形参成为字段，函数开头创建这个值，对字段和闭包的使用都改写成 `as.x`。先声明 `var walk func(…)` 再赋值的递归闭包也可以。之后哪个方法仍超过 300 行，再按普通函数拆它。
 
 一个步骤本身仍超过 300 行时，再对它的方法拆一次：`providerAction` 先把 `save` 分支整个拆成 `providerTurn.save`，再把 `save` 拆进 `providerSave`。`steps` 只把被拆的那一层的顶层局部变量收进结构体，所以一个分支里的局部变量要跨步骤使用时，先把这个分支拆成方法，让它们成为方法的顶层局部变量。
 
@@ -210,7 +214,7 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 - 只在一个步骤里用到的局部变量留在那个方法里；跨步骤用到的成为字段，结构体里按第一次给它赋值的步骤分组。
 - 只读的参数，和声明之后再不被写的字段，在用到它们的方法开头复制成同名局部变量，代码照原样读；其他字段写成 `t.x`。
 - 声明为零值的局部变量不再单独声明，它的注释移到字段上。
-- 步骤里的 `return` 改为告诉调用方函数到此结束：没有返回值的函数，步骤返回 `bool`；有返回值的，经 `answer` 记下返回值。循环体里的 `continue` 和 `break` 改为返回 `ends` 给的值；`case` 末尾的步骤里提前结束这个 `case` 的 `break` 改为 `return`。
+- 步骤里的 `return` 改为告诉调用方函数到此结束：没有返回值的函数，步骤返回 `bool`；有返回值的，经 `answer` 记下返回值。不写 `type` 时，只返回 `error` 的函数的步骤直接返回这个 `error`，`nil` 表示继续，所以步骤里不能有 `return nil`。循环体里的 `continue` 和 `break` 改为返回 `ends` 给的值；`case` 末尾的步骤里提前结束这个 `case` 的 `break` 改为 `return`。
 - 闭包捕获的变量成为字段后仍是同一个变量。循环每一轮新建一个结构体，每轮仍有自己的变量；循环体改过的循环变量在这一轮结束时写回。
 
 计划要绕开 `steps` 拒绝的写法，换一个步骤边界：
@@ -283,6 +287,6 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 19 | 去掉测试之间共享的包级状态，第一批：路由历史的文件存储拆成 `gateway/daylog`，状态收进自带锁的 `daylog.Store`，目录由调用方给出；`fresh()` 清空的缓存里，超长上限、加密内容的拒收与归属、Jev 的级别判断、远端刷新和 Codex 重置的记录改由 `Server` 持有 | 已完成 |
 | 20 | 拆 `admin/api` 里超过 300 行的函数：`providerAction`（1716 行）分两层拆进 `providerTurn` 和 `providerSave`，`providerInfoWith` 拆进 `providerView`，`settingsRoutes`、`usageRoutes`、`pluginRoutes`、`callerKeyRoutes` 按设置页和用量页的区域拆成各自注册一组路由的函数 | 已完成 |
 | 21 | 拆 `gateway` 里超过 300 行的函数（16 个，最长的是 `readOutput`，920 行，由几十个闭包组成，先把闭包改成方法） | 待做 |
-| 22 | 拆其他包里超过 300 行的函数：`settings` 的 `saveOwn`、`toolschema` 的 `AntigravityPlain`、`access` 的 `Update`、`catalog` 的 `fetchPage` | 待做 |
+| 22 | 拆其他包里超过 300 行的函数：`settings` 的 `saveOwn` 把检查和整理拆成 `Settings` 的四个方法，`toolschema` 的 `AntigravityPlain` 把闭包改成 `antigravitySchema` 的方法，`access` 的 `Update` 把两种改限额的操作改成 `Key` 的方法，`catalog` 的 `fetchPage` 把发请求的闭包改成 `pageAsk` 的方法 | 已完成 |
 | 23 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、轮次规则、分类结果、路由计数、认证限流、Codex 的轮次状态 | 待做 |
 | 24 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |

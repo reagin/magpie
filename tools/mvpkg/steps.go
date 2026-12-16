@@ -39,6 +39,7 @@ type stepsPlan struct {
 	tryName, tryDoc    string
 	endType, endDoc    string
 	on, next, stop     string
+	ptr                string // with no type: a parameter the steps get the address of
 	steps              []*stepPlan
 }
 
@@ -54,7 +55,8 @@ type stepsPlan struct {
 //	step name 121-140 defers // a step whose defers may run as it ends
 //
 // With no type, the steps share no locals and each becomes a function
-// (splitFree).
+// (splitFree); ptr s gives them the parameter s's address, so they may
+// write it.
 func readStepsPlan(file string) *stepsPlan {
 	f, err := os.Open(file)
 	if err != nil {
@@ -79,6 +81,11 @@ func readStepsPlan(file string) *stepsPlan {
 				bad()
 			}
 			pl.typ, pl.recv, pl.typeDoc = w[1], w[2], doc
+		case "ptr":
+			if len(w) != 2 {
+				bad()
+			}
+			pl.ptr = w[1]
 		case "answer":
 			pl.answerDoc = doc
 		case "carry":
@@ -121,6 +128,9 @@ func readStepsPlan(file string) *stepsPlan {
 	}
 	if pl.fn == "" {
 		fail("%s: no func", file)
+	}
+	if pl.typ != "" && pl.ptr != "" {
+		fail("%s: ptr is for a plan with no type", file)
 	}
 	if pl.typ == "" && (pl.loop > 0 || len(pl.carry) > 0 || pl.answerDoc != "") {
 		fail("%s: a loop, carry or answer needs a type", file)

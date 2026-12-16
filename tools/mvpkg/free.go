@@ -17,10 +17,15 @@ import (
 // parameters it uses (the receiver too, when it uses it, as a method of
 // the same type), and the function calls them in order. A step with a
 // return, in a function that returns nothing, returns whether it ended the
-// function. A step that writes a parameter, uses a local declared outside
-// it, declares one used after it, or leaves through a break, a continue, a
-// label or a goto is refused; so is a defer, unless the step is marked
-// defers: its defers then run as it ends, which the plan says is safe.
+// function; in one that returns only an error, it returns that error, nil
+// when it goes on, and may not return nil itself. The parameter the plan
+// names with ptr is given by its address, so a step may write it: a step
+// using it is a method of its type when the package declares that type,
+// else a function of a pointer to it. A step that writes another
+// parameter, uses a local declared outside it, declares one used after it,
+// or leaves through a break, a continue, a label or a goto is refused; so
+// is a defer, unless the step is marked defers: its defers then run as it
+// ends, which the plan says is safe.
 func splitFree(pkgDir string, pl *stepsPlan) {
 	pkg := load(pkgDir)
 	fset, info := pkg.Fset, pkg.TypesInfo
@@ -80,6 +85,8 @@ func splitFree(pkgDir string, pl *stepsPlan) {
 		return p.Name()
 	}
 	sig := info.Defs[decl.Name].Type().(*types.Signature)
+	// a function that returns only an error: a step returns it
+	errOnly := sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type())
 
 	// the parameters, in order, and the receiver
 	var params []*types.Var
@@ -205,7 +212,7 @@ func splitFree(pkgDir string, pl *stepsPlan) {
 			}
 			switch {
 			case inStep(id.Pos()) && isParam[v]:
-				if written[v] {
+				if written[v] && v.Name() != pl.ptr {
 					fail("step %s: %s is written in %s", st.name, v.Name(), fnName)
 				}
 				used[v] = true
@@ -242,10 +249,16 @@ func splitFree(pkgDir string, pl *stepsPlan) {
 				case *ast.LabeledStmt:
 					fail("step %s: a label at line %d", st.name, line(m.Pos()))
 				case *ast.ReturnStmt:
+					ends = true
+					if errOnly {
+						if id, ok := m.Results[0].(*ast.Ident); ok && id.Name == "nil" {
+							fail("step %s: a return nil at line %d would read as going on", st.name, line(m.Pos()))
+						}
+						return true
+					}
 					if sig.Results().Len() > 0 {
 						fail("step %s: a return at line %d, in a function with results", st.name, line(m.Pos()))
 					}
-					ends = true
 					edits = append(edits, stepEdit{off: off(m.End()), end: off(m.End()), text: " true"})
 				case *ast.BranchStmt:
 					if m.Label != nil || m.Tok == token.GOTO || m.Tok == token.FALLTHROUGH ||
@@ -261,14 +274,23 @@ func splitFree(pkgDir string, pl *stepsPlan) {
 		}
 
 		// its function
-		var recv string
+		var recv, recvName string
 		var ps, args []string
 		for _, p := range params {
 			if !used[p] {
 				continue
 			}
 			if p == sig.Recv() {
-				recv = "(" + p.Name() + " " + types.TypeString(p.Type(), qual) + ") "
+				recv, recvName = "("+p.Name()+" "+types.TypeString(p.Type(), qual)+") ", p.Name()
+				continue
+			}
+			if p.Name() == pl.ptr {
+				if n, ok := p.Type().(*types.Named); ok && n.Obj().Pkg() == pkg.Types && recv == "" {
+					recv, recvName = "("+p.Name()+" *"+types.TypeString(p.Type(), qual)+") ", p.Name()
+					continue
+				}
+				ps = append(ps, p.Name()+" *"+types.TypeString(p.Type(), qual))
+				args = append(args, "&"+p.Name())
 				continue
 			}
 			ps = append(ps, p.Name()+" "+types.TypeString(p.Type(), qual))
@@ -277,11 +299,18 @@ func splitFree(pkgDir string, pl *stepsPlan) {
 		result := ""
 		if ends {
 			result = " bool"
+			if errOnly {
+				result = " error"
+			}
 		}
 		body := freeEdits(src, c.from, c.to, edits)
 		last := took[len(took)-1]
 		if ends && !freeTerminates(last) {
-			body += "return false\n"
+			if errOnly {
+				body += "return nil\n"
+			} else {
+				body += "return false\n"
+			}
 		}
 		if st.doc != "" {
 			funcs.WriteString("\n" + docOf(st.doc))
@@ -291,10 +320,13 @@ func splitFree(pkgDir string, pl *stepsPlan) {
 		funcs.WriteString("func " + recv + st.name + "(" + strings.Join(ps, ", ") + ")" + result + " {\n" + body + "}\n")
 		call := st.name + "(" + strings.Join(args, ", ") + ")"
 		if recv != "" {
-			call = sig.Recv().Name() + "." + call
+			call = recvName + "." + call
 		}
 		text := call + "\n"
-		if ends {
+		switch {
+		case ends && errOnly:
+			text = "if err := " + call + "; err != nil {\nreturn err\n}\n"
+		case ends:
 			text = "if " + call + " {\nreturn\n}\n"
 		}
 		edits = append(edits, stepEdit{off: c.from, end: c.to, text: text, span: true})

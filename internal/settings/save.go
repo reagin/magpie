@@ -52,6 +52,105 @@ func saveOwn(s Settings, recording, reads bool) error {
 	// settled as it was read, and one made without reading has its Dock
 	// choice read as that file's would be
 	s = s.settleDock().settleVideo().normal()
+	if err := s.checkPicks(); err != nil {
+		return err
+	}
+	if err := s.checkLimits(); err != nil {
+		return err
+	}
+	if err := s.checkModels(); err != nil {
+		return err
+	}
+	rules, err := redact.CheckRules(s.RedactRules)
+	if err != nil {
+		return err
+	}
+	s.RedactRules = rules
+	if s.RedactActions, err = redactActions(s.RedactActions); err != nil {
+		return err
+	}
+	if s.RedactAllow, err = redactAllow(s.RedactAllow); err != nil {
+		return err
+	}
+	s.tidyLists()
+	// Load may have returned defaults or only part of an unreadable file.
+	// Do not replace it, including its permissions, with those values.
+	consent := false
+	var storedReads *SessionReads
+	if b, err := steady.ReadFile(Path()); err == nil {
+		b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
+		if len(bytes.TrimSpace(b)) != 0 {
+			var stored Settings
+			if err := json.Unmarshal(b, &stored); err != nil {
+				// a file a crash left all zero (#1505) is saved over once it
+				// is kept aside, when Load had its last good generation
+				bak, ferr := lastgood.Fallback(Path(), b, validSettings)
+				if ferr != nil {
+					return fmt.Errorf("could not read settings at %s; repair or move that file aside before saving: %w", Path(), err)
+				}
+				stored = Settings{}
+				_ = json.Unmarshal(bytes.TrimPrefix(bak, []byte("\xef\xbb\xbf")), &stored)
+			}
+			consent = stored.GatewayConversations
+			storedReads = stored.SessionReads
+		}
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("could not read settings at %s: %w", Path(), err)
+	}
+	if !recording {
+		s.GatewayConversations = consent
+	}
+	if !reads {
+		s.SessionReads = storedReads
+	}
+	// the file there now is kept first, before anything below can make
+	// one: as the last good generation, or aside when it doesn't read
+	// one edited by hand that doesn't parse is the user's, left as it is:
+	// Load gave its last good generation, and saving that over it lost the
+	// edit (sarosaka1023 on X)
+	if err := lastgood.KeepEdited(Path(), validSettings, 0o600); err != nil {
+		if e := (*lastgood.EditedError)(nil); errors.As(err, &e) {
+			return fmt.Errorf("could not read settings at %s (%s); magpie left it unchanged and runs on its last good copy: repair or move that file aside before saving", Path(), e.Why)
+		}
+		return err
+	}
+	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	// Restrict existing settings without changing the owner's permissions.
+	if fi, err := os.Stat(Path()); err == nil && fi.Mode().Perm()&0o077 != 0 {
+		if err := os.Chmod(Path(), fi.Mode().Perm()&0o700); err != nil {
+			return err
+		}
+	}
+	// Open without truncating: read-only settings must still reject saves,
+	// and a new file must have the private mode WriteAtomic will preserve.
+	f, err := os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := edit.WriteAtomic(Path(), append(b, '\n')); err != nil {
+		return err
+	}
+	// a request holding the catalog holds the settings too: it sees these
+	if catalog.Forget != nil {
+		catalog.Forget()
+	}
+	return nil
+}
+
+// checkPicks refuses a setting picked from outside its list or range: the
+// look, the menu bar, currencies, warm-ups and check-ins, how often
+// things are read and updated, and how long images, videos and recordings
+// may take.
+func (s *Settings) checkPicks() error {
 	if !slices.Contains(Themes, s.Theme) {
 		return fmt.Errorf("theme must be one of %v, not %q", Themes, s.Theme)
 	}
@@ -143,6 +242,12 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if s.GroupFirstToken < 0 {
 		return fmt.Errorf("a routing group's member is given a number of seconds to its first token, or 0 to wait, not %d", s.GroupFirstToken)
 	}
+	return nil
+}
+
+// checkLimits refuses a routing group's, a search's or an alert's limit
+// out of its range, and a day start or time zone that can't be.
+func (s *Settings) checkLimits() error {
 	// provider.PatienceOff and provider.PatienceLongest, which settings
 	// can't import
 	if s.GroupPatience < -1 || s.GroupPatience > 240 {
@@ -211,6 +316,13 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if !slices.Contains(TextSizes, s.TextSize) {
 		return fmt.Errorf("text size must be one of %v percent, not %d", TextSizes, s.TextSize)
 	}
+	return nil
+}
+
+// checkModels trims and checks the proxies, where updates come from, and
+// the model named for each task: a model is named by its provider/model
+// id.
+func (s *Settings) checkModels() error {
 	s.OTel.Endpoint = strings.TrimRight(strings.TrimSpace(s.OTel.Endpoint), "/")
 	if err := s.OTel.Check(); err != nil {
 		return err
@@ -374,17 +486,13 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if s.SpeechFormat = strings.ToLower(strings.TrimSpace(s.SpeechFormat)); s.SpeechFormat != "" && !slices.Contains(SpeechFormats, s.SpeechFormat) {
 		return fmt.Errorf("the speech format must be one of %s, not %q", strings.Join(SpeechFormats, ", "), s.SpeechFormat)
 	}
-	rules, err := redact.CheckRules(s.RedactRules)
-	if err != nil {
-		return err
-	}
-	s.RedactRules = rules
-	if s.RedactActions, err = redactActions(s.RedactActions); err != nil {
-		return err
-	}
-	if s.RedactAllow, err = redactAllow(s.RedactAllow); err != nil {
-		return err
-	}
+	return nil
+}
+
+// tidyLists puts each list of ids in its one form: the agents' and the
+// usage cards' order and what is hidden, the tray's, and the Codex
+// accounts' resets and credits.
+func (s *Settings) tidyLists() {
 	s.AgentOrder, s.AgentsHidden, s.AgentsShown = ids(s.AgentOrder), ids(s.AgentsHidden), ids(s.AgentsShown)
 	s.AgentsHere = ids(s.AgentsHere)
 	s.UsageOrder = ids(s.UsageOrder)
@@ -429,75 +537,4 @@ func saveOwn(s Settings, recording, reads bool) error {
 	if len(s.TrayUsages) > 0 {
 		s.TrayUsage = s.TrayUsages[0]
 	}
-	// Load may have returned defaults or only part of an unreadable file.
-	// Do not replace it, including its permissions, with those values.
-	consent := false
-	var storedReads *SessionReads
-	if b, err := steady.ReadFile(Path()); err == nil {
-		b = bytes.TrimPrefix(b, []byte("\xef\xbb\xbf"))
-		if len(bytes.TrimSpace(b)) != 0 {
-			var stored Settings
-			if err := json.Unmarshal(b, &stored); err != nil {
-				// a file a crash left all zero (#1505) is saved over once it
-				// is kept aside, when Load had its last good generation
-				bak, ferr := lastgood.Fallback(Path(), b, validSettings)
-				if ferr != nil {
-					return fmt.Errorf("could not read settings at %s; repair or move that file aside before saving: %w", Path(), err)
-				}
-				stored = Settings{}
-				_ = json.Unmarshal(bytes.TrimPrefix(bak, []byte("\xef\xbb\xbf")), &stored)
-			}
-			consent = stored.GatewayConversations
-			storedReads = stored.SessionReads
-		}
-	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("could not read settings at %s: %w", Path(), err)
-	}
-	if !recording {
-		s.GatewayConversations = consent
-	}
-	if !reads {
-		s.SessionReads = storedReads
-	}
-	// the file there now is kept first, before anything below can make
-	// one: as the last good generation, or aside when it doesn't read
-	// one edited by hand that doesn't parse is the user's, left as it is:
-	// Load gave its last good generation, and saving that over it lost the
-	// edit (sarosaka1023 on X)
-	if err := lastgood.KeepEdited(Path(), validSettings, 0o600); err != nil {
-		if e := (*lastgood.EditedError)(nil); errors.As(err, &e) {
-			return fmt.Errorf("could not read settings at %s (%s); magpie left it unchanged and runs on its last good copy: repair or move that file aside before saving", Path(), e.Why)
-		}
-		return err
-	}
-	if err := os.MkdirAll(Dir(), 0o755); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	// Restrict existing settings without changing the owner's permissions.
-	if fi, err := os.Stat(Path()); err == nil && fi.Mode().Perm()&0o077 != 0 {
-		if err := os.Chmod(Path(), fi.Mode().Perm()&0o700); err != nil {
-			return err
-		}
-	}
-	// Open without truncating: read-only settings must still reject saves,
-	// and a new file must have the private mode WriteAtomic will preserve.
-	f, err := os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := edit.WriteAtomic(Path(), append(b, '\n')); err != nil {
-		return err
-	}
-	// a request holding the catalog holds the settings too: it sees these
-	if catalog.Forget != nil {
-		catalog.Forget()
-	}
-	return nil
 }

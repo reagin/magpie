@@ -722,45 +722,9 @@ func Update(action string, in Change) (string, error) {
 		case "rename-key":
 			keys[i].Name = name
 		case "limit-key":
-			lim, err := in.Limit.Valid()
-			if err != nil {
+			if err := keys[i].changeLimit(in); err != nil {
 				return "", err
 			}
-			ls := keys[i].limitList()
-			now := Now().Round(0)
-			if in.Index == nil {
-				var first *Limit
-				if len(ls) > 0 {
-					first = &ls[0]
-				}
-				ls = nil
-				if lim != nil {
-					lim.Since = sinceOf(first, lim, now)
-					ls = []Limit{*lim}
-				}
-			} else {
-				n := *in.Index
-				if n < 0 || n > len(ls) || (n == len(ls) && lim == nil) {
-					return "", errors.New("This key has no such limit")
-				}
-				switch {
-				case lim == nil:
-					ls = slices.Delete(ls, n, n+1)
-				case n == len(ls):
-					if len(ls) >= MaxLimits {
-						return "", fmt.Errorf("A key can have at most %d limits", MaxLimits)
-					}
-					lim.Since = sinceOf(nil, lim, now)
-					ls = append(ls, *lim)
-				default:
-					lim.Since = sinceOf(&ls[n], lim, now)
-					ls[n] = *lim
-				}
-			}
-			if err := twice(ls); err != nil {
-				return "", err
-			}
-			keys[i].setLimits(ls)
 		case "limits-key":
 			ls, err := newLimits(keys[i].limitList(), in.Limits, Now().Round(0))
 			if err != nil {
@@ -772,27 +736,9 @@ func Update(action string, in Change) (string, error) {
 				return "", err
 			}
 		case "reset-limit-key":
-			// what the key has used is counted again from now (#1509),
-			// its tokens and cost together: a "days" or "hours" cycle starts anew,
-			// a calendar window keeps its end; one limit of several, or
-			// every one (#2227)
-			ls := keys[i].limitList()
-			if len(ls) == 0 {
-				return "", errors.New("This key has no limit to reset")
+			if err := keys[i].resetLimit(in); err != nil {
+				return "", err
 			}
-			now := Now().Round(0)
-			if in.Index != nil {
-				n := *in.Index
-				if n < 0 || n >= len(ls) {
-					return "", errors.New("This key has no such limit")
-				}
-				ls[n].Since = now
-			} else {
-				for j := range ls {
-					ls[j].Since = now
-				}
-			}
-			keys[i].setLimits(ls)
 		case "models-key":
 			ms, err := CleanModels(in.Models)
 			if err != nil {
@@ -967,6 +913,77 @@ func Update(action string, in Change) (string, error) {
 		return "", err
 	}
 	return secret, nil
+}
+
+// changeLimit sets the key's limit as in asks: its only one, when no
+// index is given, or the one at the index, a new one past the last, or
+// none there when in has no limit.
+func (k *Key) changeLimit(in Change) error {
+	lim, err := in.Limit.Valid()
+	if err != nil {
+		return err
+	}
+	ls := k.limitList()
+	now := Now().Round(0)
+	if in.Index == nil {
+		var first *Limit
+		if len(ls) > 0 {
+			first = &ls[0]
+		}
+		ls = nil
+		if lim != nil {
+			lim.Since = sinceOf(first, lim, now)
+			ls = []Limit{*lim}
+		}
+	} else {
+		n := *in.Index
+		if n < 0 || n > len(ls) || (n == len(ls) && lim == nil) {
+			return errors.New("This key has no such limit")
+		}
+		switch {
+		case lim == nil:
+			ls = slices.Delete(ls, n, n+1)
+		case n == len(ls):
+			if len(ls) >= MaxLimits {
+				return fmt.Errorf("A key can have at most %d limits", MaxLimits)
+			}
+			lim.Since = sinceOf(nil, lim, now)
+			ls = append(ls, *lim)
+		default:
+			lim.Since = sinceOf(&ls[n], lim, now)
+			ls[n] = *lim
+		}
+	}
+	if err := twice(ls); err != nil {
+		return err
+	}
+	k.setLimits(ls)
+	return nil
+}
+
+// resetLimit counts what the key has used again from now (#1509), its
+// tokens and cost together: a "days" or "hours" cycle starts anew, a
+// calendar window keeps its end; the limit at in's index, or every one
+// (#2227).
+func (k *Key) resetLimit(in Change) error {
+	ls := k.limitList()
+	if len(ls) == 0 {
+		return errors.New("This key has no limit to reset")
+	}
+	now := Now().Round(0)
+	if in.Index != nil {
+		n := *in.Index
+		if n < 0 || n >= len(ls) {
+			return errors.New("This key has no such limit")
+		}
+		ls[n].Since = now
+	} else {
+		for j := range ls {
+			ls[j].Since = now
+		}
+	}
+	k.setLimits(ls)
+	return nil
 }
 
 func setLegacyMirror(s *settings.Settings, k Key) error {

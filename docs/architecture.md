@@ -128,7 +128,7 @@ docs/                   部署、接入、开发与代码结构的文档
 
 ## 4. 拆分方法
 
-拆分有两种：在包内把大文件拆成几个文件，只搬动声明；把一部分代码拆成子包，要改名、导出和改写引用。每个阶段做完是一个能单独审查和回滚的提交。
+拆分有三种：在包内把大文件拆成几个文件，只搬动声明；把长函数拆成步骤，一次调用的状态收进结构体；把一部分代码拆成子包，要改名、导出和改写引用。每个阶段做完是一个能单独审查和回滚的提交。
 
 本节的 `mvpkg` 是 `tools/mvpkg` 编出的程序。它是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。用之前先安装到 `$(go env GOPATH)/bin`：
 
@@ -141,10 +141,11 @@ go install -C tools/mvpkg .
 - 一个源文件超过 2000 行，或一个函数超过 300 行，就检查它是否装了不止一件事；是的话按职责拆开。行数只是提醒，拆分的边界按职责划，不按行数平均切。
 - 生成的代码、`third_party`，以及 `usage` 里决定调用缓存键的文件不拆（见「拆成子包」第 3 步）。
 
-列出超过 2000 行的源文件：
+列出超过 2000 行的源文件，和超过 300 行的函数（行数、文件和函数开头的行）：
 
 ```bash
 git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' total$' | sort -rn | awk '$1 > 2000'
+git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs awk 'FNR == 1 {s = 0} /^func / {s = FNR} /^}/ {if (s && FNR - s + 1 > 300) print FNR - s + 1, FILENAME ":" s; s = 0}' | sort -rn
 ```
 
 ### 在包内拆文件
@@ -166,6 +167,54 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' to
    ```
 
    然后编译，运行 `go vet ./...` 和全量测试。
+
+### 拆长函数
+
+一个长函数的局部变量在前后几段之间传来传去，拆成独立的小函数就要么参数很长、要么返回值很多。这时把一次调用的状态收进一个结构体，每一段成为它的一个方法（`passTurn`、`serveTurn`、`serveTry`），原函数只剩按顺序调用各步骤，以及留在它里面的 `defer`。
+
+| 要做的事 | 命令 |
+| --- | --- |
+| 看函数顶层每条语句的行号、声明的局部变量、里面的 `return`、`defer`、`continue` 和 `break`，以及每个局部变量从哪行用到哪行 | `mvpkg -dir internal/gateway outline Server.passthrough` |
+| 看某一行开始的循环或代码块里的语句 | `mvpkg -dir internal/gateway outline Server.serve 154` |
+| 按计划把函数拆成方法 | `mvpkg -dir internal/gateway steps plan.txt` |
+| 把方法按职责收进文件 | `mvpkg -dir internal/gateway -relocate 'passTurn.send,passTurn.retryFields' -into passthrough_retry.go` |
+| 核对注释一行不少 | `mvpkg -dir internal/gateway moved /tmp/passthrough.old.go` |
+
+计划每行一条指令，`//` 之后的文字成为生成的文档注释：
+
+```text
+func Server.passthrough
+type passTurn t // passTurn is one request passthrough relays: …
+step nameModel 38-63 // nameModel reads the reply limit the client asked, …
+step responsesBody 130-224 // responsesBody fits a Responses request to the provider: …
+```
+
+| 指令 | 作用 |
+| --- | --- |
+| `func 类型.函数` | 要拆的函数 |
+| `type 类型名 接收者` | 状态结构体和它方法的接收者名；接收者名不能是函数里已经用到的名字 |
+| `step 方法名 起行-止行` | 一个步骤：这些行里同一个语句列表的整条语句，可以是函数顶层的几条，也可以是 `switch` 里一个 `case` 的全部语句。`steps` 会把紧贴在上面的注释一起带走 |
+| `answer` | 有返回值的函数里，步骤借以结束函数的 `answer` 方法的文档 |
+| `carry 行号` | 这一行开始的顶层语句用到的局部变量也收进结构体，留给之后用 `loop` 拆它 |
+| `loop 行号 方法名` | 不拆函数顶层，改拆这一行开始的循环的循环体：每一轮的状态收进新的结构体，循环体成为它的方法 |
+| `ends 类型 继续 下一轮 结束` | `loop` 的步骤怎样结束：做这一轮的下一步、进入下一轮、结束循环 |
+
+`serve` 分两次拆：先用 `carry` 拆循环以外的部分，循环用到的局部变量收进 `serveTurn`；再用 `loop` 把循环体拆进 `serveTry`。
+
+`steps` 只改写到保持原有行为所需的程度：
+
+- 只在一个步骤里用到的局部变量留在那个方法里；跨步骤用到的成为字段，结构体里按第一次给它赋值的步骤分组。
+- 只读的参数，和声明之后再不被写的字段，在用到它们的方法开头复制成同名局部变量，代码照原样读；其他字段写成 `t.x`。
+- 声明为零值的局部变量不再单独声明，它的注释移到字段上。
+- 步骤里的 `return` 改为告诉调用方函数到此结束：没有返回值的函数，步骤返回 `bool`；有返回值的，经 `answer` 记下返回值。循环体里的 `continue` 和 `break` 改为返回 `ends` 给的值；`case` 末尾的步骤里提前结束这个 `case` 的 `break` 改为 `return`。
+- 闭包捕获的变量成为字段后仍是同一个变量。循环每一轮新建一个结构体，每轮仍有自己的变量；循环体改过的循环变量在这一轮结束时写回。
+
+计划要绕开 `steps` 拒绝的写法，换一个步骤边界：
+
+- `defer` 不进步骤：它会在步骤返回时运行，而不是在函数返回时。含 `defer` 的语句留在原函数里；藏在分支里的 `defer`，先改成在分支外登记（`passthrough` 的 `relThink`），执行顺序不变。
+- 标签、`goto`、`fallthrough`，以及跳出步骤的 `break` 和 `continue`。
+
+拆完编译，运行 `go vet ./...` 和全量测试。`moved` 应当只报被拆的函数本身：它逐行对照注释，不计缩进。
 
 ### 拆成子包
 
@@ -203,5 +252,6 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs wc -l | grep -v ' to
 | 15 | 把 `gateway` 里不依赖 `Server` 的代码拆成子包：`stepsignals`（从工具结果看出模型卡住）、`textcalls`（把写进正文的工具调用变回调用）、`antigravity`（Antigravity 拒收的系统提示词、改写与拒绝的认法）。为此 SSE 事件的字节操作并入 `sseio`，Code Assist 需要的 Gemini 历史整理和流里文本调用的读法并入 `wire`，Antigravity 接受的 Schema 子集并入 `toolschema`。`claude_*`、`codex_*`、`fallback_*`、`hold_*`、`affinity_*` 几乎都是 `Server` 上的方法或读写它的状态，留在网关，以文件名前缀成组 | 已完成 |
 | 16 | 拆第二批子包：`failwords`（上游失败的措辞与恢复时间）、`replyread`（回复的内容、空回复、拒绝码与 magpie 自己写进错误的话）、`classify`（分类模型的提示与回答的读法）。留在网关的：各项休息策略；分类模型的回答缓存、失败休息，以及从请求里读出用户原话的部分；判断整个事件的 `eventOf`（要认 magpie 多语言的循环提示）。`history` 的文件存储与按账号的统计共用一把锁和一个状态结构，拆开要先改锁，并入阶段 19 | 已完成 |
 | 17 | 拆其他包里超过 2000 行的文件：`provider` 的 `models.go`、`provider.go`、`group.go`、`balance.go`、`logins.go`、`account.go`、`test.go`，以及 `settings.go`、`catalog.go`、`backend/claude/subscription.go`、`plugin/host.go`、`plugin/providers.go`、`fastjson.go`、`redact.go`、`sessions.go`，共 15 个文件按职责拆出 108 个，只搬动声明。新文件沿用原文件名作前缀（`models_*`、`group_*`、`host_*` 等），`backend/claude` 的新文件与网关的 `claude_*.go` 同名对应。`settings.go` 仍有 1814 行，其中 `Settings` 结构体一个声明就占 1666 行；`usage/request_page.go` 决定调用缓存的键，不拆 | 已完成 |
-| 18 | 拆超过 300 行的函数，先拆 `serve`（4341 行）和 `passthrough`（1779 行）：一次请求的状态收进一个结构体，各个步骤成为它的方法 | 待做 |
+| 18 | 拆 `serve`（4341 行）和 `passthrough`（1779 行）两个超长函数：一次请求的状态收进 `serveTurn`、`passTurn`，`serve` 循环的每一轮收进 `serveTry`，各段成为它们的方法，按职责分进 `serve_*.go`、`passthrough_*.go`；每个方法都不到 300 行 | 已完成 |
 | 19 | 去掉测试之间共享的包级状态：`fresh()` 每次清空的缓存改由 `Server` 持有，配置目录由调用方传入、不再从 `HOME` 推出；之后测试可以在一个进程里并行。`history` 的状态收进一个自带锁的存储对象后，把按天存放、压缩、清理的文件存储拆成子包 | 待做 |
+| 20 | 拆其余超过 300 行的函数（26 个，最长的是 `admin/api` 的 `providerAction`，1716 行），按同样的方法 | 待做 |

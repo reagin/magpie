@@ -12,7 +12,7 @@ import (
 // A request turned away by a key's or account's queue answers 429 (that part
 // works), and shows in the Routing trace and the recent-calls ring, but never
 // reaches the usage ledger: the final write is guarded by `call.To != ""`
-// (serve.go) and call.To is only set inside s.attempt, which a lane
+// (serve_route.go) and call.To is only set inside s.attempt, which a lane
 // refusal never reaches (the attempt is gated on `err == nil`).
 //
 // Every other turn-away that happens before any provider was asked goes through

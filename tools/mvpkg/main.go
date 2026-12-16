@@ -22,6 +22,8 @@
 //	mvpkg -dir internal/gateway testhome                                       the source file each test file tests most
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
+//	mvpkg -dir internal/gateway outline Server.serve [line]                  a long function's statements and locals
+//	mvpkg -dir internal/gateway steps plan.txt                               a long function's steps as methods of its state
 //	mvpkg -dir internal/gateway moved old.go                                   a file split only moved code
 package main
 
@@ -126,6 +128,18 @@ func main() {
 	}
 	if flag.Arg(0) == "fix" {
 		fixImports(flag.Args()[1:])
+		return
+	}
+	if flag.Arg(0) == "steps" {
+		splitSteps(*dir, flag.Arg(1))
+		return
+	}
+	if flag.Arg(0) == "outline" {
+		at := 0
+		if flag.NArg() > 2 {
+			fmt.Sscan(flag.Arg(2), &at)
+		}
+		outline(*dir, flag.Arg(1), at)
 		return
 	}
 	if flag.Arg(0) == "moved" {

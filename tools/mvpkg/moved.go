@@ -12,10 +12,13 @@ import (
 )
 
 // checkMoved says whether a file split within dir only moved code: each
-// top-level declaration of old (with its doc comment) and each of its
-// comments is found, as written, in dir's files as many times. old is the
-// file before the split, outside dir (git show HEAD:path > old.go). What
-// is missing or was changed is listed, and the run fails.
+// top-level declaration of old (with its doc comment) and each line of its
+// comments is found, as written, in dir's files as many times. A comment
+// line's indentation is left out, so a long function split into steps
+// (steps) keeps the comments of the code that moved out of its blocks; the
+// function itself is then the one declaration not found. old is the file
+// before the split, outside dir (git show HEAD:path > old.go). What is
+// missing or was changed is listed, and the run fails.
 func checkMoved(dir, old string) {
 	oldDecls, oldComments := map[string]int{}, map[string]int{}
 	readDecls(old, oldDecls, oldComments)
@@ -83,6 +86,8 @@ func readDecls(path string, decls, comments map[string]int) {
 		decls[text(start, d.End())]++
 	}
 	for _, c := range f.Comments {
-		comments[text(c.Pos(), c.End())]++
+		for _, l := range strings.Split(text(c.Pos(), c.End()), "\n") {
+			comments[strings.TrimSpace(l)]++
+		}
 	}
 }

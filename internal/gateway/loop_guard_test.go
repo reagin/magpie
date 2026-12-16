@@ -283,7 +283,11 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var texts = map[string]string{}
 	for _, f := range []string{
-		"internal/gateway/serve.go", "internal/gateway/passthrough.go", "internal/gateway/anthropic.go",
+		"internal/gateway/serve.go", "internal/gateway/serve_request.go", "internal/gateway/serve_plan.go",
+		"internal/gateway/serve_try.go", "internal/gateway/serve_send.go", "internal/gateway/serve_retry.go",
+		"internal/gateway/serve_failover.go", "internal/gateway/passthrough.go",
+		"internal/gateway/passthrough_ask.go", "internal/gateway/passthrough_retry.go",
+		"internal/gateway/passthrough_reply.go", "internal/gateway/anthropic.go",
 		"internal/provider/provider.go", "internal/settings/settings.go",
 		"internal/platform/notices/THIRD_PARTY_NOTICES", "README.md",
 		"go.sum",
@@ -319,7 +323,7 @@ func TestLoopGuardLeavesOrdinaryRepliesAlone(t *testing.T) {
 	// with no break at all, as a model writes a long paragraph, JSON or
 	// minified code on one line (#1489's run-on loops are found by how
 	// few its words are)
-	for _, f := range []string{"internal/gateway/serve.go", "internal/platform/notices/THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
+	for _, f := range []string{"internal/gateway/serve_try.go", "internal/platform/notices/THIRD_PARTY_NOTICES", "log", "csv", "hex", "rules"} {
 		texts[f+" on one line"] = strings.Join(strings.Fields(texts[f]), " ")
 	}
 	var records strings.Builder
@@ -655,10 +659,10 @@ func TestLoopAfterTextIsNotAskedAgain(t *testing.T) {
 }
 
 // A long reply that doesn't loop goes through whole, on every protocol:
-// magpie's own serve.go as the model's reasoning, real code with its
+// magpie's own trace.go as the model's reasoning, real code with its
 // braces, returns and comments.
 func TestLongReplyThatDoesNotLoopGoesThrough(t *testing.T) {
-	src, err := os.ReadFile("serve.go")
+	src, err := os.ReadFile("trace.go")
 	if err != nil {
 		t.Fatal(err)
 	}

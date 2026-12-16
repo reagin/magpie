@@ -121,11 +121,11 @@ func TestCompactRuleWords(t *testing.T) {
 
 // A compaction a rule sent to a model of its own isn't a turn of the
 // conversation: when it answers, the conversation stays where it was
-// (serve.go guards answered with !hit.Compact), so when it breaks off
+// (serve_end.go guards answered with !hit.Compact), so when it breaks off
 // mid-reply the stick must be left alone too — unanswered forgot it
 // whatever the request was, and the agent's next turn, after a compaction
-// that failed, was told to go by routing again instead of the account that
-// had been answering it (#733's follow-up, noted on #776's merge).
+// that failed, was told to go by routing again instead of the account
+// that had been answering it (#733's follow-up, noted on #776's merge).
 func TestCompactionBrokeOffKeepsTheStick(t *testing.T) {
 	const broke = "Unable to reach the model provider: We're having trouble connecting to the model provider."
 	fresh(t)

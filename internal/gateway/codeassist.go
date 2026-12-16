@@ -79,31 +79,172 @@ func buildCodeAssist(r *Request, model, agent string) []byte {
 // the request goes out under is the one everything below is shaped from.
 // agent "vertex" is Vertex AI's request (buildVertex).
 func buildCodeAssistSent(r *Request, sent, agent string) []byte {
+	cb := &codeAssistBuild{}
 	r = responseInstructions(r)
-	ag := agent == "antigravity"
-	vx := agent == "vertex"
+	cb.ag = agent == "antigravity"
+	cb.vx = agent == "vertex"
 	at := "" // the level the id says it thinks at
-	if ag {
+	if cb.ag {
 		if _, l, ok := antigravity.BaseOf(sent); ok {
 			at = l
 		}
 	}
-	claude := strings.Contains(strings.ToLower(sent), "claude")
-	toolID := func(id string) string {
-		if !ag || id == "" {
+	cb.claude = strings.Contains(strings.ToLower(sent), "claude")
+	cb.toolID = func(id string) string {
+		if !cb.ag || id == "" {
 			return id
 		}
 		return wire.UnsafeToolID.ReplaceAllString(id, "_")
 	}
-	names := map[string]string{}
-	var contents []map[string]any
-	msgs := wire.DropSecondAnswers(r.Messages)
-	if ag {
+	cb.names = map[string]string{}
+	cb.msgs = wire.DropSecondAnswers(r.Messages)
+	if cb.ag {
 		// a model turn that carried its call written out in the text goes
 		// as the answer it repeated (textcalls.DropPseudo)
-		msgs = textcalls.DropPseudo(msgs, r.Tools)
+		cb.msgs = textcalls.DropPseudo(cb.msgs, r.Tools)
 	}
-	for _, m := range msgs {
+	cb.turns()
+	cb.contents = wire.PairFunctionTurns(cb.contents, cb.ag, cb.ag && cb.claude)
+	if len(cb.contents) > 0 && cb.contents[0]["role"] == "model" {
+		// Gemini turns away a history that opens with the model's turn
+		// (what an agent's compaction can leave): "function call turn comes
+		// immediately after a user turn". Gemini CLI's hardenHistory puts
+		// this user turn before it, and so does this.
+		cb.contents = append([]map[string]any{{"role": "user", "parts": []map[string]any{{"text": "[Continuing from previous AI thoughts...]"}}}}, cb.contents...)
+	}
+	if n := len(cb.contents); n > 0 && cb.contents[n-1]["role"] == "model" {
+		// nor one that ends with it: "Requests ending with a model turn
+		// are not supported" on Vertex AI, Code Assist and Antigravity
+		// alike (yycsyu: Codex compacting on gemini-3.8-flash). A user
+		// turn goes after it, as Gemini CLI keeps its history ending
+		cb.contents = append(cb.contents, map[string]any{"role": "user", "parts": []map[string]any{{"text": modelLastAsk(r)}}})
+	}
+	req := map[string]any{"contents": cb.contents}
+	if r.System != "" {
+		req["systemInstruction"] = map[string]any{"role": "user", "parts": []map[string]any{{"text": r.System}}}
+	}
+
+	if len(r.Tools) > 0 && r.ToolChoice != "none" {
+		var decls []map[string]any
+		w := toolschema.NewRefWork() // one bound for the request's schemas together
+		for _, t := range r.Tools {
+			d := map[string]any{"name": wire.GeminiFuncName(t.Name)}
+			if t.Description != "" {
+				d["description"] = t.Description
+			}
+			schema := t.Schema
+			if len(schema) == 0 {
+				schema = json.RawMessage(`{"type":"object","properties":{}}`)
+			}
+			if cb.ag {
+				d["parameters"] = toolschema.AntigravityPlain(schema)
+			} else {
+				// with the $ref loops Vertex AI turns away broken
+				// (ref_loops.go, #9463)
+				d["parametersJsonSchema"] = toolschema.RefLoopsRaw(schema, w)
+			}
+			decls = append(decls, d)
+		}
+		req["tools"] = []map[string]any{{"functionDeclarations": decls}}
+		mode := "AUTO"
+		fc := map[string]any{}
+		switch {
+		case r.ToolChoice == "required":
+			mode = "ANY"
+		case strings.HasPrefix(r.ToolChoice, "name:"):
+			mode = "ANY"
+			fc["allowedFunctionNames"] = []string{wire.GeminiFuncName(strings.TrimPrefix(r.ToolChoice, "name:"))}
+		case cb.ag && cb.claude:
+			// Antigravity's Claude wants its calls checked against the schema
+			mode = "VALIDATED"
+		}
+		fc["mode"] = mode
+		req["toolConfig"] = map[string]any{"functionCallingConfig": fc}
+	} else if google := googleToolsFor(r, sent); r.WebSearch || len(google) > 0 {
+		// Google's own search, which Code Assist runs on Gemini as long as
+		// no function is declared beside it (codeAssistSearches), and the
+		// client's other Google tools (URL context, code execution)
+		var tools []any
+		if r.WebSearch {
+			tools = append(tools, map[string]any{"googleSearch": map[string]any{}})
+		}
+		for _, t := range google {
+			tools = append(tools, t)
+		}
+		req["tools"] = tools
+	}
+
+	gen := map[string]any{}
+	if r.MaxTokens > 0 && (!cb.ag || cb.claude) {
+		gen["maxOutputTokens"] = r.MaxTokens
+	}
+	if r.Temp != nil {
+		gen["temperature"] = *r.Temp
+	}
+	if r.TopP != nil {
+		gen["topP"] = *r.TopP
+	}
+	if len(r.Stop) > 0 {
+		gen["stopSequences"] = r.Stop
+	}
+	tc := thinkingConfig(r, sent, cb.claude, at)
+	if cb.vx {
+		tc = vertexThinking(r, sent)
+	}
+	if tc != nil {
+		gen["thinkingConfig"] = tc
+		// Claude's answer has to have room past its thinking
+		if b, ok := tc["thinkingBudget"].(int); ok && cb.claude && gen["maxOutputTokens"] == nil {
+			gen["maxOutputTokens"] = b + 32000
+		}
+	}
+	if r.Format != nil {
+		// the answer as JSON, of the client's schema when it gave one
+		gen["responseMimeType"] = "application/json"
+		if sc := r.Format.AnswerSchema(); len(sc) > 0 {
+			gen["responseJsonSchema"] = sc
+		}
+	}
+	if catalog.DrawsID(sent) || r.draws {
+		// an image model draws only when asked for images too: one named
+		// for them, or any asked to draw (a plugin's that says it does)
+		gen["responseModalities"] = []string{"TEXT", "IMAGE"}
+	}
+	if len(r.ImageConfig) > 0 {
+		// the size and shape a Gemini client asked its image drawn at, as
+		// it asked them: left out, the model drew at its default size
+		// (#3820)
+		gen["imageConfig"] = r.ImageConfig
+	}
+	if len(gen) > 0 {
+		req["generationConfig"] = gen
+	}
+	b, _ := json.Marshal(map[string]any{"model": sent, "request": req})
+	return b
+}
+
+// codeAssistBuild is one Code Assist envelope being built: the app it is
+// for, and the conversation's turns as Gemini's contents.
+type codeAssistBuild struct {
+	// set by buildCodeAssistSent
+	ag     bool
+	vx     bool
+	claude bool
+	toolID func(id string) string
+	names  map[string]string
+	msgs   []ir.Message
+
+	// set by turns
+	contents []map[string]any
+}
+
+// turns writes each message as Gemini's parts: texts, files, calls and
+// their responses with the images and recordings tools returned, split
+// and merged into the turns Gemini and Antigravity's Claude take.
+func (cb *codeAssistBuild) turns() {
+	ag, vx, claude, toolID := cb.ag, cb.vx, cb.claude, cb.toolID
+	names := cb.names
+	for _, m := range cb.msgs {
 		role := "user"
 		if m.Role == "assistant" {
 			role = "model"
@@ -255,130 +396,13 @@ func buildCodeAssistSent(r *Request, sent, agent string) []byte {
 			if len(ps) == 0 {
 				continue
 			}
-			if n := len(contents); n > 0 && contents[n-1]["role"] == role && (role != "user" || wire.GeminiHasResponse(contents[n-1]["parts"].([]map[string]any)) == wire.GeminiHasResponse(ps)) {
-				contents[n-1]["parts"] = append(contents[n-1]["parts"].([]map[string]any), ps...)
+			if n := len(cb.contents); n > 0 && cb.contents[n-1]["role"] == role && (role != "user" || wire.GeminiHasResponse(cb.contents[n-1]["parts"].([]map[string]any)) == wire.GeminiHasResponse(ps)) {
+				cb.contents[n-1]["parts"] = append(cb.contents[n-1]["parts"].([]map[string]any), ps...)
 				continue
 			}
-			contents = append(contents, map[string]any{"role": role, "parts": ps})
+			cb.contents = append(cb.contents, map[string]any{"role": role, "parts": ps})
 		}
 	}
-	contents = wire.PairFunctionTurns(contents, ag, ag && claude)
-	if len(contents) > 0 && contents[0]["role"] == "model" {
-		// Gemini turns away a history that opens with the model's turn
-		// (what an agent's compaction can leave): "function call turn comes
-		// immediately after a user turn". Gemini CLI's hardenHistory puts
-		// this user turn before it, and so does this.
-		contents = append([]map[string]any{{"role": "user", "parts": []map[string]any{{"text": "[Continuing from previous AI thoughts...]"}}}}, contents...)
-	}
-	if n := len(contents); n > 0 && contents[n-1]["role"] == "model" {
-		// nor one that ends with it: "Requests ending with a model turn
-		// are not supported" on Vertex AI, Code Assist and Antigravity
-		// alike (yycsyu: Codex compacting on gemini-3.8-flash). A user
-		// turn goes after it, as Gemini CLI keeps its history ending
-		contents = append(contents, map[string]any{"role": "user", "parts": []map[string]any{{"text": modelLastAsk(r)}}})
-	}
-	req := map[string]any{"contents": contents}
-	if r.System != "" {
-		req["systemInstruction"] = map[string]any{"role": "user", "parts": []map[string]any{{"text": r.System}}}
-	}
-
-	if len(r.Tools) > 0 && r.ToolChoice != "none" {
-		var decls []map[string]any
-		w := toolschema.NewRefWork() // one bound for the request's schemas together
-		for _, t := range r.Tools {
-			d := map[string]any{"name": wire.GeminiFuncName(t.Name)}
-			if t.Description != "" {
-				d["description"] = t.Description
-			}
-			schema := t.Schema
-			if len(schema) == 0 {
-				schema = json.RawMessage(`{"type":"object","properties":{}}`)
-			}
-			if ag {
-				d["parameters"] = toolschema.AntigravityPlain(schema)
-			} else {
-				// with the $ref loops Vertex AI turns away broken
-				// (ref_loops.go, #9463)
-				d["parametersJsonSchema"] = toolschema.RefLoopsRaw(schema, w)
-			}
-			decls = append(decls, d)
-		}
-		req["tools"] = []map[string]any{{"functionDeclarations": decls}}
-		mode := "AUTO"
-		fc := map[string]any{}
-		switch {
-		case r.ToolChoice == "required":
-			mode = "ANY"
-		case strings.HasPrefix(r.ToolChoice, "name:"):
-			mode = "ANY"
-			fc["allowedFunctionNames"] = []string{wire.GeminiFuncName(strings.TrimPrefix(r.ToolChoice, "name:"))}
-		case ag && claude:
-			// Antigravity's Claude wants its calls checked against the schema
-			mode = "VALIDATED"
-		}
-		fc["mode"] = mode
-		req["toolConfig"] = map[string]any{"functionCallingConfig": fc}
-	} else if google := googleToolsFor(r, sent); r.WebSearch || len(google) > 0 {
-		// Google's own search, which Code Assist runs on Gemini as long as
-		// no function is declared beside it (codeAssistSearches), and the
-		// client's other Google tools (URL context, code execution)
-		var tools []any
-		if r.WebSearch {
-			tools = append(tools, map[string]any{"googleSearch": map[string]any{}})
-		}
-		for _, t := range google {
-			tools = append(tools, t)
-		}
-		req["tools"] = tools
-	}
-
-	gen := map[string]any{}
-	if r.MaxTokens > 0 && (!ag || claude) {
-		gen["maxOutputTokens"] = r.MaxTokens
-	}
-	if r.Temp != nil {
-		gen["temperature"] = *r.Temp
-	}
-	if r.TopP != nil {
-		gen["topP"] = *r.TopP
-	}
-	if len(r.Stop) > 0 {
-		gen["stopSequences"] = r.Stop
-	}
-	tc := thinkingConfig(r, sent, claude, at)
-	if vx {
-		tc = vertexThinking(r, sent)
-	}
-	if tc != nil {
-		gen["thinkingConfig"] = tc
-		// Claude's answer has to have room past its thinking
-		if b, ok := tc["thinkingBudget"].(int); ok && claude && gen["maxOutputTokens"] == nil {
-			gen["maxOutputTokens"] = b + 32000
-		}
-	}
-	if r.Format != nil {
-		// the answer as JSON, of the client's schema when it gave one
-		gen["responseMimeType"] = "application/json"
-		if sc := r.Format.AnswerSchema(); len(sc) > 0 {
-			gen["responseJsonSchema"] = sc
-		}
-	}
-	if catalog.DrawsID(sent) || r.draws {
-		// an image model draws only when asked for images too: one named
-		// for them, or any asked to draw (a plugin's that says it does)
-		gen["responseModalities"] = []string{"TEXT", "IMAGE"}
-	}
-	if len(r.ImageConfig) > 0 {
-		// the size and shape a Gemini client asked its image drawn at, as
-		// it asked them: left out, the model drew at its default size
-		// (#3820)
-		gen["imageConfig"] = r.ImageConfig
-	}
-	if len(gen) > 0 {
-		req["generationConfig"] = gen
-	}
-	b, _ := json.Marshal(map[string]any{"model": sent, "request": req})
-	return b
 }
 
 // googleToolsFor are the client's Google tools (GoogleTools) the model

@@ -123,7 +123,182 @@ func (b *subscriptionBridge) untrustedHere(req *Request, binary claude.CLI, conf
 
 // startRun is start's Claude Code, from the saved session from when set.
 func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, configDir, owner string, from *claude.SavedSession) (*subscriptionRun, <-chan ir.Event, error) {
-	if from != nil && from.Unpasted {
+	rs := &runStart{b: b, ctx: ctx, req: req, model: model, configDir: configDir, owner: owner, from: from}
+	if rs.findCLI() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	defer func() {
+		if !rs.launched {
+			rs.room(false)
+		}
+	}()
+	if rs.writeTools() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.commandLine() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.workFolder() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.from != nil {
+		defer func(from *claude.SavedSession) {
+			if !rs.kept {
+				from.Discard() // unless the run took it
+			}
+		}(rs.from)
+		if rs.sessions == nil || !slices.Equal(rs.from.Sessions, rs.sessions) || !rs.from.Saved() {
+			rs.from = nil
+		}
+	}
+	rs.branch()
+	rs.systemPrompt()
+	if rs.from == nil && !req.told && rs.sessions != nil && claudePrintWhy(req, rs.binary) == "" {
+		// the interactive mode is given the conversation as Claude Code's
+		// own transcript, and typed its last turn (replaySession)
+		if rs.from = replaySession(rs.sessions, rs.work, model, req); rs.from != nil {
+			req.replayed = true
+			defer rs.from.Discard() // unless the run took it
+		}
+	}
+	if rs.resume() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.renderPrompt() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.interactive() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	defer rs.turn()
+	if rs.schemaArg() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.command() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.pipes() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	rs.newRun()
+	if rs.launch() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.initialize() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	if rs.beginTurn() {
+		return rs.r0, rs.r1, rs.r2
+	}
+	return rs.run, rs.segment, nil
+}
+
+// runStart is one Claude Code run being started: what start asked for,
+// and what each step readies for the run.
+type runStart struct {
+	// what startRun was given
+	b         *subscriptionBridge
+	ctx       context.Context
+	req       *Request
+	model     string
+	configDir string
+	owner     string
+	from      *claude.SavedSession
+
+	// kept is the session from was, for startTrusted to go on with in
+	// magpie's folder when Claude Code asks about the caller's
+	kept bool
+
+	// what it returns, once a step ends it (answer)
+	r0 *subscriptionRun
+	r1 <-chan ir.Event
+	r2 error
+
+	// set by findCLI
+	binary claude.CLI
+	err    error
+	exe    string
+	room   func(left bool)
+
+	// set by writeTools
+	tmp       string
+	cleanup   func()
+	toolsPath string
+
+	// set by commandLine
+	token string
+	args  []string
+
+	// set by workFolder
+	client   bool
+	sessions []string
+
+	// in the caller's own folder when it says which it is and it is one
+	// here (clientWorkDir): Claude Code tells the model the folder it runs
+	// in as its working directory, and a model told magpie's folder wrote
+	// the caller's files there, through tools that run in the caller's
+	work string
+
+	// set by resume
+	fromLen int64
+
+	// set by renderPrompt
+	prefix claude.CachePrefix
+	prompt []map[string]any
+
+	// set by interactive
+	tui  bool
+	code string
+	turn func()
+
+	// a schema is the request's, of any size: -p is given one that fits
+	// a command line there (claude.StartValueMax), and a larger one with its
+	// initialize (initSchema), as the Agent SDK hands it over; Linux
+	// refuses to start a program with an argument over 128KiB, "argument
+	// list too long" (#6848). The interactive mode is given none: its
+	// answer tool has the schema, in the run's tools file
+	initSchema json.RawMessage
+
+	// set by command
+	cmd *exec.Cmd
+
+	// The interactive mode's Claude Code reads CLAUDE_CODE_EXTRA_BODY from
+	// its own environment, which apply_flag_settings or a --settings file
+	// rewritten don't reach once it runs: the run is given the safeguards
+	// here, and a file (guard) its tap puts each later turn's in every
+	// request from (claudetui.GuardEnv, setSafeguards), with the effort a
+	// later turn asks (setTUIEffort): every run has the file, safeguards
+	// or not. A client's cache tail isn't added to Claude Code's own
+	// marks, which it keeps (claude.ClientCache.pasted).
+	guard string
+
+	// set by pipes
+	stdin   io.WriteCloser
+	stdout  *os.File
+	stdoutW *os.File
+	stderr  *os.File
+	stderrW *os.File
+
+	// set by newRun
+	run *subscriptionRun
+
+	// set by launch
+	segment  chan ir.Event
+	launched bool
+}
+
+// answer keeps what startRun returns, for a step that ends it.
+func (rs *runStart) answer(r0 *subscriptionRun, r1 <-chan ir.Event, r2 error) bool {
+	rs.r0, rs.r1, rs.r2 = r0, r1, r2
+	return true
+}
+
+// findCLI finds Claude Code and takes a place among the Claude Code
+// processes this machine holds; a branch of a claude -p run is marked
+// first to go on as -p.
+func (rs *runStart) findCLI() bool {
+	ctx, req, model := rs.ctx, rs.req, rs.model
+	if rs.from != nil && rs.from.Unpasted {
 		// a branch of a claude -p run started for a message the
 		// interactive mode didn't take goes on as -p, as the run's next
 		// turns do (resume): a new interactive run was told the whole
@@ -133,26 +308,27 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 		// -p run did and keeps its session.
 		asUnpasted(req)
 	}
-	binary, err := claude.Binary()
-	if err != nil {
-		return nil, nil, err
+	rs.binary, rs.err = claude.Binary()
+	if rs.err != nil {
+		return rs.answer(nil, nil, rs.err)
 	}
-	exe, err := binary.Exe()
-	if err != nil {
-		return nil, nil, err
+	rs.exe, rs.err = rs.binary.Exe()
+	if rs.err != nil {
+		return rs.answer(nil, nil, rs.err)
 	}
 	// a place among the Claude Code processes this machine holds (#2956),
 	// freed as the process exits, or here if it never starts
-	room, err := claudeRoom.take(ctx, "a Claude Code run on "+model)
-	if err != nil {
-		return nil, nil, err
+	rs.room, rs.err = claudeRoom.take(ctx, "a Claude Code run on "+model)
+	if rs.err != nil {
+		return rs.answer(nil, nil, rs.err)
 	}
-	launched := false
-	defer func() {
-		if !launched {
-			room(false)
-		}
-	}()
+	return false
+}
+
+// writeTools sweeps what earlier runs left, once, makes the run's own
+// folder and writes there the tools its MCP helper lists.
+func (rs *runStart) writeTools() bool {
+	b, req := rs.b, rs.req
 	b.sweep.Do(func() {
 		go func() {
 			claude.SweepBridgeProjects(claude.ConfigDir(), os.TempDir())
@@ -160,57 +336,68 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 			b.sweepRunSessions(claude.ConfigDir())
 		}()
 	})
-	tmp, err := os.MkdirTemp("", "magpie-claude-")
-	if err != nil {
-		return nil, nil, err
+	rs.tmp, rs.err = os.MkdirTemp("", "magpie-claude-")
+	if rs.err != nil {
+		return rs.answer(nil, nil, rs.err)
 	}
-	cleanup := func() { _ = os.RemoveAll(tmp) }
+	rs.cleanup = func() { _ = os.RemoveAll(rs.tmp) }
 
 	tools := bridgeTools(req)
-	toolsPath := filepath.Join(tmp, "tools.json")
+	rs.toolsPath = filepath.Join(rs.tmp, "tools.json")
 	toolBytes, _ := json.Marshal(tools)
-	if err := os.WriteFile(toolsPath, toolBytes, 0o600); err != nil {
-		cleanup()
-		return nil, nil, err
+	if err := os.WriteFile(rs.toolsPath, toolBytes, 0o600); err != nil {
+		rs.cleanup()
+		return rs.answer(nil, nil, err)
 	}
+	return false
+}
 
+// commandLine hands the MCP helper its callback in a file only this user
+// reads, and puts together Claude Code's arguments.
+func (rs *runStart) commandLine() bool {
+	req, model := rs.req, rs.model
+	exe, tmp, cleanup, toolsPath := rs.exe, rs.tmp, rs.cleanup, rs.toolsPath
 	// the token lets the helper's calls in without a gateway key
 	// (ownCallback), so it is handed over in a file of the run's own, which
 	// only this user reads, never on Claude Code's command line, which every
 	// user of the computer can list
-	token := backend.RandomToken()
+	rs.token = backend.RandomToken()
 	callbackPath := filepath.Join(tmp, "callback")
-	if err := os.WriteFile(callbackPath, []byte(callbackBaseURL()+claude.MCPPath+token), 0o600); err != nil {
+	if err := os.WriteFile(callbackPath, []byte(callbackBaseURL()+claude.MCPPath+rs.token), 0o600); err != nil {
 		cleanup()
-		return nil, nil, err
+		return rs.answer(nil, nil, err)
 	}
 	// the interactive mode's first message waits for the file the tool
 	// server writes once Claude Code has listed its tools (MinhuWang on X)
 	mcpConfig, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{
 		"magpie": map[string]any{"command": exe, "args": []string{claudetui.MCPCommand, callbackPath, toolsPath, filepath.Join(tmp, "listed")}},
 	}})
-	args := claude.CLIArgs(claude.RunName(model), string(mcpConfig), req.Effort, req.WebSearch)
+	rs.args = claude.CLIArgs(claude.RunName(model), string(mcpConfig), req.Effort, req.WebSearch)
 	if req.ThinkOff {
 		// the client turned thinking off, as Claude Code's auto mode
 		// classifier and its small asks do: a run at Claude Code's own
 		// default thought before its 64-token verdict, thousands of output
 		// tokens a check on the subscription (0xAncientTwo)
-		args = append(args, "--thinking", "disabled")
+		rs.args = append(rs.args, "--thinking", "disabled")
 	}
-	// in the caller's own folder when it says which it is and it is one
-	// here (clientWorkDir): Claude Code tells the model the folder it runs
-	// in as its working directory, and a model told magpie's folder wrote
-	// the caller's files there, through tools that run in the caller's
-	work := ""
+	return false
+}
+
+// workFolder picks the folder the run works in, the caller's when Claude
+// Code trusts it, else one of magpie's, and the sessions kept there; a
+// lean run's instructions go in a file.
+func (rs *runStart) workFolder() bool {
+	b, req, configDir := rs.b, rs.req, rs.configDir
+	binary, tmp, cleanup := rs.binary, rs.tmp, rs.cleanup
 	if binary.Wsl == nil {
-		work = clientWorkDir(req)
-		if work != "" && b.untrustedHere(req, binary, configDir, work) {
-			work = ""
+		rs.work = clientWorkDir(req)
+		if rs.work != "" && b.untrustedHere(req, binary, configDir, rs.work) {
+			rs.work = ""
 		}
 	}
-	client := work != ""
-	if !client {
-		work, err = claude.WorkDir()
+	rs.client = rs.work != ""
+	if !rs.client {
+		rs.work, rs.err = claude.WorkDir()
 		named, inTurns := clientNamedWorkPlace(req)
 		req.envElsewhere = named != ""
 		req.envInTurns = inTurns
@@ -227,51 +414,45 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 		systemPath := filepath.Join(tmp, "system.md")
 		if err := os.WriteFile(systemPath, []byte(leanSystem(req)), 0o600); err != nil {
 			cleanup()
-			return nil, nil, err
+			return rs.answer(nil, nil, err)
 		}
-		args = append(args, "--system-prompt-file", binary.File(systemPath))
+		rs.args = append(rs.args, "--system-prompt-file", binary.File(systemPath))
 	}
 	// set below for a run that appends them: a request asked again
 	// starts anew
 	req.appendPrompt = false
-	var sessions []string
 	switch {
-	case err != nil:
+	case rs.err != nil:
 		// a run of its own folder answers all the same, its prompt only
 		// read from the cache as far as Claude Code's own part
-		log.Printf("claude: working in a folder of the run's own: %v", err)
-		work = tmp
+		log.Printf("claude: working in a folder of the run's own: %v", rs.err)
+		rs.work = tmp
 	case binary.Wsl == nil:
 		// its session is kept on disk, for a turn after it is let go to
 		// go on with it (claude.Sessions)
-		sessions = claude.Sessions(configDir, work)
-		args = slices.DeleteFunc(args, func(a string) bool { return a == "--no-session-persistence" })
+		rs.sessions = claude.Sessions(configDir, rs.work)
+		rs.args = slices.DeleteFunc(rs.args, func(a string) bool { return a == "--no-session-persistence" })
 		// a caller's folder keeps its own sessions beside the runs': only
 		// the runs' are swept there, known by their ids (bridgesid)
-		b.sweepSessions(sessions, client)
+		b.sweepSessions(rs.sessions, rs.client)
 	}
-	// kept is the session from was, for startTrusted to go on with in
-	// magpie's folder when Claude Code asks about the caller's
-	kept := false
-	if from != nil {
-		defer func(from *claude.SavedSession) {
-			if !kept {
-				from.Discard() // unless the run took it
-			}
-		}(from)
-		if sessions == nil || !slices.Equal(from.Sessions, sessions) || !from.Saved() {
-			from = nil
-		}
-	}
-	if from != nil && from == req.branch && !from.TUI && wantTUI(req) {
+	return false
+}
+
+// branch fits a branch of a run's session to this run: a claude -p run's
+// is dropped for the interactive mode, and one made for tool results is
+// cut to a session of its own.
+func (rs *runStart) branch() {
+	req := rs.req
+	if rs.from != nil && rs.from == req.branch && !rs.from.TUI && wantTUI(req) {
 		// a branch of a -p run's session, made before the interactive
 		// mode was turned on: -p's prompt isn't the interactive mode's,
 		// so the cache has nothing of it; a new interactive Claude Code
 		// is told the whole conversation, never a -p run
 		log.Printf("claude: a branch of a claude -p run's session goes to a new interactive Claude Code, told the whole conversation")
-		from, req.branch = nil, nil
+		rs.from, req.branch = nil, nil
 	}
-	if from != nil && (from.Cut != "" || len(from.CutCalls) > 0) {
+	if rs.from != nil && (rs.from.Cut != "" || len(rs.from.CutCalls) > 0) {
 		// a branch is a copy of the run's session as far as the reply
 		// that made the calls, a session of its own: Claude Code's
 		// interactive mode doesn't take --resume-session-at, and resumes
@@ -279,61 +460,67 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 		// and its prompt not the one the run's interactive mode had
 		// cached (bbfatx on X)
 		cutter, how := claude.CutSession, "tool results another request answered first go on in a branch of their run's session, told from the results"
-		if from.CutBefore {
+		if rs.from.CutBefore {
 			cutter, how = claude.CutSessionBefore, "a side request that sends the conversation whole, without the calls its run still waits on, goes on in a branch of that run's session, cut before them"
 		}
 		var sid string
 		var err error
-		if from.Cut == "" {
-			sid, err = claude.CutSessionBeforeCalls(from.Sessions, from.Session, from.CutCalls)
+		if rs.from.Cut == "" {
+			sid, err = claude.CutSessionBeforeCalls(rs.from.Sessions, rs.from.Session, rs.from.CutCalls)
 		} else {
-			sid, err = cutter(from.Sessions, from.Session, from.Cut)
+			sid, err = cutter(rs.from.Sessions, rs.from.Session, rs.from.Cut)
 		}
 		if err != nil {
 			log.Printf("claude: a branch of a run's session couldn't be cut (%v); a new Claude Code is told the whole conversation", err)
-			from, req.branch = nil, nil
+			rs.from, req.branch = nil, nil
 		} else {
-			log.Printf("claude: %s (%d messages)", how, len(from.Since))
-			from.Mu.Lock()
-			from.Session, from.Cut, from.CutCalls, from.CutBefore, from.Gone = sid, "", nil, false, false
-			from.Mu.Unlock()
+			log.Printf("claude: %s (%d messages)", how, len(rs.from.Since))
+			rs.from.Mu.Lock()
+			rs.from.Session, rs.from.Cut, rs.from.CutCalls, rs.from.CutBefore, rs.from.Gone = sid, "", nil, false, false
+			rs.from.Mu.Unlock()
 		}
 	}
+}
+
+// systemPrompt decides whether the caller's instructions follow Claude
+// Code's own system prompt, and how long a new run's prompt stays cached.
+func (rs *runStart) systemPrompt() {
+	req, owner := rs.req, rs.owner
+	binary := rs.binary
 	// The interactive mode's caller instructions go after Claude Code's own
 	// system prompt (appendsPrompt), in the block Claude Code marks for the
 	// cache itself, for every run of a conversation: a session resumed
 	// (saved, branched or a replayed transcript) has them as its run did,
 	// the file given again, since a session keeps no system prompt.
-	if from != nil {
-		req.appendPrompt = from.Appended && !req.leanPrompt && req.clientCache == nil
+	if rs.from != nil {
+		req.appendPrompt = rs.from.Appended && !req.leanPrompt && req.clientCache == nil
 	} else {
 		req.appendPrompt = appendsPrompt(req, binary)
 	}
 	req.replayed = false
-	if from == nil {
+	if rs.from == nil {
 		user, _ := claude.OwnerAccount(owner)
 		req.cacheTTL = runTTLForAccount(req, os.Environ(), user)
 	}
-	if from == nil && !req.told && sessions != nil && claudePrintWhy(req, binary) == "" {
-		// the interactive mode is given the conversation as Claude Code's
-		// own transcript, and typed its last turn (replaySession)
-		if from = replaySession(sessions, work, model, req); from != nil {
-			req.replayed = true
-			defer from.Discard() // unless the run took it
-		}
-	}
-	var fromLen int64
-	if from != nil {
-		args = append(args, "--resume", from.Session)
-		fromLen = from.Size()
+}
+
+// resume has Claude Code resume the session the run goes on from, or
+// names a new one, and writes the instructions it appends to its system
+// prompt to a file.
+func (rs *runStart) resume() bool {
+	req := rs.req
+	binary, tmp, cleanup := rs.binary, rs.tmp, rs.cleanup
+	if rs.from != nil {
+		rs.args = append(rs.args, "--resume", rs.from.Session)
+		rs.fromLen = rs.from.Size()
 	} else {
 		// a session of the bridge's names itself so (bridgesid): the
 		// local-session readers leave it out, as the gateway counts its
 		// calls already (iwinux on X: each call listed twice, once as
 		// Claude Code's local session)
-		args = append(args, "--session-id", bridgesid.New())
+		rs.args = append(rs.args, "--session-id", bridgesid.New())
 	}
-	if from == nil && hasReply(req.Messages) {
+	if rs.from == nil && hasReply(req.Messages) {
 		// no run had the conversation: this one is told it whole, in one
 		// message, its earlier turns marked as such (renderClaudePrompt)
 		log.Printf("claude: a new Claude Code is told the whole conversation: %d messages, %d images, the last turn marked as the one to answer", len(req.Messages), claude.CountImages(req.Messages))
@@ -352,61 +539,77 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 		req.appendPrompt = true
 		if err := os.WriteFile(appendPath, []byte(leanSystem(req)), 0o600); err != nil {
 			cleanup()
-			return nil, nil, err
+			return rs.answer(nil, nil, err)
 		}
-		args = append(args, "--append-system-prompt-file", binary.File(appendPath))
+		rs.args = append(rs.args, "--append-system-prompt-file", binary.File(appendPath))
 	}
-	req.clientCache.Selected(from == nil)
-	var prompt []map[string]any
-	var prefix claude.CachePrefix
-	if from != nil {
+	return false
+}
+
+// renderPrompt renders what Claude Code is told, the turn since its
+// session or the whole conversation, and the cache marks of its first
+// message.
+func (rs *runStart) renderPrompt() bool {
+	req := rs.req
+	cleanup := rs.cleanup
+	req.clientCache.Selected(rs.from == nil)
+	if rs.from != nil {
 		// the session's first message has the marks it was started with:
 		// its cache is kept as long as before, whatever the pick is now
-		prefix = from.CachePrefix
-		prompt = renderClaudeTurn(req.Messages[len(req.Messages)-len(from.Since):], req.Tools)
+		rs.prefix = rs.from.CachePrefix
+		rs.prompt = renderClaudeTurn(req.Messages[len(req.Messages)-len(rs.from.Since):], req.Tools)
 	} else {
-		prompt, err = renderClaudePrompt(req)
-		if err != nil {
+		rs.prompt, rs.err = renderClaudePrompt(req)
+		if rs.err != nil {
 			cleanup()
-			return nil, nil, err
+			return rs.answer(nil, nil, rs.err)
 		}
 		if req.clientCache != nil {
-			prefix = claude.PromptCachePrefix(prompt)
+			rs.prefix = claude.PromptCachePrefix(rs.prompt)
 		}
-		prefix.Ttl = req.cacheTTL
+		rs.prefix.Ttl = req.cacheTTL
 	}
+	return false
+}
+
+// interactive picks Claude Code's interactive mode unless the user turned
+// it off, refuses a request it can't take, and takes the interactive
+// start's turn.
+func (rs *runStart) interactive() bool {
+	ctx, req, model := rs.ctx, rs.req, rs.model
+	binary, cleanup := rs.binary, rs.cleanup
 	// Claude Code's interactive mode unless the user turned it off
 	// (claudeTUI): the shim (claudetui) is handed the -p arguments, and
 	// runs them interactively. A run it can't take is refused, never made
 	// -p: a refused request never ran, and isn't the last run
-	tui, code := claudeTUI(req, binary)
-	if !tui && code != "off" && code != "no-shim" && code != claude.ThirdPartyCode && code != claude.UnpastedCode && code != claude.CacheMarksCode {
+	rs.tui, rs.code = claudeTUI(req, binary)
+	if !rs.tui && rs.code != "off" && rs.code != "no-shim" && rs.code != claude.ThirdPartyCode && rs.code != claude.UnpastedCode && rs.code != claude.CacheMarksCode {
 		cleanup()
-		return nil, nil, &claude.TUIRefusal{Err: claude.TUIErr(claudeNotTUIWhy(req, binary))}
+		return rs.answer(nil, nil, &claude.TUIRefusal{Err: claude.TUIErr(claudeNotTUIWhy(req, binary))})
 	}
 	// the interactive mode's start takes its turn (tuiStarts); held till
 	// this run has been started and answered, and given back however this
 	// goes
-	turn := func() {}
-	if tui {
+	rs.turn = func() {}
+	if rs.tui {
 		release, err := claude.TUIStartTurn(ctx, "a Claude Code run on "+model)
 		if err != nil {
 			cleanup()
-			return nil, nil, err
+			return rs.answer(nil, nil, err)
 		}
-		turn = release
+		rs.turn = release
 	}
-	defer turn()
-	// a schema is the request's, of any size: -p is given one that fits
-	// a command line there (claude.StartValueMax), and a larger one with its
-	// initialize (initSchema), as the Agent SDK hands it over; Linux
-	// refuses to start a program with an argument over 128KiB, "argument
-	// list too long" (#6848). The interactive mode is given none: its
-	// answer tool has the schema, in the run's tools file
-	var initSchema json.RawMessage
+	return false
+}
+
+// schemaArg gives claude -p the request's schema: on its command line, or
+// with its initialize when too long for one.
+func (rs *runStart) schemaArg() bool {
+	req := rs.req
+	cleanup, tui := rs.cleanup, rs.tui
 	if schema := claude.CLISchema(req.Format.AnswerSchema()); len(schema) > 0 && !tui {
 		if len(schema) <= claude.StartValueMax {
-			args = append(args, "--json-schema", string(schema))
+			rs.args = append(rs.args, "--json-schema", string(schema))
 		} else {
 			// an initialize's schema Claude Code can't use is passed
 			// over, structured output off with no word of it (a real
@@ -414,27 +617,36 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 			// 400 as the flag's is (#3036)
 			if _, err := claude.CompileAnswerSchema(schema); err != nil {
 				cleanup()
-				return nil, nil, &claude.CLISchemaRefused{Msg: "Claude Code can't use the request's JSON schema: " + err.Error()}
+				return rs.answer(nil, nil, &claude.CLISchemaRefused{Msg: "Claude Code can't use the request's JSON schema: " + err.Error()})
 			}
-			initSchema = schema
+			rs.initSchema = schema
 		}
 	}
+	return false
+}
+
+// command makes Claude Code's command: its folder, and its environment
+// with the proxy, safeguards and trust its mode needs.
+func (rs *runStart) command() bool {
+	ctx, req, configDir := rs.ctx, rs.req, rs.configDir
+	binary, tmp, cleanup, client := rs.binary, rs.tmp, rs.cleanup, rs.client
+	tui, code := rs.tui, rs.code
 	claude.NoteRun(code)
 	claude.NoteEntry(ctx, tui, code)
-	var cmd *exec.Cmd
 	if tui {
-		if cmd, err = binary.TUICommand(context.Background(), args...); err != nil {
+		if rs.cmd, rs.err = binary.TUICommand(context.Background(), rs.args...); rs.err != nil {
 			cleanup()
-			return nil, nil, err
+			return rs.answer(nil, nil, rs.err)
 		}
 	} else {
-		cmd = binary.Command(context.Background(), args...)
+		rs.cmd = binary.Command(context.Background(), rs.args...)
 	}
-	cmd.Dir = work
-	env, err := binary.Proxied(ctx, claude.RunEnv(os.Environ(), prefix.RunTTL()))
-	if err != nil {
+	rs.cmd.Dir = rs.work
+	var env []string
+	env, rs.err = binary.Proxied(ctx, claude.RunEnv(os.Environ(), rs.prefix.RunTTL()))
+	if rs.err != nil {
 		cleanup()
-		return nil, nil, err
+		return rs.answer(nil, nil, rs.err)
 	}
 	if req.clientCache != nil && !tui {
 		// the client's marks take the place of Claude Code's own; the
@@ -445,24 +657,15 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 	if len(req.Safeguards) > 0 {
 		env = append(env, "ANTHROPIC_BETAS="+req.SafeguardBeta)
 	}
-	// The interactive mode's Claude Code reads CLAUDE_CODE_EXTRA_BODY from
-	// its own environment, which apply_flag_settings or a --settings file
-	// rewritten don't reach once it runs: the run is given the safeguards
-	// here, and a file (guard) its tap puts each later turn's in every
-	// request from (claudetui.GuardEnv, setSafeguards), with the effort a
-	// later turn asks (setTUIEffort): every run has the file, safeguards
-	// or not. A client's cache tail isn't added to Claude Code's own
-	// marks, which it keeps (claude.ClientCache.pasted).
-	guard := ""
 	if tui {
 		if len(req.Safeguards) > 0 {
 			env = append(env, "CLAUDE_CODE_EXTRA_BODY="+claude.ExtraBody(claude.StartSafeguards(req.Safeguards), ""))
 		}
-		guard = filepath.Join(tmp, "guard.json")
-		if claude.WriteGuard(guard, claude.GuardBody(req.Safeguards, "")) == nil {
-			env = append(env, claudetui.GuardEnv+"="+guard)
+		rs.guard = filepath.Join(tmp, "guard.json")
+		if claude.WriteGuard(rs.guard, claude.GuardBody(req.Safeguards, "")) == nil {
+			env = append(env, claudetui.GuardEnv+"="+rs.guard)
 		} else {
-			guard = ""
+			rs.guard = ""
 		}
 	}
 	if tui && (!client || configDir != "") {
@@ -476,38 +679,52 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 	env = append(env, claude.BypassEnv(tui, configDir)...)
 	if tui && !client {
 		// a saved account's run in magpie's folder is never asked (#4830)
-		claude.TrustWork(binary, configDir, work)
+		claude.TrustWork(binary, configDir, rs.work)
 	} else if tui {
 		// nor is one in the caller's folder (@ahz2ygnhjmIJ0E0 on X)
-		claude.TrustCaller(binary, configDir, work)
+		claude.TrustCaller(binary, configDir, rs.work)
 	}
-	cmd.Env = binary.Env(binary.AsRoot(env), configDir)
+	rs.cmd.Env = binary.Env(binary.AsRoot(env), configDir)
 	if tui {
-		cmd.Env = binary.TUIEnv(cmd.Env, configDir)
+		rs.cmd.Env = binary.TUIEnv(rs.cmd.Env, configDir)
 	}
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
+	return false
+}
+
+// pipes gives Claude Code its input, and pipes of the run's own its
+// output comes through.
+func (rs *runStart) pipes() bool {
+	cleanup := rs.cleanup
+	rs.stdin, rs.err = rs.cmd.StdinPipe()
+	if rs.err != nil {
 		cleanup()
-		return nil, nil, err
+		return rs.answer(nil, nil, rs.err)
 	}
 	// Claude Code's output comes through pipes of the run's own, not
 	// cmd.StdoutPipe's, which Wait closes as Claude Code exits: what it
 	// wrote last, or the reading under way as it was stopped, failed
 	// "file already closed", and the client heard that for an error.
-	stdout, stdoutW, err := os.Pipe()
-	if err != nil {
+	rs.stdout, rs.stdoutW, rs.err = os.Pipe()
+	if rs.err != nil {
 		cleanup()
-		return nil, nil, err
+		return rs.answer(nil, nil, rs.err)
 	}
-	stderr, stderrW, err := os.Pipe()
-	if err != nil {
-		_, _ = stdout.Close(), stdoutW.Close()
+	rs.stderr, rs.stderrW, rs.err = os.Pipe()
+	if rs.err != nil {
+		_, _ = rs.stdout.Close(), rs.stdoutW.Close()
 		cleanup()
-		return nil, nil, err
+		return rs.answer(nil, nil, rs.err)
 	}
-	cmd.Stdout, cmd.Stderr = stdoutW, stderrW
+	rs.cmd.Stdout, rs.cmd.Stderr = rs.stdoutW, rs.stderrW
+	return false
+}
 
-	run := &subscriptionRun{bridge: b, token: token, model: model, cmd: cmd, tmp: tmp, schema: len(req.Format.AnswerSchema()) > 0, pending: map[string]chan claude.MCPToolResult{}, stdin: stdin, effort: req.Effort, sessions: sessions, started: time.Now()}
+// newRun makes the run, with what the request asked of it.
+func (rs *runStart) newRun() {
+	b, req, model, owner := rs.b, rs.req, rs.model, rs.owner
+	tmp, token, tui, code := rs.tmp, rs.token, rs.tui, rs.code
+	stdin := rs.stdin
+	run := &subscriptionRun{bridge: b, token: token, model: model, cmd: rs.cmd, tmp: tmp, schema: len(req.Format.AnswerSchema()) > 0, pending: map[string]chan claude.MCPToolResult{}, stdin: stdin, effort: req.Effort, sessions: rs.sessions, started: time.Now()}
 	run.owner.Store(&owner)
 	run.names = claude.BridgeNames(req.Tools)
 	run.safeguardBeta = req.SafeguardBeta
@@ -516,21 +733,30 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 	run.appended = req.appendPrompt
 	run.tui = tui
 	run.unpasted = !tui && code == claude.UnpastedCode
-	run.cachePrefix = prefix
+	run.cachePrefix = rs.prefix
 	if tui {
 		run.safeguards = bytes.Clone(req.Safeguards)
-		run.guard = guard
+		run.guard = rs.guard
 	}
 	run.ownEffort = req.Effort
 	run.allowed = allowedTools(req)
 	if user, _ := claude.OwnerAccount(owner); user != "" {
 		run.loginVersion = provider.ClaudeLoginVersion(user)
 	}
+	rs.run = run
+}
+
+// launch registers the run with the bridge, starts Claude Code and reads
+// what it writes.
+func (rs *runStart) launch() bool {
+	b, req := rs.b, rs.req
+	room, token, stdout, stdoutW := rs.room, rs.token, rs.stdout, rs.stdoutW
+	stderr, stderrW, run := rs.stderr, rs.stderrW, rs.run
 	// A caller may abandon a turn after receiving tool_use. Do not leave the
 	// parked Claude process and MCP request alive forever.
 	run.timer = time.AfterFunc(claude.RunTimeout, func() { run.abortFor("it waited as long as it may") })
 	run.ends = time.Now().Add(claude.RunTimeout)
-	segment := run.attach()
+	rs.segment = run.attach()
 	b.mu.Lock()
 	b.runs[token] = run
 	b.mu.Unlock()
@@ -542,13 +768,13 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 	if req.runTold != nil {
 		req.runTold(run)
 	}
-	err = run.launch()
-	launched = err == nil
+	rs.err = run.launch()
+	rs.launched = rs.err == nil
 	_, _ = stdoutW.Close(), stderrW.Close() // Claude Code has its own
-	if err != nil {
+	if rs.err != nil {
 		_, _ = stdout.Close(), stderr.Close()
 		b.removeRun(run)
-		return nil, nil, err
+		return rs.answer(nil, nil, rs.err)
 	}
 	go func() {
 		defer run.reading.Done()
@@ -559,8 +785,15 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 		defer run.reading.Done()
 		run.readOutput(stdout)
 	}()
+	return false
+}
 
-	if len(req.Safeguards) > 0 || from != nil || run.clientMarks || tui || initSchema != nil {
+// initialize sends Claude Code its initialize and the safeguards, and
+// aborts a run that doesn't come up, saying why.
+func (rs *runStart) initialize() bool {
+	ctx, req, configDir := rs.ctx, rs.req, rs.configDir
+	client, tui, run := rs.client, rs.tui, rs.run
+	if len(req.Safeguards) > 0 || rs.from != nil || run.clientMarks || tui || rs.initSchema != nil {
 		// Initialize the SDK before applying settings. Send the potentially
 		// large context over stdin rather than an environment entry. A
 		// Claude Code resumed from a saved session answers it only once
@@ -577,19 +810,19 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 			wait = claude.TuiInitWait
 		}
 		hello := map[string]any{"subtype": "initialize"}
-		if initSchema != nil {
-			hello["jsonSchema"] = initSchema
+		if rs.initSchema != nil {
+			hello["jsonSchema"] = rs.initSchema
 		}
 		if err := run.cliControlWithin(ctx, hello, wait); err != nil {
 			run.abort()
 			if tui && client && configDir == "" && run.saidOnEnd(claudetui.Untrusted) {
-				kept = true
-				return nil, nil, &claude.TUIUntrusted{Key: configDir + "\x00" + work, Dir: work, Err: err}
+				rs.kept = true
+				return rs.answer(nil, nil, &claude.TUIUntrusted{Key: configDir + "\x00" + rs.work, Dir: rs.work, Err: err})
 			}
 			var unanswered *claude.ControlUnanswered
 			if tui && errors.As(err, &unanswered) {
 				// the helper hung: the turn fails (start)
-				return nil, nil, &claude.TUINoStart{Err: err}
+				return rs.answer(nil, nil, &claude.TUINoStart{Err: err})
 			}
 			if tui && run.saidOnEnd("claude-tui: ") && !run.saidOnEnd(claudetui.EndedEarly) {
 				// the helper ended saying why Claude Code didn't come up,
@@ -597,40 +830,48 @@ func (b *subscriptionBridge) startRun(ctx context.Context, req *Request, model, 
 				// load the session does: a new one told the whole
 				// conversation waited out the same 45s, and the turn was
 				// answered 502 after twice that (sowhynot)
-				return nil, nil, &claude.TUINoStart{Err: err, Asked: run.saidOnEnd(claudetui.Unanswered)}
+				return rs.answer(nil, nil, &claude.TUINoStart{Err: err, Asked: run.saidOnEnd(claudetui.Unanswered)})
 			}
-			return nil, nil, err
+			return rs.answer(nil, nil, err)
 		}
 	}
 	if err := run.setSafeguards(req); err != nil {
 		run.abort()
-		return nil, nil, err
+		return rs.answer(nil, nil, err)
 	}
-	if from != nil {
+	return false
+}
+
+// beginTurn hands the run the session it goes on from, with what is known
+// of its lines, and tells Claude Code the turn.
+func (rs *runStart) beginTurn() bool {
+	req, owner := rs.req, rs.owner
+	run := rs.run
+	if rs.from != nil {
 		// the session is the run's now: its file goes when the run does,
 		// unless the run is shelved in turn; a branch's is the copy cut
 		// for it
-		from.Taken()
+		rs.from.Taken()
 		key, since := nextTurn(req, owner)
 		// A tool branch may start partway through the turn. Its initial
 		// file length is a checkpoint only for the suffix it actually serves.
-		if req.replayed || len(since) != len(from.Since) {
+		if req.replayed || len(since) != len(rs.from.Since) {
 			key = ""
 		}
-		lines, seq := from.SavedLines()
+		lines, seq := rs.from.SavedLines()
 		run.mu.Lock()
 		run.backKey = key
-		run.sessionID, run.fromLen = from.Session, fromLen
-		run.fromKey = from.Key
+		run.sessionID, run.fromLen = rs.from.Session, rs.fromLen
+		run.fromKey = rs.from.Key
 		run.inherit(lines, seq)
 		run.mu.Unlock()
 	}
-	line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": prompt}})
+	line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": rs.prompt}})
 	if err := run.tell(line); err != nil {
 		run.abort()
-		return nil, nil, err
+		return rs.answer(nil, nil, err)
 	}
-	return run, segment, nil
+	return false
 }
 
 // launch starts the run's agent, to end with all it starts.

@@ -70,60 +70,113 @@ func takeFactParts(arena, parts []ir.Part) ([]ir.Part, []ir.Part) {
 }
 
 func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*Request, error) {
-	decode := fastjson.Decode
+	ap := &anthropicParse{body: body, clientMarks: clientMarks, facts: facts, advised: advised, asSent: asSent}
+	if ap.read() {
+		return ap.r0, ap.r1
+	}
+	if ap.messages() {
+		return ap.r0, ap.r1
+	}
+	ap.tools()
+	ap.thinking()
+	return ap.r, nil
+}
+
+// anthropicParse is one Anthropic Messages request being read: the body
+// decoded, and the request built from it.
+type anthropicParse struct {
+	// what readAnthropicOpts was given
+	body        []byte
+	clientMarks bool
+	facts       bool
+	advised     bool
+	asSent      bool
+
+	// what it returns, once a step ends it (answer)
+	r0 *Request
+	r1 error
+
+	// set by read
+	decode func(data []byte, dst any) error
+	a      wire.AnthropicRequest
+	r      *Request
+}
+
+// answer ends the read with what readAnthropicOpts returns.
+func (ap *anthropicParse) answer(r0 *Request, r1 error) bool {
+	ap.r0, ap.r1 = r0, r1
+	return true
+}
+
+// read decodes the body and takes the request's own settings: its model,
+// system prompt, limits, cache marks, safeguards, metadata and output
+// format.
+func (ap *anthropicParse) read() bool {
+	body, clientMarks, facts := ap.body, ap.clientMarks, ap.facts
+	asSent := ap.asSent
+	ap.decode = fastjson.Decode
 	if facts {
-		decode = fastjson.DecodeFacts
+		ap.decode = fastjson.DecodeFacts
 	}
-	var a wire.AnthropicRequest
-	if err := decode(body, &a); err != nil {
-		return nil, fmt.Errorf("invalid request: %v", err)
+	if err := ap.decode(body, &ap.a); err != nil {
+		return ap.answer(nil, fmt.Errorf("invalid request: %v", err))
 	}
-	r := &Request{
+	ap.r = &Request{
 		Request: ir.Request{
-			Model:     a.Model,
-			System:    stringOrText(a.System),
-			MaxTokens: a.MaxTokens,
-			Temp:      a.Temperature,
-			TopP:      a.TopP,
-			Stop:      a.StopSequences,
-			Stream:    a.Stream,
-			Fast:      a.Speed == "fast",
+			Model:     ap.a.Model,
+			System:    stringOrText(ap.a.System),
+			MaxTokens: ap.a.MaxTokens,
+			Temp:      ap.a.Temperature,
+			TopP:      ap.a.TopP,
+			Stop:      ap.a.StopSequences,
+			Stream:    ap.a.Stream,
+			Fast:      ap.a.Speed == "fast",
 		},
 	}
-	if len(a.System) > 0 {
-		r.systemRaw = []json.RawMessage{a.System}
+	if len(ap.a.System) > 0 {
+		ap.r.systemRaw = []json.RawMessage{ap.a.System}
 	}
 	if asSent {
-		r.asSent, r.advisorAt = true, -1
-		if sys := fastjson.Trim(a.System); len(sys) > 0 && sys[0] == '[' {
-			r.systemAsSent, r.systemSaid = sys, r.System
+		ap.r.asSent, ap.r.advisorAt = true, -1
+		if sys := fastjson.Trim(ap.a.System); len(sys) > 0 && sys[0] == '[' {
+			ap.r.systemAsSent, ap.r.systemSaid = sys, ap.r.System
 		}
 	}
 	if !facts {
-		r.askedTTL, r.bareTTL = askedCacheTTL(&a)
+		ap.r.askedTTL, ap.r.bareTTL = askedCacheTTL(&ap.a)
 	}
 	if clientMarks {
 		var err error
-		r.clientCache, err = readClientCache(a)
+		ap.r.clientCache, err = readClientCache(ap.a)
 		if err != nil {
-			return nil, err
+			return ap.answer(nil, err)
 		}
 	}
-	r.Safeguards = a.Safeguards
-	if string(r.Safeguards) == "null" {
-		r.Safeguards = nil
+	ap.r.Safeguards = ap.a.Safeguards
+	if string(ap.r.Safeguards) == "null" {
+		ap.r.Safeguards = nil
 	}
-	if len(a.Metadata) > 0 && string(a.Metadata) != "null" {
-		r.Metadata = a.Metadata
+	if len(ap.a.Metadata) > 0 && string(ap.a.Metadata) != "null" {
+		ap.r.Metadata = ap.a.Metadata
 	}
-	if oc := a.OutputConfig; oc != nil && oc.Format != nil && oc.Format.Type == "json_schema" && len(oc.Format.Schema) > 0 {
-		r.Format = &ir.Format{Type: "json_schema", Name: formatName, Schema: oc.Format.Schema}
+	if oc := ap.a.OutputConfig; oc != nil && oc.Format != nil && oc.Format.Type == "json_schema" && len(oc.Format.Schema) > 0 {
+		ap.r.Format = &ir.Format{Type: "json_schema", Name: formatName, Schema: oc.Format.Schema}
 	}
-	r.Messages = make([]ir.Message, 0, len(a.Messages))
+	ap.r.Messages = make([]ir.Message, 0, len(ap.a.Messages))
+	return false
+}
+
+// messages turns each message's content, a string or a list of blocks,
+// into the conversation's parts, leaving out the cards magpie showed and
+// keeping the cache marks the client set.
+func (ap *anthropicParse) messages() bool {
+	clientMarks, facts, advised := ap.clientMarks, ap.facts, ap.advised
+	asSent := ap.asSent
+	r := ap.r
 	var partArena []ir.Part
 	if facts {
 		var messagesWithParts int
-		for _, m := range a.Messages {
+		for _, m := range ap.a.Messages {
 			if m.Role != "assistant" {
 				messagesWithParts++
 			}
@@ -135,7 +188,7 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 	// the cards magpie showed, sent back as the client's own calls
 	// (ownCardCall): nothing, as the cards are, with their results
 	var cardsGone map[string]bool
-	for mi, m := range a.Messages {
+	for mi, m := range ap.a.Messages {
 		msg := ir.Message{Role: m.Role}
 		cards := 0 // the blocks of such cards in this message
 		if facts && m.Role == "assistant" {
@@ -167,8 +220,8 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 			}
 		} else {
 			var blocks []wire.AnthropicBlock
-			if err := decode(m.Content, &blocks); err != nil {
-				return nil, fmt.Errorf("invalid message content: %v", err)
+			if err := ap.decode(m.Content, &blocks); err != nil {
+				return ap.answer(nil, fmt.Errorf("invalid message content: %v", err))
 			}
 			var raws []json.RawMessage // each block as the client sent it
 			for i, b := range blocks {
@@ -263,7 +316,7 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 						msg.Parts = append(msg.Parts, ir.Part{Kind: ir.Thinking, Sealed: raws[i], SealedBy: ir.SealAnthropic, Block: true})
 					}
 				}
-				if clientMarks && !(mi == len(a.Messages)-1 && i == len(blocks)-1) {
+				if clientMarks && !(mi == len(ap.a.Messages)-1 && i == len(blocks)-1) {
 					if ttl := claude.CacheControlTTL(b.CacheControl); ttl != "" {
 						if len(msg.Parts) > before && renderedCacheBlock(b) {
 							msg.Parts[len(msg.Parts)-1].Cache = ttl
@@ -285,7 +338,18 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 		}
 		r.Messages = append(r.Messages, msg)
 	}
-	for i, t := range a.Tools {
+	return false
+}
+
+// tools offers the request's tools and reads its tool choice: a server
+// tool noted for what it asks, the advisor run by magpie or its
+// instructions taken out, the placeholder that keeps deferred loading on
+// left out.
+func (ap *anthropicParse) tools() {
+	body, clientMarks, advised := ap.body, ap.clientMarks, ap.advised
+	asSent := ap.asSent
+	r := ap.r
+	for i, t := range ap.a.Tools {
 		if t.Type != "" && t.Type != "custom" && len(t.InputSchema) == 0 {
 			// server-side tools mean nothing elsewhere; web search is
 			// noted for those that can search by themselves
@@ -339,7 +403,7 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 		}
 		r.Tools = append(r.Tools, tool)
 	}
-	if tc := a.ToolChoice; tc != nil {
+	if tc := ap.a.ToolChoice; tc != nil {
 		switch tc.Type {
 		case "auto", "none":
 			r.ToolChoice = tc.Type
@@ -353,21 +417,28 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 			r.Parallel = &f
 		}
 	}
+}
+
+// thinking reads whether the request asks the model to think, and how
+// hard.
+func (ap *anthropicParse) thinking() {
+	body := ap.body
+	r := ap.r
 	// output_config's effort sets how hard the model thinks only when it
 	// was asked to think: Claude Code's title requests carry effort but no
 	// thinking, and reasoning_effort would turn it on upstream. Beside no
 	// thinking, or thinking off, it is kept apart (OutputEffort), for a
 	// Claude that reads it so.
 	// between_tools is Sonnet 5.5's thinking off (#1454)
-	if th := a.Thinking; th == nil || th.Type != "enabled" && th.Type != "adaptive" {
+	if th := ap.a.Thinking; th == nil || th.Type != "enabled" && th.Type != "adaptive" {
 		r.OutputEffort = outputConfigEffort(body)
 	}
-	if th := a.Thinking; th != nil && (th.Type == "disabled" || th.Type == "between_tools") {
+	if th := ap.a.Thinking; th != nil && (th.Type == "disabled" || th.Type == "between_tools") {
 		r.ThinkOff = true
 	} else if th != nil && (th.Type == "enabled" || th.Type == "adaptive") {
 		r.Thinking = true
 		r.Effort = ir.EffortOfBudget(th.BudgetTokens)
-		if oc := a.OutputConfig; oc != nil && ir.EffortOf(oc.Effort) != "" {
+		if oc := ap.a.OutputConfig; oc != nil && ir.EffortOf(oc.Effort) != "" {
 			r.Effort = ir.EffortOf(oc.Effort)
 		} else if e := wire.TurnEffort(body); e != "" {
 			// the level of the turn, kept in a message of its own (Claude
@@ -377,7 +448,6 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 			r.Effort = e
 		}
 	}
-	return r, nil
 }
 
 // refusesThinkingOff is an Anthropic endpoint turning away a request
@@ -589,110 +659,15 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 		// asked for in words
 		r = r.inSystem()
 	}
-	var msgs []wire.AnthropicMessage
-	push := func(role string, blocks []wire.AnthropicBlock) {
-		if len(blocks) == 0 {
-			return
-		}
-		if n := len(msgs); n > 0 && msgs[n-1].Role == role && role != "system" {
-			msgs[n-1].Content = append(msgs[n-1].Content, blocks...)
-			return
-		}
-		msgs = append(msgs, wire.AnthropicMessage{Role: role, Content: blocks})
-	}
-	offered := deferredToolsOffered(r)
-	for _, m := range r.Messages {
-		var results, rest []wire.AnthropicBlock
-		for _, p := range m.Parts {
-			switch p.Kind {
-			case ir.Text:
-				if strings.TrimSpace(p.Text) != "" {
-					rest = append(rest, wire.AnthropicBlock{Type: "text", Text: p.Text, CacheControl: claude.PartMark(p.Cache)})
-				}
-			case ir.File:
-				if isVideo(p) && !r.videoOff {
-					b := videoBlock(p)
-					b.CacheControl = claude.PartMark(p.Cache)
-					rest = append(rest, b)
-					break
-				}
-				if isAudio(p) && p.Data != "" && r.audioOn && m.Role == "user" {
-					// the video block's shape under its own type, the
-					// user's and inline: agy-cli's plugin takes no sound
-					// by its address, nor one in the model's turn
-					b := wire.ImageBlock(p)
-					b.Type, b.CacheControl = "audio", claude.PartMark(p.Cache)
-					rest = append(rest, b)
-					break
-				}
-				if p.MediaType == "application/pdf" && p.Data != "" {
-					// the file itself, in Messages' own tongue (#5452): a
-					// base64 document takes a PDF only, so any other file
-					// is still told of rather than turned away with a 400
-					rest = append(rest, wire.AnthropicBlock{Type: "document", Source: &struct {
-						Type      string `json:"type"`
-						MediaType string `json:"media_type,omitempty"`
-						Data      string `json:"data,omitempty"`
-						URL       string `json:"url,omitempty"`
-					}{Type: "base64", MediaType: p.MediaType, Data: p.Data}})
-				} else {
-					rest = append(rest, wire.AnthropicBlock{Type: "text", Text: ir.AttachmentText(p)})
-				}
-			case ir.Image:
-				b := wire.ImageBlock(p)
-				b.CacheControl = claude.PartMark(p.Cache)
-				rest = append(rest, b)
-			case ir.ToolCall:
-				// Anthropic takes a tool_use id only of [A-Za-z0-9_-]:
-				// another vendor's call (Devin's "Bash:0#…") goes as
-				// wire.AnthropicOutID makes it, its result named the same
-				rest = append(rest, wire.AnthropicBlock{Type: "tool_use", ID: wire.AnthropicOutID(p.ID), Name: p.Name, Input: ir.ArgsOf(p), CacheControl: claude.PartMark(p.Cache)})
-			case ir.ToolResult:
-				c, _ := json.Marshal(p.Text)
-				if raw := deferredResult(offered, p); raw != nil {
-					c = raw
-				} else if len(p.Images) > 0 {
-					// a tool_result holds images beside its text
-					var blocks []wire.AnthropicBlock
-					if strings.TrimSpace(p.Text) != "" {
-						blocks = append(blocks, wire.AnthropicBlock{Type: "text", Text: p.Text})
-					}
-					for _, im := range p.Images {
-						blocks = append(blocks, wire.ImageBlock(im))
-					}
-					c, _ = json.Marshal(blocks)
-				}
-				results = append(results, wire.AnthropicBlock{Type: "tool_result", ToolUseID: wire.AnthropicOutID(p.CallID), Content: c, IsError: p.IsError, CacheControl: claude.PartMark(p.Cache)})
-			case ir.Thinking:
-				if p.IsSealedBy(ir.SealAnthropic) {
-					rest = append(rest, wire.AnthropicBlock{Type: "redacted_thinking", Sealed: p.Sealed})
-				} else if p.Signature != "" {
-					rest = append(rest, wire.AnthropicBlock{Type: "thinking", Thinking: p.Text, Signature: p.Signature})
-				} else if replay && p.Text != "" {
-					rest = append(rest, wire.AnthropicBlock{Type: "thinking", Thinking: p.Text})
-				}
-			case ir.ServerBlock:
-				if offered != nil && p.SealedBy == ir.SealDeferred {
-					if name := deferredTool(p.Sealed); name == "" || offered[name] {
-						raw := p.Sealed
-						if r.clientCache == nil {
-							raw = withoutBlockMark(raw)
-						}
-						rest = append(rest, wire.AnthropicBlock{Type: gjson.GetBytes(raw, "type").String(), Sealed: raw})
-					}
-				}
-			}
-		}
-		role := m.Role
-		if role != "assistant" && !(r.asSent && role == "system") {
-			role = "user"
-		}
-		push(role, append(results, rest...))
-	}
-	// a conversation a client left with its exchange broken — a call whose
-	// turn was interrupted, a result whose call it dropped — is mended, as
-	// the Chat and Responses paths mend theirs, where Anthropic refuses it
-	msgs = wire.PairToolBlocks(msgs)
+	return anthropicBodyOf(r, model, host, replay)
+}
+
+// anthropicBodyOf is anthropicBody of a request already fitted to
+// Messages: Responses' instruction items mapped as Messages takes them, and
+// a format with no schema told in the system prompt.
+func anthropicBodyOf(r *Request, model, host string, replay bool) []byte {
+	ab := &anthropicBuild{r: r, replay: replay}
+	ab.messages()
 	// Anthropic caches a prompt only up to a block marked for it, which a
 	// request from another API (Codex's, a Chat client's) never has: the
 	// conversation so far is marked at its last block, so the next turn,
@@ -720,8 +695,8 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 			systemMark = claude.CacheMark(c.System[n-1].TTL)
 		}
 	}
-	if n := len(msgs); n > 0 && tail != nil {
-		c := msgs[n-1].Content
+	if n := len(ab.msgs); n > 0 && tail != nil {
+		c := ab.msgs[n-1].Content
 		for i := len(c) - 1; i >= 0; i-- {
 			if len(c[i].Sealed) > 0 && gjson.GetBytes(c[i].Sealed, "cache_control").Exists() {
 				break
@@ -733,7 +708,7 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 		}
 	}
 	// an assistant turn made only of unsigned thinking is nothing to Anthropic
-	out := map[string]any{"model": model, "messages": msgs, "stream": r.Stream}
+	out := map[string]any{"model": model, "messages": ab.msgs, "stream": r.Stream}
 	if sys := rebuildSystem(r, mark); sys != nil {
 		out["system"] = sys
 	} else if r.System != "" {
@@ -892,6 +867,127 @@ func anthropicBody(r *Request, model, host string, replay bool) []byte {
 	}
 	b, _ := fastjson.MarshalBody(out, "messages")
 	return b
+}
+
+// anthropicBuild is one Messages body being built: the request it is
+// built from, and its conversation as Anthropic's turns.
+type anthropicBuild struct {
+	// what anthropicBodyOf was given
+	r      *Request
+	replay bool
+
+	// set by messages
+	msgs []wire.AnthropicMessage
+}
+
+// messages writes the conversation as Messages' turns: each part as its
+// block, a turn's tool results ahead of the rest of it, turns of one role
+// merged, and an exchange the client left broken mended.
+func (ab *anthropicBuild) messages() {
+	r, replay := ab.r, ab.replay
+	push := func(role string, blocks []wire.AnthropicBlock) {
+		if len(blocks) == 0 {
+			return
+		}
+		if n := len(ab.msgs); n > 0 && ab.msgs[n-1].Role == role && role != "system" {
+			ab.msgs[n-1].Content = append(ab.msgs[n-1].Content, blocks...)
+			return
+		}
+		ab.msgs = append(ab.msgs, wire.AnthropicMessage{Role: role, Content: blocks})
+	}
+	offered := deferredToolsOffered(r)
+	for _, m := range r.Messages {
+		var results, rest []wire.AnthropicBlock
+		for _, p := range m.Parts {
+			switch p.Kind {
+			case ir.Text:
+				if strings.TrimSpace(p.Text) != "" {
+					rest = append(rest, wire.AnthropicBlock{Type: "text", Text: p.Text, CacheControl: claude.PartMark(p.Cache)})
+				}
+			case ir.File:
+				if isVideo(p) && !r.videoOff {
+					b := videoBlock(p)
+					b.CacheControl = claude.PartMark(p.Cache)
+					rest = append(rest, b)
+					break
+				}
+				if isAudio(p) && p.Data != "" && r.audioOn && m.Role == "user" {
+					// the video block's shape under its own type, the
+					// user's and inline: agy-cli's plugin takes no sound
+					// by its address, nor one in the model's turn
+					b := wire.ImageBlock(p)
+					b.Type, b.CacheControl = "audio", claude.PartMark(p.Cache)
+					rest = append(rest, b)
+					break
+				}
+				if p.MediaType == "application/pdf" && p.Data != "" {
+					// the file itself, in Messages' own tongue (#5452): a
+					// base64 document takes a PDF only, so any other file
+					// is still told of rather than turned away with a 400
+					rest = append(rest, wire.AnthropicBlock{Type: "document", Source: &struct {
+						Type      string `json:"type"`
+						MediaType string `json:"media_type,omitempty"`
+						Data      string `json:"data,omitempty"`
+						URL       string `json:"url,omitempty"`
+					}{Type: "base64", MediaType: p.MediaType, Data: p.Data}})
+				} else {
+					rest = append(rest, wire.AnthropicBlock{Type: "text", Text: ir.AttachmentText(p)})
+				}
+			case ir.Image:
+				b := wire.ImageBlock(p)
+				b.CacheControl = claude.PartMark(p.Cache)
+				rest = append(rest, b)
+			case ir.ToolCall:
+				// Anthropic takes a tool_use id only of [A-Za-z0-9_-]:
+				// another vendor's call (Devin's "Bash:0#…") goes as
+				// wire.AnthropicOutID makes it, its result named the same
+				rest = append(rest, wire.AnthropicBlock{Type: "tool_use", ID: wire.AnthropicOutID(p.ID), Name: p.Name, Input: ir.ArgsOf(p), CacheControl: claude.PartMark(p.Cache)})
+			case ir.ToolResult:
+				c, _ := json.Marshal(p.Text)
+				if raw := deferredResult(offered, p); raw != nil {
+					c = raw
+				} else if len(p.Images) > 0 {
+					// a tool_result holds images beside its text
+					var blocks []wire.AnthropicBlock
+					if strings.TrimSpace(p.Text) != "" {
+						blocks = append(blocks, wire.AnthropicBlock{Type: "text", Text: p.Text})
+					}
+					for _, im := range p.Images {
+						blocks = append(blocks, wire.ImageBlock(im))
+					}
+					c, _ = json.Marshal(blocks)
+				}
+				results = append(results, wire.AnthropicBlock{Type: "tool_result", ToolUseID: wire.AnthropicOutID(p.CallID), Content: c, IsError: p.IsError, CacheControl: claude.PartMark(p.Cache)})
+			case ir.Thinking:
+				if p.IsSealedBy(ir.SealAnthropic) {
+					rest = append(rest, wire.AnthropicBlock{Type: "redacted_thinking", Sealed: p.Sealed})
+				} else if p.Signature != "" {
+					rest = append(rest, wire.AnthropicBlock{Type: "thinking", Thinking: p.Text, Signature: p.Signature})
+				} else if replay && p.Text != "" {
+					rest = append(rest, wire.AnthropicBlock{Type: "thinking", Thinking: p.Text})
+				}
+			case ir.ServerBlock:
+				if offered != nil && p.SealedBy == ir.SealDeferred {
+					if name := deferredTool(p.Sealed); name == "" || offered[name] {
+						raw := p.Sealed
+						if r.clientCache == nil {
+							raw = withoutBlockMark(raw)
+						}
+						rest = append(rest, wire.AnthropicBlock{Type: gjson.GetBytes(raw, "type").String(), Sealed: raw})
+					}
+				}
+			}
+		}
+		role := m.Role
+		if role != "assistant" && !(r.asSent && role == "system") {
+			role = "user"
+		}
+		push(role, append(results, rest...))
+	}
+	// a conversation a client left with its exchange broken — a call whose
+	// turn was interrupted, a result whose call it dropped — is mended, as
+	// the Chat and Responses paths mend theirs, where Anthropic refuses it
+	ab.msgs = wire.PairToolBlocks(ab.msgs)
 }
 
 // anthropicDecoder keeps Anthropic's own web searches as search events,

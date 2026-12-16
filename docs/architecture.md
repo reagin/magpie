@@ -205,7 +205,7 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 
 `serve` 分两次拆：先用 `carry` 拆循环以外的部分，循环用到的局部变量收进 `serveTurn`；再用 `loop` 把循环体拆进 `serveTry`。
 
-由闭包组成的函数（`AntigravityPlain`、`fetchPage`），先用 `closures` 把它顶层声明的闭包改成一个新类型的方法：闭包用到的局部变量和形参成为字段，函数开头创建这个值，对字段和闭包的使用都改写成 `as.x`。先声明 `var walk func(…)` 再赋值的递归闭包也可以。之后哪个方法仍超过 300 行，再按普通函数拆它。
+由闭包组成的函数（`AntigravityPlain`、`fetchPage`、`readOutput`），先用 `closures` 把它顶层声明的闭包改成一个新类型的方法：闭包用到的局部变量和形参成为字段，函数开头创建这个值，对字段和闭包的使用都改写成 `as.x`。先声明 `var walk func(…)` 再赋值的递归闭包也可以。之后哪个方法仍超过 300 行，再按普通函数拆它。
 
 一个步骤本身仍超过 300 行时，再对它的方法拆一次：`providerAction` 先把 `save` 分支整个拆成 `providerTurn.save`，再把 `save` 拆进 `providerSave`。`steps` 只把被拆的那一层的顶层局部变量收进结构体，所以一个分支里的局部变量要跨步骤使用时，先把这个分支拆成方法，让它们成为方法的顶层局部变量。
 
@@ -222,6 +222,15 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 - `defer` 不进步骤：它会在步骤返回时运行，而不是在函数返回时。含 `defer` 的语句留在原函数里；藏在分支里的 `defer`，先改成在分支外登记（`passthrough` 的 `relThink`），或者在函数开头登记一个按标记执行的 `defer`（`providerAction` 的 `readRatesSoon`），执行顺序不变。确认步骤结束后函数立即返回时，用 `defers` 标记。
 - 标签、`goto`、`fallthrough`，以及跳出步骤的 `break` 和 `continue`。
 - 一个 `switch` 有几十个各只几行的分支时，逐个拆成方法得不偿失：先把一串相邻的分支原样收进一个内层 `switch`，外层只留一个列出这些值的分支（`providerAction` 的 `setting`），再把这个分支拆成一步。分支之间没有 `fallthrough` 时行为不变。
+
+有些写法 `steps` 能处理，但结果难读或有代价，先做一次等价改写再拆：
+
+| 情况 | 改写 | 例子 |
+| --- | --- | --- |
+| `loop` 不接受循环体里的 `return` | 循环之后没有别的代码、每个 `return` 都直接在循环体里（不在内层的 `switch`、`select` 或循环里，那里的 `break` 跳出的是它们）时，把返回值记下再 `break`，循环之后统一返回 | `forwardTranslated` |
+| 被改写的形参会成为字段，函数里每次使用都要写成 `t.x` | 只在第一条语句改写时，形参换个名字，改写的结果声明成同名局部变量；在开头几条语句改写时，在那里把函数切成两个，后一个不再改写形参 | `restAfterFailure` 的 `code`，`anthropicBody` 和 `anthropicBodyOf` |
+| 几个步骤共用的局部变量声明在 `case` 或循环体里，不能跨步骤 | 没有闭包按轮捕获它们时，把声明提到 `switch` 或循环之前，循环里改用 `=`（`var x T` 改成 `x = nil`，每轮仍从零值开始） | `codexBackend`、`codexUpstreamOn` |
+| 闭包被存到比这次调用活得更久的地方，例如请求上 | 闭包捕获局部变量而不是状态结构体：捕获结构体会让它和它持有的请求体一起活到请求被释放 | `serveSubscriptionAs` 的 `bindFetch` 和缓存报告 |
 
 拆完编译，运行 `go vet ./...` 和全量测试。`moved` 应当只报被拆的函数本身：它逐行对照注释，不计缩进。
 
@@ -286,7 +295,7 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 18 | 拆 `serve`（4341 行）和 `passthrough`（1779 行）两个超长函数：一次请求的状态收进 `serveTurn`、`passTurn`，`serve` 循环的每一轮收进 `serveTry`，各段成为它们的方法，按职责分进 `serve_*.go`、`passthrough_*.go`；每个方法都不到 300 行 | 已完成 |
 | 19 | 去掉测试之间共享的包级状态，第一批：路由历史的文件存储拆成 `gateway/daylog`，状态收进自带锁的 `daylog.Store`，目录由调用方给出；`fresh()` 清空的缓存里，超长上限、加密内容的拒收与归属、Jev 的级别判断、远端刷新和 Codex 重置的记录改由 `Server` 持有 | 已完成 |
 | 20 | 拆 `admin/api` 里超过 300 行的函数：`providerAction`（1716 行）分两层拆进 `providerTurn` 和 `providerSave`，`providerInfoWith` 拆进 `providerView`，`settingsRoutes`、`usageRoutes`、`pluginRoutes`、`callerKeyRoutes` 按设置页和用量页的区域拆成各自注册一组路由的函数 | 已完成 |
-| 21 | 拆 `gateway` 里超过 300 行的函数（16 个，最长的是 `readOutput`，920 行，由几十个闭包组成，先把闭包改成方法） | 待做 |
+| 21 | 拆 `gateway` 里超过 300 行的 16 个函数：`readOutput` 的闭包改成 `outputRead` 的方法，再把处理一行输出的 `line` 拆进 `outputLine`；`forwardTranslated` 的循环体拆进 `translatedTry`；`codexUpstreamOn`、`forwardOnce`、`startRun`、`serveSubscriptionAs` 等各拆进自己的状态类型。步骤多的放进沿用原文件名作前缀的新文件：`claude_output_line.go`、`claude_subscription_turn.go`、`codex_backend_upstream.go`、`forward_translated_retry.go`、`responses_read.go`。之后仓库里不再有超过 300 行的函数 | 已完成 |
 | 22 | 拆其他包里超过 300 行的函数：`settings` 的 `saveOwn` 把检查和整理拆成 `Settings` 的四个方法，`toolschema` 的 `AntigravityPlain` 把闭包改成 `antigravitySchema` 的方法，`access` 的 `Update` 把两种改限额的操作改成 `Key` 的方法，`catalog` 的 `fetchPage` 把发请求的闭包改成 `pageAsk` 的方法 | 已完成 |
 | 23 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、轮次规则、分类结果、路由计数、认证限流、Codex 的轮次状态 | 待做 |
 | 24 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |

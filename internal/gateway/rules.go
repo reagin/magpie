@@ -309,85 +309,158 @@ func firstWords(req *Request) string {
 // still this group's own routing. It returns nil for a group that decides
 // nothing.
 func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, agent string, ask classifier, pick string) *RuleHit {
-	if !g.Ruled() || req == nil {
-		return nil
+	rl := &ruleLookup{key: key, g: g, ms: ms, req: req, agent: agent, ask: ask, pick: pick}
+	if rl.read() {
+		return rl.r0
 	}
-	turn, within, began := turnBegun(req)
-	now := ruleClock()
-	size := estimate(req)
-	q := provider.RuleRequest{Tokens: size, Thinking: req.Thinking, Effort: req.Effort, Off: req.ThinkOff, Agent: agent, At: now, Subagent: req.subagent}
+	defer func() {
+		// whatever put a member first, the rules after it that match too
+		// say who comes next
+		if rl.hit != nil && rl.hit.Use != "" && rl.hit.N >= 1 {
+			rl.hit.Then = provider.ThenUses(g.Rules, rl.q, rl.hit.N, rl.hit.uses())
+			if rl.hit.N <= len(g.Rules) {
+				rl.hit.UseEffort = g.Rules[rl.hit.N-1].UseEffort // and how hard it asks it to think
+			}
+		}
+	}()
+	if rl.hit.Effort == "" && rl.q.Thinking {
+		rl.hit.Effort = "on"
+	}
+	if rl.compacting() {
+		return rl.r0
+	}
+	if rl.sameTurn() {
+		return rl.r0
+	}
+	rl.intent()
+	rl.decide()
+	return rl.hit
+}
+
+// ruleLookup is one group request's rule being found: the request as the
+// rules read it, what the conversation's turn decided before, and the hit
+// it comes to.
+type ruleLookup struct {
+	// what ruleFor was given
+	key   string
+	g     provider.Group
+	ms    []provider.Member
+	req   *Request
+	agent string
+	ask   classifier
+	pick  string
+
+	// what it returns, once a step ends it (answer)
+	r0 *RuleHit
+
+	// set by read
+	turn   int
+	within bool
+	began  turnAt
+	now    time.Time
+	size   int
+	q      provider.RuleRequest
+	tr     turnRule
+	had    bool
+	hit    *RuleHit
+}
+
+// answer ends the lookup with the hit ruleFor returns.
+func (rl *ruleLookup) answer(r0 *RuleHit) bool {
+	rl.r0 = r0
+	return true
+}
+
+// read reads the request as the group's rules see it, its size, words,
+// images and folder, and what the conversation's turn decided last. A
+// group that decides nothing ends here.
+func (rl *ruleLookup) read() bool {
+	key, g, req, agent := rl.key, rl.g, rl.req, rl.agent
+	if !g.Ruled() || req == nil {
+		return rl.answer(nil)
+	}
+	rl.turn, rl.within, rl.began = turnBegun(req)
+	rl.now = ruleClock()
+	rl.size = estimate(req)
+	rl.q = provider.RuleRequest{Tokens: rl.size, Thinking: req.Thinking, Effort: req.Effort, Off: req.ThinkOff, Agent: agent, At: rl.now, Subagent: req.subagent}
 	if provider.RulesRead(g.Rules, "message") {
-		_, q.Message = lastSaid(req, len(req.Messages)) // the user's own words, as the turn began
+		_, rl.q.Message = lastSaid(req, len(req.Messages)) // the user's own words, as the turn began
 	}
 	if provider.RulesRead(g.Rules, "system") {
-		q.System = req.systemTexts()
+		rl.q.System = req.systemTexts()
 	}
 	if provider.RulesRead(g.Rules, "last") {
-		q.Last = lastUserTexts(req)
+		rl.q.Last = lastUserTexts(req)
 	}
 	for _, m := range req.Messages {
 		if slices.ContainsFunc(m.Parts, func(p ir.Part) bool { return p.Kind == ir.Image }) {
-			q.Images = true
+			rl.q.Images = true
 			break
 		}
 	}
 	turnRules.Lock()
-	tr, had := ruleOf(key) // the file's, after a restart
+	rl.tr, rl.had = ruleOf(key) // the file's, after a restart
 	turnRules.Unlock()
-	if had && now.Sub(tr.at) > stickKeep {
-		had = false
+	if rl.had && rl.now.Sub(rl.tr.at) > stickKeep {
+		rl.had = false
 	}
-	if had && tr.input > q.Tokens {
-		q.Tokens = tr.input // what the vendor counted last, a floor: the conversation only grew since
+	if rl.had && rl.tr.input > rl.q.Tokens {
+		rl.q.Tokens = rl.tr.input // what the vendor counted last, a floor: the conversation only grew since
 	}
 	if slices.ContainsFunc(g.Rules, provider.Rule.ByFolder) {
-		q.Folder = workDir(req)
+		rl.q.Folder = workDir(req)
 	}
-	hit := &RuleHit{Turn: turn, Tokens: q.Tokens, Images: q.Images, Effort: q.Effort, Folder: q.Folder, Bare: len(g.Rules) == 0}
-	defer func() {
-		// whatever put a member first, the rules after it that match too
-		// say who comes next
-		if hit != nil && hit.Use != "" && hit.N >= 1 {
-			hit.Then = provider.ThenUses(g.Rules, q, hit.N, hit.uses())
-			if hit.N <= len(g.Rules) {
-				hit.UseEffort = g.Rules[hit.N-1].UseEffort // and how hard it asks it to think
-			}
-		}
-	}()
-	if hit.Effort == "" && q.Thinking {
-		hit.Effort = "on"
-	}
+	rl.hit = &RuleHit{Turn: rl.turn, Tokens: rl.q.Tokens, Images: rl.q.Images, Effort: rl.q.Effort, Folder: rl.q.Folder, Bare: len(g.Rules) == 0}
+	return false
+}
+
+// compacting is the rule for the agent summarizing its conversation: the
+// first it matches, unless the member the conversation is on writes the
+// summary for less from its cache.
+func (rl *ruleLookup) compacting() bool {
+	g, ms, req := rl.g, rl.ms, rl.req
+	now, tr := rl.now, rl.tr
 	if slices.ContainsFunc(g.Rules, func(r provider.Rule) bool { return r.Compact }) && compacting(req) {
 		// the agent summarizing its conversation: the first rule it matches,
 		// on its own — not the turn's decision, so the requests after it go
 		// on as the turn would. The request is as long as the conversation:
 		// a model known to take less would only refuse it, and is passed over.
-		q.Compact, hit.Compact = true, true
+		rl.q.Compact, rl.hit.Compact = true, true
 		ctx := memberContexts(ms)
-		compactFit(g.Rules, ctx, q, hit)
-		if had {
+		compactFit(g.Rules, ctx, rl.q, rl.hit)
+		if rl.had {
 			// the summary is written by the member the conversation is
 			// on when its cache makes that no dearer than the rule's
 			// (compactStays): read from that cache, the whole history
 			// costs a tenth of its input price, while the rule's member
 			// writes all of it afresh. A summary every later turn
 			// reads is then the stronger model's for nothing more
-			if keep, cost := compactStays(g, ms, ctx, tr, hit, q.Tokens, now); keep {
-				hit.Stay = &RuleStay{N: hit.N, Use: hit.Use, Tokens: max(tr.input, tr.size), Cost: cost}
+			if keep, cost := compactStays(g, ms, ctx, tr, rl.hit, rl.q.Tokens, now); keep {
+				rl.hit.Stay = &RuleStay{N: rl.hit.N, Use: rl.hit.Use, Tokens: max(tr.input, tr.size), Cost: cost}
 				r := g.Rules[tr.n-1]
-				hit.N, hit.Use, hit.More, hit.When = tr.n, r.Use, r.More, r.Conditions()
+				rl.hit.N, rl.hit.Use, rl.hit.More, rl.hit.When = tr.n, r.Use, r.More, r.Conditions()
 			} else if cost != nil {
-				hit.Left = cost // the cache would have kept it, but moving costs less
+				rl.hit.Left = cost // the cache would have kept it, but moving costs less
 			}
 		}
-		return hit
+		return rl.answer(rl.hit)
 	}
+	return false
+}
+
+// sameTurn keeps, for a request within a turn, what the turn decided as
+// it began, unless the conversation outgrew that member or the turn's
+// tools move it up or down, and notes the request on the turn.
+func (rl *ruleLookup) sameTurn() bool {
+	key, g, ms, req := rl.key, rl.g, rl.ms, rl.req
+	turn, within, began, now := rl.turn, rl.within, rl.began, rl.now
+	size, tr := rl.size, rl.tr
 	if within {
 		// the same turn: what was decided as it began, while the group
 		// still has that rule; else nothing moves it
 		ctx := memberContexts(ms) // before the lock: it reads the catalog
-		if had {
-			q.Intent = tr.intent // as the classifier said when the turn began
+		if rl.had {
+			rl.q.Intent = tr.intent // as the classifier said when the turn began
 		}
 		// what the turn's tools said, read before the lock, and only for a
 		// turn on its easy rule that could move up, or on its hard rule
@@ -396,11 +469,11 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		// down once at most: up, down and up again is as far as it goes
 		var steps *stepsignals.Steps
 		down, downCost := -1, (*RuleCost)(nil)
-		if had && tr.turn == turn {
+		if rl.had && tr.turn == turn {
 			if tr.down == nil {
-				down = downRule(g, tr, q)
+				down = downRule(g, tr, rl.q)
 			}
-			if down >= 0 || stepRule(g, tr, q) >= 0 {
+			if down >= 0 || stepRule(g, tr, rl.q) >= 0 {
 				s := stepsOf(req, began)
 				steps = &s
 			}
@@ -412,47 +485,47 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		turnRules.Lock()
 		defer turnRules.Unlock()
 		switch {
-		case !had || tr.turn != turn && turn > 0:
-			hit.Waits = true
+		case !rl.had || tr.turn != turn && turn > 0:
+			rl.hit.Waits = true
 		case tr.use == "":
-			hit.Held = true
+			rl.hit.Held = true
 		case tr.n >= 1 && tr.n <= len(g.Rules) && g.Rules[tr.n-1].Use == tr.use:
-			hit.Held, hit.N, hit.Use, hit.More, hit.When = true, tr.n, tr.use, g.Rules[tr.n-1].More, g.Rules[tr.n-1].Conditions()
+			rl.hit.Held, rl.hit.N, rl.hit.Use, rl.hit.More, rl.hit.When = true, tr.n, tr.use, g.Rules[tr.n-1].More, g.Rules[tr.n-1].Conditions()
 		default:
-			hit.Waits = true
+			rl.hit.Waits = true
 		}
-		if !hit.Waits && hit.Effort != "" && !req.ThinkOff {
-			hit.Pick, hit.Wanted = tr.effort, tr.wanted
+		if !rl.hit.Waits && rl.hit.Effort != "" && !req.ThinkOff {
+			rl.hit.Pick, rl.hit.Wanted = tr.effort, tr.wanted
 		}
-		if grown, ok := outgrown(g, ctx, hit, q); ok {
-			hit = grown
-			turnRules.m[key] = turnRule{turn: turn, use: hit.Use, n: hit.N, at: now, input: tr.input, intent: q.Intent, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, down: tr.down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.downAt}
-			return hit
+		if grown, ok := outgrown(g, ctx, rl.hit, rl.q); ok {
+			rl.hit = grown
+			turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, down: tr.down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.downAt}
+			return rl.answer(rl.hit)
 		}
-		if up, ok := stepUp(g, ctx, tr, hit, q, steps); ok {
+		if up, ok := stepUp(g, ctx, tr, rl.hit, rl.q, steps); ok {
 			// held on the hard rule from here: the next turn reads it as
 			// on that rule (keepsMember's ruleIntent). A turn moved down
 			// before keeps that it was, and moves down no more
-			hit = up
-			hit.Down = tr.down
-			turnRules.m[key] = turnRule{turn: turn, use: hit.Use, n: hit.N, at: now, input: tr.input, intent: q.Intent, ruleIntent: provider.IntentHard, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: hit.Step, down: tr.down, reqs: tr.reqs + 1, upAt: cmp.Or(tr.upAt, tr.reqs+1), downAt: tr.downAt}
-			return hit
-		} else if dn, ok := stepDown(g, ctx, tr, hit, q, steps, down, downCost); ok {
+			rl.hit = up
+			rl.hit.Down = tr.down
+			turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, ruleIntent: provider.IntentHard, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: rl.hit.Step, down: tr.down, reqs: tr.reqs + 1, upAt: cmp.Or(tr.upAt, tr.reqs+1), downAt: tr.downAt}
+			return rl.answer(rl.hit)
+		} else if dn, ok := stepDown(g, ctx, tr, rl.hit, rl.q, steps, down, downCost); ok {
 			// held on the easy rule from here, which a stuck round can
 			// still move up again (stepUp); the next turn reads it as on
 			// that rule. A turn moved up before comes back down once its
 			// tools settle, as Shift-1 hands a turn back after a few
 			// requests, instead of spending the strong model's price on
 			// the rest of it; the trace names the latest move, this one
-			hit = dn
-			turnRules.m[key] = turnRule{turn: turn, use: hit.Use, n: hit.N, at: now, input: tr.input, intent: q.Intent, ruleIntent: provider.IntentEasy, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: tr.step, down: hit.Down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.reqs + 1}
-			return hit
-		} else if hit.Held && tr.step != nil && (tr.down == nil || tr.ruleIntent == provider.IntentHard) {
-			hit.Step, hit.Down = tr.step, tr.down // moved up earlier in the turn, and held there
-		} else if hit.Held && tr.down != nil {
-			hit.Down = tr.down // moved down earlier in the turn, and held there
+			rl.hit = dn
+			turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: tr.input, intent: rl.q.Intent, ruleIntent: provider.IntentEasy, by: tr.by, effort: tr.effort, wanted: tr.wanted, answered: tr.answered, size: size, hour: tr.hour, cold: tr.cold, step: tr.step, down: rl.hit.Down, reqs: tr.reqs + 1, upAt: tr.upAt, downAt: tr.reqs + 1}
+			return rl.answer(rl.hit)
+		} else if rl.hit.Held && tr.step != nil && (tr.down == nil || tr.ruleIntent == provider.IntentHard) {
+			rl.hit.Step, rl.hit.Down = tr.step, tr.down // moved up earlier in the turn, and held there
+		} else if rl.hit.Held && tr.down != nil {
+			rl.hit.Down = tr.down // moved down earlier in the turn, and held there
 		}
-		if had {
+		if rl.had {
 			if cur, ok := turnRules.m[key]; ok {
 				cur.at, cur.size = now, size
 				if cur.reqs > 0 {
@@ -461,15 +534,24 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 				turnRules.m[key] = cur
 			}
 		}
-		return hit
+		return rl.answer(rl.hit)
 	}
-	if had && tr.turn < turn && !req.subagent {
+	return false
+}
+
+// intent notes how the turn before went and moved between members, and
+// asks the group's classifier for the new turn's intent and effort when a
+// rule waits on one or the group picks the effort.
+func (rl *ruleLookup) intent() {
+	g, ms, req, ask, pick := rl.g, rl.ms, rl.req, rl.ask, rl.pick
+	turn, now, size, tr := rl.turn, rl.now, rl.size, rl.tr
+	if rl.had && tr.turn < turn && !req.subagent {
 		// the turn before was answered, and this message says how that
 		// went: counted once, for the member that answered it (a retry of
 		// this request is the same turn, tr.turn already turn)
 		noteCorrected(g.ID, ms, tr.by, req, now)
 	}
-	if had && tr.turn < turn {
+	if rl.had && tr.turn < turn {
 		// and how it moved between the members within it, a subagent's
 		// turn too: its moves are routing's, not the user's say
 		noteMoves(g.ID, tr, now)
@@ -479,8 +561,8 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 	// turn the agent asked to reason in. Reasoning turned off ("none",
 	// which Effort reads as low) is not asked to reason: the pick would
 	// never be sent (withEffort leaves "none" as it is), only shown (#2247)
-	intents := provider.Intents(g.Rules, q)
-	effort := g.Effort == provider.EffortAuto && hit.Effort != "" && !req.ThinkOff
+	intents := provider.Intents(g.Rules, rl.q)
+	effort := g.Effort == provider.EffortAuto && rl.hit.Effort != "" && !req.ThinkOff
 	above := ""
 	if effort && pick != "" {
 		// the group above picked this turn's reasoning (#4358): its answer
@@ -489,16 +571,16 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		// day, several seconds each, and the turn sent the group above's)
 		effort, above = false, pick
 		if len(intents) == 0 {
-			hit.Classified = &Classified{By: g.Classifier, Above: pick}
+			rl.hit.Classified = &Classified{By: g.Classifier, Above: pick}
 		}
 	}
 	if len(intents) > 0 || effort {
 		c := &Classified{By: g.Classifier, Intents: intents, Above: above}
-		if had && slices.Contains(intents, tr.intent) {
+		if rl.had && slices.Contains(intents, tr.intent) {
 			c.After = tr.intent // a message that only carries on is of its kind
 		}
 		prev := classify.Before{Intent: c.After, Prompt: g.ClassifyPrompt} // the group's own instructions, when it has them
-		if had && effort {
+		if rl.had && effort {
 			prev.Effort = tr.effort // and needs the reasoning it had
 			c.AfterEffort = tr.effort
 		}
@@ -574,38 +656,46 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 				}
 			}
 		}
-		q.Intent = c.Intent
-		hit.Classified, hit.Pick = c, c.Effort
-		if effort && had && keepsEffort(tr, c.Effort, size, now) {
-			hit.Pick, hit.Wanted = tr.effort, c.Effort
+		rl.q.Intent = c.Intent
+		rl.hit.Classified, rl.hit.Pick = c, c.Effort
+		if effort && rl.had && keepsEffort(tr, c.Effort, size, now) {
+			rl.hit.Pick, rl.hit.Wanted = tr.effort, c.Effort
 		}
 	}
-	if i := provider.MatchRule(g.Rules, q); i >= 0 {
-		hit.N, hit.Use, hit.More, hit.When = i+1, g.Rules[i].Use, g.Rules[i].More, g.Rules[i].Conditions()
+}
+
+// decide matches the turn's rule, keeps a conversation on the member its
+// warm cache makes cheaper, and records the decision for the rest of the
+// turn.
+func (rl *ruleLookup) decide() {
+	key, g, ms, req := rl.key, rl.g, rl.ms, rl.req
+	turn, now, size, tr := rl.turn, rl.now, rl.size, rl.tr
+	if i := provider.MatchRule(g.Rules, rl.q); i >= 0 {
+		rl.hit.N, rl.hit.Use, rl.hit.More, rl.hit.When = i+1, g.Rules[i].Use, g.Rules[i].More, g.Rules[i].Conditions()
 	}
 	ruleIntent := ""
 	keep, cost := false, (*RuleCost)(nil)
-	if had {
+	if rl.had {
 		shape := shapeOf(req, turn)
-		keep, cost = keepsMember(g, ms, tr, q, hit, now, size, shape)
+		keep, cost = keepsMember(g, ms, tr, rl.q, rl.hit, now, size, shape)
 		if !keep && cost == nil {
-			hit.Switch = switchCost(ms, tr, hit, now, size, shape)
+			rl.hit.Switch = switchCost(ms, tr, rl.hit, now, size, shape)
 		}
 	}
 	if !keep && cost != nil {
-		hit.Left = cost // the cache would have kept it, but moving costs less
+		rl.hit.Left = cost // the cache would have kept it, but moving costs less
 	}
 	if keep {
 		// the classifier's answer alone would move a conversation whose
 		// cache is warm where it is, to a member no step up: it stays
-		hit.Stay = &RuleStay{N: hit.N, Use: hit.Use, Tokens: max(tr.input, tr.size), Cost: cost}
+		rl.hit.Stay = &RuleStay{N: rl.hit.N, Use: rl.hit.Use, Tokens: max(tr.input, tr.size), Cost: cost}
 		r := g.Rules[tr.n-1]
-		hit.N, hit.Use, hit.More, hit.When = tr.n, r.Use, r.More, r.Conditions()
+		rl.hit.N, rl.hit.Use, rl.hit.More, rl.hit.When = tr.n, r.Use, r.More, r.Conditions()
 		ruleIntent = cmp.Or(tr.ruleIntent, tr.intent)
 	}
-	if had && hit.Use == "" && tr.use != "" && tr.n >= 1 && tr.n <= len(g.Rules) {
+	if rl.had && rl.hit.Use == "" && tr.use != "" && tr.n >= 1 && tr.n <= len(g.Rules) {
 		if r := g.Rules[tr.n-1]; r.Use == tr.use && r.Time != nil && !r.Time.Holds(now) {
-			hit.Ended = tr.n
+			rl.hit.Ended = tr.n
 		}
 	}
 	defer noteRules() // once turnRules is let go
@@ -616,7 +706,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		// answered while the classifier was asked
 		input, answered, hour, cold, by = cur.input, cur.answered, cur.hour, cur.cold, cur.by
 	}
-	turnRules.m[key] = turnRule{turn: turn, use: hit.Use, n: hit.N, at: now, input: input, intent: q.Intent, ruleIntent: ruleIntent, by: by, effort: hit.Pick, wanted: hit.Wanted, answered: answered, size: size, hour: hour, cold: cold, reqs: 1}
+	turnRules.m[key] = turnRule{turn: turn, use: rl.hit.Use, n: rl.hit.N, at: now, input: input, intent: rl.q.Intent, ruleIntent: ruleIntent, by: by, effort: rl.hit.Pick, wanted: rl.hit.Wanted, answered: answered, size: size, hour: hour, cold: cold, reqs: 1}
 	if len(turnRules.m) > 4096 {
 		for k, tr := range turnRules.m {
 			if now.Sub(tr.at) > stickKeep {
@@ -624,7 +714,6 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 			}
 		}
 	}
-	return hit
 }
 
 // compactFit is the rule a request compacting its conversation goes by:

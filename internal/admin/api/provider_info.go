@@ -179,75 +179,120 @@ func providerInfo(p provider.Provider) providerJSON {
 // given: the vendor's list read once for the picks, what is exposed and
 // the newest of each family, as each read builds it whole.
 func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUse, desktop map[string]string) providerJSON {
-	avail := ls.Available
-	out := providerJSON{
+	pv := &providerView{p: p, ls: ls, agents: agents, desktop: desktop}
+	pv.avail = ls.Available
+	pv.out = providerJSON{
 		ID: p.ID, Name: p.Name, Icon: p.Icon, IconFrom: p.IconFrom, Preset: p.Preset, Host: p.Host(),
 		Chat: p.Chat, Responses: p.Responses, Anthropic: p.Anthropic, Gemini: p.Gemini, Decide: p.Decide, BaseAPI: p.BaseAPI, ModelTest: p.ModelTest(), TestsAs: p.TestClients(), TestPicks: p.TestPicks(), DecideTest: p.AsksDecideModels(), MarksKinds: p.MarksKinds(),
 		Catalog: p.Catalog, Website: p.Website, KeysURL: p.KeysURL,
 		Proxy: p.Proxy, AccountProxies: p.AccountProxies, AccountModels: p.AccountModels, AccountCaps: p.AccountCaps, AccountWindowCaps: p.AccountWindowCaps, AccountWindowAmounts: p.AccountWindowAmounts, AccountNames: p.AccountNames, Headers: p.Headers, ExtraBody: p.ExtraBody, ReplyHeaders: p.ReplyHeaders, PassHeaders: p.PassHeaders, Searches: p.Searches, Cline: p.ClinePinnable(), PinUpstream: p.PinUpstream, Unredacted: p.Unredacted, CountFree: p.CountFree, Billing: p.Billing, BillingKind: p.BillingKind(), InsecureTLS: p.InsecureTLS, TakesInsecureTLS: p.TakesInsecureTLS(), HTTP1: p.HTTP1, TakesHTTP1: p.TakesHTTP1(), ClientCert: tilde(p.ClientCert), ClientKey: tilde(p.ClientKey), ServerCA: tilde(p.ServerCA), TakesClientCert: p.TakesClientCert(), ServerPin: p.ServerPin, TakesServerPin: p.TakesServerPin(), Resolve: p.Resolve, TakesResolve: p.TakesResolve(), Addresses: p.Addresses, TakesAddresses: p.TakesAddresses(), Socket: p.Socket, TakesSocket: p.TakesSocket(), LimitRestOff: p.LimitRestOff, TakesLimitRestOff: p.TakesLimitRestOff(), LimitRestCap: p.LimitRestCap, RetryInPlaceOff: p.RetryInPlaceOff, UpstreamProviders: p.UpstreamProviders, ImageFilesOff: p.ImageFilesOff, TakesImageFiles: p.TakesImageFiles(), Flex: p.Flex, TakesFlex: p.TakesFlex(), TakesCheckin: provider.RelayCheckinTakes(p), NativeCompaction: p.NativeCompaction, CarriesCompaction: p.CarriesCompaction(), PassUserAgent: !p.MagpieUserAgent, OwnClient: p.OwnClient(), PassErrors: p.PassErrors, TakesPassErrors: p.TakesPassErrors(), StreamOff: p.StreamOff, AuthHeader: p.AuthHeader, BothAuth: p.BothAuth(), BalanceURL: p.BalanceURL, BalancePath: p.BalancePath, BalanceMethod: p.BalanceMethod, QuotaGroups: p.QuotaGroups, NoBalanceProbe: p.NoBalanceProbe, ModelsURL: p.ModelsURL, MediaURL: p.MediaURL, MediaAPI: p.MediaAPI, ListOff: p.ListsOff(), TakesListOff: p.Account == nil && !p.IsPlugin() && !p.DecideOnly(), TakesModelHeaders: p.Account == nil, PicksUpstream: p.PicksUpstream(), DecideAPIKind: p.DecideAPIKind(),
-		Ready: p.Ready(), Chosen: p.PicksOf(avail), Agents: make([]providerAgent, 0, len(agents)),
+		Ready: p.Ready(), Chosen: p.PicksOf(pv.avail), Agents: make([]providerAgent, 0, len(agents)),
 		Fallback: p.Fallback, Routing: p.Routing, Sink: p.Sink, UseFirst: p.UseFirst, NoStandIn: p.NoStandIn, Affinity: p.Affinity, KeepLogin: p.KeepLogin, KeepLoginAs: p.KeepLoginAs, SwitchOnly: p.SwitchOnly, RestartApp: p.RestartApp, AutoSwitch: p.AutoSwitchOn(), Self: p.SelfAnswered(), KeepSelf: p.KeepSelf, ThisDevice: p.OnThisDevice(), CapStop: p.CapStop, CapCareful: p.CapCareful, Unlisted: p.Unlisted, NoModels: p.ServesNone(), BestInFamily: p.BestInFamily && len(p.Models) == 0 && !p.NoModels, FreeOnly: p.FreeOnly && len(p.Models) == 0 && !p.NoModels, Off: p.Off, Contexts: p.Contexts,
 		MaxConcurrency: p.MaxConcurrency, PluginConcurrency: p.PluginConcurrency(), MaxAccounts: p.MaxAccounts, PluginAccounts: p.PluginAtOnce(), PriceRate: p.PriceRate, KeyPriceRates: p.KeyPriceRates, TopUpRate: p.TopUpRate, RateReadHours: p.RateReadHours, KeyGroupRates: keyGroupRatesOf(p), KeyRateFactors: p.KeyRateFactors, EndpointPriceRates: p.EndpointPriceRates, RateEndpoints: rateEndpointsOf(p), AgentAccounts: p.AgentAccounts,
 		RateWindows: p.RateWindows, RateNow: rateNowOf(p, time.Now()),
 		AccountConcurrency: p.AccountConcurrency, AccountWeights: p.AccountWeights, QueueLimit: p.QueueLimit, QueueWait: p.QueueWait, NoQueue: p.NoQueue, FirstToken: p.FirstToken, MaxRPM: p.MaxRPM, MaxSessions: p.MaxSessions, MaxImages: p.MaxImages,
 		Outputs: provider.OutputsOf(p.ID), Compacts: provider.CompactsOf(p.ID),
 	}
+	pv.accountInfo()
+	pv.credentials()
+	pv.keyRows()
+	pv.modelSetup()
+	pv.modelRows()
+	return pv.out
+}
+
+// providerView is one provider's row of the Providers page as it is made:
+// the provider, what was read once for the list, and what each part works
+// out for the parts after it.
+type providerView struct {
+	// what providerInfoWith was given
+	p       provider.Provider
+	ls      provider.Listing
+	agents  []agentUse
+	desktop map[string]string
+
+	// set by providerInfoWith
+	avail []catalog.Model
+	out   providerJSON
+
+	// set by modelSetup
+	exposed     map[string]bool
+	exposedList []catalog.Model
+	held        settings.Settings
+	named       func(m catalog.Model, on bool) modelJSON
+
+	// each model's provider/model ref, made once: the settings' maps and
+	// every agent's hidden list are looked up by it
+	refs []string
+}
+
+// accountInfo adds what the provider's account, key and balance say
+// beyond its fields: its seats and users, the key as the editor shows it,
+// and how its balance is read.
+func (pv *providerView) accountInfo() {
+	p := pv.p
 	if p.Account != nil && p.Account.Agent == p.ID {
-		out.SignInMoves = provider.SignInMovesOf(p.ID)
+		pv.out.SignInMoves = provider.SignInMovesOf(p.ID)
 	}
 	if p.KeptToAgent() {
-		out.KeptTo = p.KeptAgentName()
+		pv.out.KeptTo = p.KeptAgentName()
 	}
 	if p.AutoSwitch && p.ID == "agy-cli" {
-		out.AgyWait = provider.AgyWaiting()
+		pv.out.AgyWait = provider.AgyWaiting()
 	}
-	out.AgentChoices = agentChoicesOf(p)
+	pv.out.AgentChoices = agentChoicesOf(p)
 	if p.Account != nil {
 		for _, r := range p.AccountRefs() {
 			if s := provider.SeatNameOf(p.ID, r); s != "" {
-				if out.AccountSeats == nil {
-					out.AccountSeats = map[string]string{}
+				if pv.out.AccountSeats == nil {
+					pv.out.AccountSeats = map[string]string{}
 				}
-				out.AccountSeats[strings.ToLower(strings.TrimSpace(r))] = s
+				pv.out.AccountSeats[strings.ToLower(strings.TrimSpace(r))] = s
 			}
 			if u := p.PluginUser(r); u != "" {
-				if out.AccountUsers == nil {
-					out.AccountUsers = map[string]string{}
+				if pv.out.AccountUsers == nil {
+					pv.out.AccountUsers = map[string]string{}
 				}
-				out.AccountUsers[strings.ToLower(strings.TrimSpace(r))] = u
+				pv.out.AccountUsers[strings.ToLower(strings.TrimSpace(r))] = u
 			}
 		}
 	}
-	out.BalanceQuery = provider.TakesBalanceQuery(p)
+	pv.out.BalanceQuery = provider.TakesBalanceQuery(p)
 	if p.BalanceURL == "" {
-		out.BalanceFound, out.BalanceFoundField, _ = provider.BalanceFound(p)
-		out.BalanceProbe, out.BalanceUndetected = provider.BalanceProbeState(p)
+		pv.out.BalanceFound, pv.out.BalanceFoundField, _ = provider.BalanceFound(p)
+		pv.out.BalanceProbe, pv.out.BalanceUndetected = provider.BalanceProbeState(p)
 	}
-	if out.Fallback == nil {
-		out.Fallback = []string{}
+	if pv.out.Fallback == nil {
+		pv.out.Fallback = []string{}
 	}
 	if p.Account == nil {
 		for _, s := range p.Speaks() {
-			out.Speaks = append(out.Speaks, string(s))
+			pv.out.Speaks = append(pv.out.Speaks, string(s))
 		}
 	}
-	if out.Chosen == nil {
-		out.Chosen = []string{}
+	if pv.out.Chosen == nil {
+		pv.out.Chosen = []string{}
 	}
-	out.HideWords = hideWords(p)
+	pv.out.HideWords = hideWords(p)
 	if pr := provider.Preset(p.Preset); pr != nil {
-		out.Sponsored = pr.Sponsored
-		out.Key.Optional = pr.NoKey
+		pv.out.Sponsored = pr.Sponsored
+		pv.out.Key.Optional = pr.NoKey
 	}
-	out.BalanceToken.Takes, out.BalanceToken.Set = provider.TakesBalanceToken(p), p.BalanceToken != ""
-	out.KeyBalanceAuth = provider.TakesKeyBalanceAuth(p)
-	out.KeyAccessKey = provider.TakesKeyAccessKey(p)
+	pv.out.BalanceToken.Takes, pv.out.BalanceToken.Set = provider.TakesBalanceToken(p), p.BalanceToken != ""
+	pv.out.KeyBalanceAuth = provider.TakesKeyBalanceAuth(p)
+	pv.out.KeyAccessKey = provider.TakesKeyAccessKey(p)
 	if provider.TakesZhipuTeam(p) {
-		out.ZhipuTeam = &provider.ZhipuTeam{}
+		pv.out.ZhipuTeam = &provider.ZhipuTeam{}
 		if p.ZhipuTeam != nil {
-			*out.ZhipuTeam = *p.ZhipuTeam
+			*pv.out.ZhipuTeam = *p.ZhipuTeam
 		}
 	}
+}
+
+// credentials adds the access key and plan a preset's vendor asks for,
+// the proxy and egress, and the keys.
+func (pv *providerView) credentials() {
+	p := pv.p
 	// a provider of a preset with such a plan among its regions takes one
 	// wherever it is, the editor showing it at those regions; a custom
 	// provider none until it has one (provider.AsksAccessKey, ysm119)
@@ -256,74 +301,81 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		vendor, _ = presetAccessKey(*pr)
 	}
 	if vendor != "" || p.AccessKeyID != "" || p.SecretAccessKey != "" {
-		out.AccessKey = &accessKeyJSON{Vendor: vendor, ID: p.AccessKeyID, SecretSet: p.SecretAccessKey != "", TokenSet: p.SessionToken != ""}
+		pv.out.AccessKey = &accessKeyJSON{Vendor: vendor, ID: p.AccessKeyID, SecretSet: p.SecretAccessKey != "", TokenSet: p.SessionToken != ""}
 	}
 	if p.IsVertex() {
-		out.Vertex = &provider.Vertex{}
+		pv.out.Vertex = &provider.Vertex{}
 		if p.Vertex != nil {
-			*out.Vertex = *p.Vertex
+			*pv.out.Vertex = *p.Vertex
 		}
 	}
 	if site := provider.StepFunSite(p); site != "" {
-		out.StepPlan = &stepPlanJSON{site, provider.StepFunSignedIn(p.ID), provider.StepFunSignInURL(site), provider.StepFunBookmarklet(), false, provider.StepPlanByKey(p)}
+		pv.out.StepPlan = &stepPlanJSON{site, provider.StepFunSignedIn(p.ID), provider.StepFunSignInURL(site), provider.StepFunBookmarklet(), false, provider.StepPlanByKey(p)}
 	}
 	if provider.QianwenPlan(p) {
-		out.QianwenPlan = &qianwenPlanJSON{provider.QianwenSignedIn(p.ID), provider.QianwenAccount(p.ID)}
+		pv.out.QianwenPlan = &qianwenPlanJSON{provider.QianwenSignedIn(p.ID), provider.QianwenAccount(p.ID)}
 	}
 	if provider.OpenCodeAccountFor(p) {
 		a := provider.OpenCodeAccountNow()
-		out.OpenCodeAccount = &a
+		pv.out.OpenCodeAccount = &a
 	}
 	if provider.QianfanPlan(p) {
-		out.QianfanPlan = &stepPlanJSON{"", provider.QianfanSignedIn(p.ID), provider.QianfanSignInURL, provider.QianfanBookmarklet(), provider.QianfanEnded(p.ID), false}
+		pv.out.QianfanPlan = &stepPlanJSON{"", provider.QianfanSignedIn(p.ID), provider.QianfanSignInURL, provider.QianfanBookmarklet(), provider.QianfanEnded(p.ID), false}
 	}
-	out.Key.Set = p.Key != ""
-	out.Key.Masked = provider.Mask(p.Key)
-	out.ProxyGone = provider.ProxyGone(p)
+	pv.out.Key.Set = p.Key != ""
+	pv.out.Key.Masked = provider.Mask(p.Key)
+	pv.out.ProxyGone = provider.ProxyGone(p)
 	if p.ID == "claude" {
 		if cs := provider.ClaudeProxies(); len(cs) > 0 {
 			r := egress.Worst(cs)
-			out.Egress = &r
+			pv.out.Egress = &r
 		}
 	}
 	if provider.BuiltinRetired(p.ID) {
 		// only its plugin's row is listed now: built-in accounts not moved
 		// yet are providersJSON.Unmoved's
-		out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: provider.MovePlugin}
+		pv.out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: provider.MovePlugin}
 	} else if provider.Movable(p.ID) {
 		m, _ := provider.MigrationOf(p.ID)
-		out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: m.State, Error: m.Err, Why: m.Why}
+		pv.out.Move = &moveJSON{Package: provider.MovePackage(p.ID), State: m.State, Error: m.Err, Why: m.Why}
 		if m.State == provider.MoveMoving {
-			out.Move.State = ""
+			pv.out.Move.State = ""
 		}
 	}
 	if anon := p.AnonymousKey(); anon != "" && p.Account == nil && !p.HasKey(anon) {
-		out.AnonKey = anon
+		pv.out.AnonKey = anon
 	}
-	out.KeyList = p.KeyList()
-	if out.KeyList == nil {
-		out.KeyList = []provider.KeyInfo{}
+	pv.out.KeyList = p.KeyList()
+	if pv.out.KeyList == nil {
+		pv.out.KeyList = []provider.KeyInfo{}
 	}
+}
+
+// keyRows says on each key's row why it rests, what it has spent of its
+// caps and budgets and what is left of its balance, and the account's
+// rests.
+func (pv *providerView) keyRows() {
+	p := pv.p
 	// a key the gateway passes over after a failure says so on its row,
 	// with the vendor's words, as an account's row does (accountRests):
 	// without them a key's "400 · out of credit" said nothing of what its
 	// vendor answered (@YsiCing on X)
 	restKey := p.RestKeys()
-	for i, k := range out.KeyList {
+	for i, k := range pv.out.KeyList {
 		if !k.On {
 			continue
 		}
 		key := restKey(k)
 		if r, ok := keyRestOf(key); ok {
-			out.KeyList[i].Rest = &provider.KeyRest{Why: r.Why, Status: r.Status, Until: r.Until, Key: key, Probed: r.Probed, By: r.By, Vendor: r.Vendor, Error: r.Error, Rate: r.Rate}
+			pv.out.KeyList[i].Rest = &provider.KeyRest{Why: r.Why, Status: r.Status, Until: r.Until, Key: key, Probed: r.Probed, By: r.By, Vendor: r.Vendor, Error: r.Error, Rate: r.Rate}
 		} else if n, ok := limitNoticeOf(key); ok {
-			out.KeyList[i].Rest = noticeRest(n)
+			pv.out.KeyList[i].Rest = noticeRest(n)
 		}
 	}
-	keyModelRests(p.ID, out.KeyList, restKey)
+	keyModelRests(p.ID, pv.out.KeyList, restKey)
 	// and one with a spend cap, what it has spent of it (the gateway
 	// holds it at the cap by the same count, gateway.spendHeld)
-	for i, k := range out.KeyList {
+	for i, k := range pv.out.KeyList {
 		sc, ok := p.KeySpendCap(k.ID)
 		if !ok {
 			continue
@@ -334,22 +386,22 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		if !reset.IsZero() {
 			ks.Reset = &reset
 		}
-		out.KeyList[i].Spend = ks
+		pv.out.KeyList[i].Spend = ks
 	}
 	// and its budgets, what it has spent of each (the gateway holds the
 	// provider at them by the same count, gateway.budgetHeld)
 	for _, b := range p.BudgetsOn() {
 		start, reset := b.Window(time.Now())
 		spent, _, ok := usage.ProviderSpent(p.ID, start)
-		out.Budgets = append(out.Budgets, budgetJSON{SpendCap: b, Spent: spent, Reset: reset, Held: !ok || spent >= b.USD, Unknown: !ok})
+		pv.out.Budgets = append(pv.out.Budgets, budgetJSON{SpendCap: b, Spent: spent, Reset: reset, Held: !ok || spent >= b.USD, Unknown: !ok})
 	}
 	// a key whose windows magpie reads takes a usage cap as an account
 	// does, and says when the cap holds it (the gateway holds it by the
 	// same reading, gateway.keyCapHeld)
 	if p.TakesUsageCap() && p.Account == nil {
 		now := time.Now()
-		for i, k := range out.KeyList {
-			out.KeyList[i].UsageCap = true
+		for i, k := range pv.out.KeyList {
+			pv.out.KeyList[i].UsageCap = true
 			ka, ok := p.KeyAccountOf(k.ID)
 			if !ok {
 				continue
@@ -357,69 +409,75 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			if h := p.KeyCapHeld(ka, "", now, keyAllowance); h != nil {
 				// and the models it still serves at the cap: OpenCode
 				// Go's free ones, which no window counts (#7773)
-				out.KeyList[i].CapHeld = &provider.KeyCapState{Used: h.Used, Cap: h.Cap, Back: h.Back, Free: p.KeyCapLeaves(ka, now, keyAllowance)}
+				pv.out.KeyList[i].CapHeld = &provider.KeyCapState{Used: h.Used, Cap: h.Cap, Back: h.Back, Free: p.KeyCapLeaves(ka, now, keyAllowance)}
 			}
 		}
 	}
 	// and one with a balance typed, what is left of it (the card on the
 	// Usage page shows the same, provider.ownBalanceCard)
-	out.TakesOwnBalance = p.TakesOwnBalance()
-	for i, k := range out.KeyList {
+	pv.out.TakesOwnBalance = p.TakesOwnBalance()
+	for i, k := range pv.out.KeyList {
 		if e, ok := p.OwnBalanceEstimate(k.ID); ok {
-			out.KeyList[i].Balance = &e
+			pv.out.KeyList[i].Balance = &e
 		}
 	}
-	if !out.Key.Set && p.Ready() {
-		out.Key.Optional = true
+	if !pv.out.Key.Set && p.Ready() {
+		pv.out.Key.Optional = true
 	}
 	for id, gs := range provider.MemberGroups() {
 		if m, ok := strings.CutPrefix(id, p.ID+"/"); ok {
-			if out.Groups == nil {
-				out.Groups = map[string][]string{}
+			if pv.out.Groups == nil {
+				pv.out.Groups = map[string][]string{}
 			}
-			out.Groups[m] = gs
+			pv.out.Groups[m] = gs
 		}
 	}
 	for id, gs := range provider.GroupKept() {
 		if m, ok := strings.CutPrefix(id, p.ID+"/"); ok {
-			if out.KeptBy == nil {
-				out.KeptBy = map[string][]string{}
+			if pv.out.KeptBy == nil {
+				pv.out.KeptBy = map[string][]string{}
 			}
-			out.KeptBy[m] = gs
+			pv.out.KeptBy[m] = gs
 		}
 	}
 	if a := p.Account; a != nil {
-		out.Account = &accountJSON{Account: *a, Agent: a.Agent}
-		out.Account.Name, out.Account.Icon = accountLabel(p)
-		out.Account.Logins = provider.Logins(a.Agent)
+		pv.out.Account = &accountJSON{Account: *a, Agent: a.Agent}
+		pv.out.Account.Name, pv.out.Account.Icon = accountLabel(p)
+		pv.out.Account.Logins = provider.Logins(a.Agent)
 		if a.Agent == "claude" {
-			out.Account.WSL = provider.ClaudeInWSL()
+			pv.out.Account.WSL = provider.ClaudeInWSL()
 		}
 		if pp, ok := provider.PluginOf(p.ID); ok && p.IsPlugin() {
 			// a plugin's sign-in: the page follows it by the provider's id
-			out.Account.Agent, out.Account.Builtin = p.ID, pp.ID
+			pv.out.Account.Agent, pv.out.Account.Builtin = p.ID, pp.ID
 			// agy-cli's and agy-tui's rows are read when the user refreshes
 			// each one, as any other plugin's row is refreshed, once its
 			// plugin reads usage at all (agy-tui 0.1.14): before, agy-tui's
 			// rows still say magpie doesn't read it (#8908)
 			asked := provider.UsageReadWhenAsked(p.ID) && (pp.ID == antigravity.CLIID || pp.Usage)
-			out.Account.NoUsage = provider.UsageWithheld(pp.ID) && !asked
-			out.Account.Logins = provider.Logins(p.ID)
+			pv.out.Account.NoUsage = provider.UsageWithheld(pp.ID) && !asked
+			pv.out.Account.Logins = provider.Logins(p.ID)
 			if pp.ID == antigravity.CLIID {
-				out.Account.SignIn = markAgyOn(out.Account.Logins)
+				pv.out.Account.SignIn = markAgyOn(pv.out.Account.Logins)
 			}
-			if out.Icon == "" || out.Icon == "generic" {
-				out.Icon = out.Account.Icon
+			if pv.out.Icon == "" || pv.out.Icon == "generic" {
+				pv.out.Icon = pv.out.Account.Icon
 			}
 		}
 	}
 	if p.Account != nil {
-		out.AccountRests = accountRests(p.ID)
+		pv.out.AccountRests = accountRests(p.ID)
 	}
-	exposed := map[string]bool{}
-	exposedList := ls.Exposed
-	for _, m := range exposedList {
-		exposed[m.ID] = true
+}
+
+// modelSetup reads once for the list what each model's row is made from,
+// and makes named, which makes a row.
+func (pv *providerView) modelSetup() {
+	p, ls, desktop := pv.p, pv.ls, pv.desktop
+	pv.exposed = map[string]bool{}
+	pv.exposedList = ls.Exposed
+	for _, m := range pv.exposedList {
+		pv.exposed[m.ID] = true
 	}
 	newest := map[string]bool{}
 	for _, m := range ls.Newest {
@@ -428,8 +486,8 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	names, kept := p.ModelNames(), p.ModelEfforts()
 	// only read, so the settings every look shares: a copy of its own for
 	// each provider was 16 MB of what twenty window polls allocated
-	held := settings.Shared()
-	sames := held.ModelSameAs
+	pv.held = settings.Shared()
+	sames := pv.held.ModelSameAs
 	// a list fetched before magpie kept each model's most: the one Codex
 	// CLI keeps says it
 	var most []catalog.Model
@@ -439,19 +497,16 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	// read once for the list: read for each model, three times over, it
 	// was most of the Providers page's wait with many models (lml on
 	// Discord, Windows)
-	set := held
+	set := pv.held
 	noAPI := p.NoAPI()
 	ultraModels := sync.OnceValue(provider.UltraModels)
 	// the provider's catalogs worked out once, and each model priced once
 	// for its list price and whether it is free
 	pricer := p.Pricer()
 	disabled := provider.DisabledPattern()
-	// each model's provider/model ref, made once: the settings' maps and
-	// every agent's hidden list are looked up by it
-	var refs []string
 	// the keys in use, whose lists say which model each has (fetchPerKey)
 	var onKeys []string
-	for _, k := range out.KeyList {
+	for _, k := range pv.out.KeyList {
 		if k.On {
 			onKeys = append(onKeys, k.ID)
 		}
@@ -467,9 +522,9 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	}
 	// the names the agents' lists show, counted once for the list (Twin)
 	listedNames := sync.OnceValue(func() map[string]provider.NameCount { return provider.NamesListed("") })
-	named := func(m catalog.Model, on bool) modelJSON {
+	pv.named = func(m catalog.Model, on bool) modelJSON {
 		ref := p.ID + "/" + m.ID
-		refs = append(refs, ref)
+		pv.refs = append(pv.refs, ref)
 		images := m.Images || catalog.SeesImages(m.ID)
 		if m.ImageInput != nil {
 			images = *m.ImageInput
@@ -482,10 +537,10 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		window := p.WindowIn(m, set)
 		j := modelJSON{ID: m.ID, Name: m.Name, Efforts: provider.EffortsOf(m), On: on, Context: window, Output: p.PublishedReplyLimitIn(m, set, window), Listed: provider.ListedWindow(m), ListedOutput: p.PublishedReplyLimitIn(m, settings.Settings{}, provider.ListedWindow(m)), Max: m.MaxContext, Free: m.Free, Rate: m.Rate, RateWas: m.RateWas, Tag: m.Tag, Images: images, ImageSet: imageSet, Own: own, Best: newest[m.ID], Inputs: mediaInputs(provider.InputsOf(m))}
 		j.Released = cmp.Or(m.Released, catalog.ReleasedOf(m.ID))
-		if levels := held.ModelEffortOverrides[ref]; len(levels) > 0 {
+		if levels := pv.held.ModelEffortOverrides[ref]; len(levels) > 0 {
 			j.ListedEfforts, j.Efforts, j.Override = j.Efforts, slices.Clone(levels), true
 		}
-		j.FastOffered, j.Offers = held.ModelFastOffered[ref], provider.FastOfferable(p)
+		j.FastOffered, j.Offers = pv.held.ModelFastOffered[ref], provider.FastOfferable(p)
 		list, listed, free := pricer.Prices(set, m.ID)
 		j.Zero = !m.Free && free
 		if j.Keys, j.KeyCount = keysApart(m.Keys, onKeys, keyAt); j.KeyCount == len(j.Keys) {
@@ -512,14 +567,14 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		if n, ok := names[m.ID]; ok {
 			j.Default = cmp.Or(m.Name, m.ID)
 			j.Name = n
-		} else if held.IDNames {
+		} else if pv.held.IDNames {
 			// Model IDs as names: by its id, as the agents' lists name it
 			// (#8645)
 			j.Name = ref
 		} else {
 			j.Plain = m.Plain
 		}
-		j.Twin = on && !held.IDNames && listedNames()[strings.ToLower(cmp.Or(j.Plain, j.Name, m.ID))].Models > 1
+		j.Twin = on && !pv.held.IDNames && listedNames()[strings.ToLower(cmp.Or(j.Plain, j.Name, m.ID))].Models > 1
 		if p.IsRemoteMagpie() {
 			j.By = m.By
 			if m.RoutingGroup() {
@@ -544,14 +599,14 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		j.IDs = p.TakesModelIDs()
 		j.Kind = p.ModelKind(m.ID)
 		if p.Account == nil {
-			j.Headers = held.ModelHeaders[ref]
+			j.Headers = pv.held.ModelHeaders[ref]
 		}
-		j.System = held.ModelSystemPrompts[ref]
-		j.Upstream = held.ModelUpstreams[ref]
-		j.Proxy = held.ModelProxies[ref]
-		j.EffortBy = held.ModelEffortDeciders[ref]
+		j.System = pv.held.ModelSystemPrompts[ref]
+		j.Upstream = pv.held.ModelUpstreams[ref]
+		j.Proxy = pv.held.ModelProxies[ref]
+		j.EffortBy = pv.held.ModelEffortDeciders[ref]
 		if j.CanFast = provider.CanFast(p, m.ID); j.CanFast {
-			j.Tier = held.ModelTiers[ref]
+			j.Tier = pv.held.ModelTiers[ref]
 			j.CanUltra = provider.UltraOn(p, m.ID, ultraModels())
 		}
 		// a value the page reads as its default isn't sent: the window and
@@ -573,7 +628,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		}
 		j.Desktop = desktop[ref]
 		j.Disabled = disabled(p.ID, m.ID)
-		if mp, ok := held.ModelPrices[ref]; ok {
+		if mp, ok := pv.held.ModelPrices[ref]; ok {
 			if pr, bad := mp.Price(); bad == "" {
 				j.Price = &pr
 			}
@@ -588,7 +643,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			if k := p.PeakOf(m.ID); k != "" {
 				j.List.Peak = k
 			}
-		} else if pr, ok := provider.SamePriceIn(held, p.ID, m.ID); ok {
+		} else if pr, ok := provider.SamePriceIn(pv.held, p.ID, m.ID); ok {
 			j.List = &pr // the model it is the same as, beside it (#2344)
 		}
 		if len(j.Efforts) == 0 {
@@ -603,6 +658,14 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		}
 		return j
 	}
+}
+
+// modelRows makes the list's rows: the picks the vendor's list lacks
+// first, the decision models, then the image, video and API models apart.
+func (pv *providerView) modelRows() {
+	p, ls, agents := pv.p, pv.ls, pv.agents
+	avail, exposed, exposedList := pv.avail, pv.exposed, pv.exposedList
+	held, named := pv.held, pv.named
 	// the rows counted before any is made, so the list is made once at its
 	// size: grown by append for the decision models and the picks it
 	// lacked, and again to put those picks in front, it was 8 MB of what
@@ -651,94 +714,94 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			}
 		}
 	}
-	out.Models = make([]modelJSON, 0, len(front)+len(avail)+len(unlisted))
-	refs = make([]string, 0, cap(out.Models))
+	pv.out.Models = make([]modelJSON, 0, len(front)+len(avail)+len(unlisted))
+	pv.refs = make([]string, 0, cap(pv.out.Models))
 	for i := len(front) - 1; i >= 0; i-- {
-		out.Models = append(out.Models, named(front[i], true))
+		pv.out.Models = append(pv.out.Models, named(front[i], true))
 	}
 	for _, m := range avail {
-		out.Models = append(out.Models, named(m, exposed[m.ID]))
+		pv.out.Models = append(pv.out.Models, named(m, exposed[m.ID]))
 	}
 	for _, m := range unlisted {
-		out.Models = append(out.Models, named(m, exposed[m.ID]))
+		pv.out.Models = append(pv.out.Models, named(m, exposed[m.ID]))
 	}
 	if deciders != nil {
-		out.Deciders = &deciders
+		pv.out.Deciders = &deciders
 	}
-	out.Exposed = len(exposed)
+	pv.out.Exposed = len(exposed)
 	for _, m := range gateway.RetrievalModels(p, catalog.ServesEmbedding) {
-		out.EmbedIDs = append(out.EmbedIDs, m.ID)
+		pv.out.EmbedIDs = append(pv.out.EmbedIDs, m.ID)
 	}
 	for _, m := range gateway.RetrievalModels(p, catalog.ServesRerank) {
-		out.RerankIDs = append(out.RerankIDs, m.ID)
+		pv.out.RerankIDs = append(pv.out.RerankIDs, m.ID)
 	}
 	for _, m := range p.AudioModelsWithAvailable(ls.Available) {
 		if m.Serves == catalog.ServesTranscription {
-			out.TranscribeIDs = append(out.TranscribeIDs, m.ID)
+			pv.out.TranscribeIDs = append(pv.out.TranscribeIDs, m.ID)
 		} else {
-			out.SpeechIDs = append(out.SpeechIDs, m.ID)
+			pv.out.SpeechIDs = append(pv.out.SpeechIDs, m.ID)
 		}
 		if m.Name != "" && m.Name != m.ID {
-			if out.AudioNames == nil {
-				out.AudioNames = map[string]string{}
+			if pv.out.AudioNames == nil {
+				pv.out.AudioNames = map[string]string{}
 			}
-			out.AudioNames[m.ID] = m.Name
+			pv.out.AudioNames[m.ID] = m.Name
 		}
 	}
-	out.APIModels = len(out.EmbedIDs)+len(out.RerankIDs)+len(out.TranscribeIDs)+len(out.SpeechIDs) > 0
-	for _, ids := range [][]string{out.EmbedIDs, out.RerankIDs, out.TranscribeIDs, out.SpeechIDs} {
+	pv.out.APIModels = len(pv.out.EmbedIDs)+len(pv.out.RerankIDs)+len(pv.out.TranscribeIDs)+len(pv.out.SpeechIDs) > 0
+	for _, ids := range [][]string{pv.out.EmbedIDs, pv.out.RerankIDs, pv.out.TranscribeIDs, pv.out.SpeechIDs} {
 		for _, id := range ids {
 			if p.APIModelHidden(id) {
-				out.HiddenAPIModels = append(out.HiddenAPIModels, id)
+				pv.out.HiddenAPIModels = append(pv.out.HiddenAPIModels, id)
 			}
 		}
 	}
-	if len(out.Models) == 0 {
+	if len(pv.out.Models) == 0 {
 		// a vendor of embedding and rerank models alone (heatonz)
-		out.Retrieval = len(out.EmbedIDs) + len(out.RerankIDs)
+		pv.out.Retrieval = len(pv.out.EmbedIDs) + len(pv.out.RerankIDs)
 	}
 	// its image models aren't among those agents chat with; the editor
 	// lists them apart, as Settings → Models → Images is where one is picked
 	for _, m := range gateway.DrawersOf(p, func() []catalog.Model { return ls.Available }) {
-		out.DrawIDs = append(out.DrawIDs, m.ID)
+		pv.out.DrawIDs = append(pv.out.DrawIDs, m.ID)
 		if held.IDNames {
 			// by its id too, as the chat models above (#8645)
 			m.Name = provider.ShownName(held, p.ID+"/"+m.ID, m.Name)
 		}
 		if m.Name != "" && m.Name != m.ID {
-			if out.DrawNames == nil {
-				out.DrawNames = map[string]string{}
+			if pv.out.DrawNames == nil {
+				pv.out.DrawNames = map[string]string{}
 			}
-			out.DrawNames[m.ID] = m.Name
+			pv.out.DrawNames[m.ID] = m.Name
 		}
 	}
-	out.Draws = len(out.DrawIDs)
-	out.DrawPicks = out.Draws > 0 && gateway.VendorPicksDrawer(p)
-	for _, id := range out.DrawIDs {
+	pv.out.Draws = len(pv.out.DrawIDs)
+	pv.out.DrawPicks = pv.out.Draws > 0 && gateway.VendorPicksDrawer(p)
+	for _, id := range pv.out.DrawIDs {
 		if p.DrawerHidden(id) {
-			out.HiddenDrawers = append(out.HiddenDrawers, id)
+			pv.out.HiddenDrawers = append(pv.out.HiddenDrawers, id)
 		}
 	}
 	// its video models likewise (axelburks on Discord: an Ark key's
 	// Seedance had nowhere to be ticked)
 	for _, m := range gateway.VideomakersOf(p, func() []catalog.Model { return ls.Available }) {
-		out.FilmIDs = append(out.FilmIDs, m.ID)
+		pv.out.FilmIDs = append(pv.out.FilmIDs, m.ID)
 		if p.VideomakerHidden(m.ID) {
-			out.HiddenVideomakers = append(out.HiddenVideomakers, m.ID)
+			pv.out.HiddenVideomakers = append(pv.out.HiddenVideomakers, m.ID)
 		}
 	}
-	for _, id := range append(slices.Clone(out.DrawIDs), out.FilmIDs...) {
+	for _, id := range append(slices.Clone(pv.out.DrawIDs), pv.out.FilmIDs...) {
 		if k := p.ModelKind(id); k != "" {
-			if out.MediaKinds == nil {
-				out.MediaKinds = map[string]string{}
+			if pv.out.MediaKinds == nil {
+				pv.out.MediaKinds = map[string]string{}
 			}
-			out.MediaKinds[id] = k
+			pv.out.MediaKinds[id] = k
 		}
 	}
 	if t, ok := p.Listed(); ok {
-		out.Fetched = &t
+		pv.out.Fetched = &t
 	}
-	out.ListError = p.ListError()
+	pv.out.ListError = p.ListError()
 	for _, a := range agents {
 		pa := providerAgent{ID: a.ID, Name: a.Name, Icon: a.Icon, Current: a.pid == p.ID, Model: a.model}
 		if a.inGroup {
@@ -750,15 +813,14 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			}
 		}
 		if a.off != nil {
-			for i, m := range out.Models {
-				if a.off(refs[i]) {
+			for i, m := range pv.out.Models {
+				if a.off(pv.refs[i]) {
 					pa.Hides = append(pa.Hides, m.ID)
 				}
 			}
 		}
-		out.Agents = append(out.Agents, pa)
+		pv.out.Agents = append(pv.out.Agents, pa)
 	}
-	return out
 }
 
 // keyGroupRatesOf is each of p's keys' group rate read from its relay, by

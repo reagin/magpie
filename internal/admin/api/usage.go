@@ -204,6 +204,47 @@ func usageRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, map[string]bool{"ok": true})
 	})
+	usageLedgerRoutes(mux)
+	quotaRoutes(mux)
+	checkinRoutes(mux)
+	quotaHistoryRoutes(mux)
+	// spends one of a Codex account's rate-limit resets, which the page
+	// has asked the user about first: the one they chose (Credit, an id
+	// of its resets.each), else the one that runs out first; what it did
+	// comes back. A card from a remote magpie (Provider "office/codex")
+	// has that magpie spend it, on its account (#3850)
+	mux.HandleFunc("POST /api/usage/codex-reset", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct{ Provider, User, Credit string }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		if in.Provider != "" && in.Provider != "codex" {
+			ctx, cancel := context.WithTimeout(r.Context(), provider.RemoteResetWait+10*time.Second)
+			defer cancel()
+			out, err := provider.UseRemoteCodexReset(ctx, in.Provider, in.User, in.Credit)
+			if err != nil {
+				fail(rw, err)
+				return
+			}
+			writeJSON(rw, out)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		out, err := provider.SpendCodexReset(ctx, in.User, in.Credit)
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, out)
+	})
+}
+
+// usageLedgerRoutes are the ledger's views: the period's calls a page at
+// a time, the MCP tool calls, the gateway's traffic, the heatmap, what
+// one request said, and the CSV.
+func usageLedgerRoutes(mux *http.ServeMux) {
 	// the ledger: the period's calls, newest first, a page at a time
 	mux.HandleFunc("GET /api/usage/requests", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -271,6 +312,11 @@ func usageRoutes(mux *http.ServeMux) {
 		rw.Header().Set("Content-Disposition", `attachment; filename="`+csvStamp(p, q.Get("day"), now)+`.csv"`)
 		usage.WriteCSV(rw, rows)
 	})
+}
+
+// quotaRoutes are the allowance cards, read from the vendors apart from
+// the local log, and one card read again from its refresh button.
+func quotaRoutes(mux *http.ServeMux) {
 	// The subscriptions' quotas, the plans' bought with a key, and the
 	// keys' balances come from the
 	// vendors, which can be slow or unreachable, so the page asks for them
@@ -343,6 +389,12 @@ func usageRoutes(mux *http.ServeMux) {
 		provider.RefreshUsage(ctx, id, r.URL.Query().Get("user"))
 		writeJSON(rw, provider.WithModelScope(provider.WithAccountsOff(provider.WithModelsOff(provider.WithHeldWindows(provider.WithWindowPeriods(provider.WithWindowStarts(usage.WithWindowHolds(provider.InProviderOrder(provider.WithCheckins(provider.Quotas(ctx))), usage.Clock()), usage.Clock())), usage.Clock())))))
 	})
+}
+
+// checkinRoutes are the daily check-ins pressed now from the Usage cards
+// and Settings, a plugin card's buttons, and the accounts a check-in
+// reaches whose provider is off.
+func checkinRoutes(mux *http.ServeMux) {
 	// WorkBuddy's daily check-in pressed now, from the Usage card, for
 	// each account not in yet today, as `magpie accounts checkin` does; the
 	// card is read again after
@@ -458,6 +510,11 @@ func usageRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, qs)
 	})
+}
+
+// quotaHistoryRoutes are what was left of each window over time, and the
+// whole-window estimates of past cycles.
+func quotaHistoryRoutes(mux *http.ServeMux) {
 	// what was left of each window over time, for the quota cards' curves
 	// (#651); ?days= back
 	mux.HandleFunc("GET /api/usage/quotas/history", func(rw http.ResponseWriter, r *http.Request) {
@@ -481,37 +538,6 @@ func usageRoutes(mux *http.ServeMux) {
 		}
 		hist := provider.QuotaHistories(now.Add(-45*24*time.Hour), args.Get("provider"), args.Get("user"))
 		writeJSON(rw, usage.HistoricalWindowHolds(provider.CachedCards(now), hist, from, to))
-	})
-	// spends one of a Codex account's rate-limit resets, which the page
-	// has asked the user about first: the one they chose (Credit, an id
-	// of its resets.each), else the one that runs out first; what it did
-	// comes back. A card from a remote magpie (Provider "office/codex")
-	// has that magpie spend it, on its account (#3850)
-	mux.HandleFunc("POST /api/usage/codex-reset", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Provider, User, Credit string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		if in.Provider != "" && in.Provider != "codex" {
-			ctx, cancel := context.WithTimeout(r.Context(), provider.RemoteResetWait+10*time.Second)
-			defer cancel()
-			out, err := provider.UseRemoteCodexReset(ctx, in.Provider, in.User, in.Credit)
-			if err != nil {
-				fail(rw, err)
-				return
-			}
-			writeJSON(rw, out)
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
-		out, err := provider.SpendCodexReset(ctx, in.User, in.Credit)
-		if err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, out)
 	})
 }
 

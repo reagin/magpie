@@ -707,6 +707,45 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, settingsState())
 	})
+	quotaSettingRoutes(mux)
+	searchSettingRoutes(mux)
+	modelSettingRoutes(mux)
+	// Settings › Proxy's Test (#2076): the address Cloudflare sees a request
+	// from through the proxy in force, and without it
+	mux.HandleFunc("POST /api/proxy/check", handleProxyCheck)
+	mux.HandleFunc("POST /api/egress/check", handleEgressCheck)
+	// the model an agent's request masking would change goes to as
+	// written (jessyoungyu on X): "" masks it as before; else a model whose
+	// every route the user set to go unmasked (gateway.MaskRoute)
+	mux.HandleFunc("POST /api/settings/redact-route", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		v := strings.TrimSpace(in.Model)
+		if v != "" && !gateway.MaskRoute(v) {
+			fail(rw, fmt.Errorf("%s can't take requests unmasked: pick a model on this computer or your network whose provider is set to Send requests unmasked, with no fallback elsewhere", v))
+			return
+		}
+		s := settings.Load()
+		s.RedactRouteTo = v
+		if err := settings.Save(s); err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, settingsState())
+	})
+	codexSettingRoutes(mux)
+	checkinSettingRoutes(mux)
+	maskingSettingRoutes(mux)
+	searchAPIRoutes(mux)
+}
+
+// quotaSettingRoutes are the settings of how allowances are read and
+// shown: used or left, read when needed or only when asked, and how often
+// in the background.
+func quotaSettingRoutes(mux *http.ServeMux) {
 	// whether usage reads as used or left: the Usage page's toggle and
 	// Settings', for every meter and the menu bar alike (#122)
 	mux.HandleFunc("POST /api/settings/quota-left", func(rw http.ResponseWriter, r *http.Request) {
@@ -761,6 +800,12 @@ func settingsRoutes(mux *http.ServeMux) {
 		wakeQuotaEvery()
 		writeJSON(rw, settingsState())
 	})
+}
+
+// searchSettingRoutes are Settings › Models › Web search: searching
+// for a model that searches by itself, magpie's web_fetch, the results a
+// search is answered with, and what reads a page.
+func searchSettingRoutes(mux *http.ServeMux) {
 	// whether magpie searches for a model whose provider searches by itself
 	// too (Settings › Models › Web search)
 	mux.HandleFunc("POST /api/settings/search-all", func(rw http.ResponseWriter, r *http.Request) {
@@ -846,6 +891,13 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, settingsState())
 	})
+}
+
+// modelSettingRoutes are the settings of how models are named and told:
+// their names in the agents' lists and /v1/models, the load a busy one
+// goes behind at, what routing saved and its tokens shown, the context
+// window told, and the models turned off.
+func modelSettingRoutes(mux *http.ServeMux) {
 	// whether the agents' lists name a model with its provider's after it or
 	// alone (#335): their files are written again, and Codex asks again
 	mux.HandleFunc("POST /api/settings/plain-names", func(rw http.ResponseWriter, r *http.Request) {
@@ -1042,32 +1094,12 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, settingsState())
 	})
-	// Settings › Proxy's Test (#2076): the address Cloudflare sees a request
-	// from through the proxy in force, and without it
-	mux.HandleFunc("POST /api/proxy/check", handleProxyCheck)
-	mux.HandleFunc("POST /api/egress/check", handleEgressCheck)
-	// the model an agent's request masking would change goes to as
-	// written (jessyoungyu on X): "" masks it as before; else a model whose
-	// every route the user set to go unmasked (gateway.MaskRoute)
-	mux.HandleFunc("POST /api/settings/redact-route", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ Model string }
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(rw, err)
-			return
-		}
-		v := strings.TrimSpace(in.Model)
-		if v != "" && !gateway.MaskRoute(v) {
-			fail(rw, fmt.Errorf("%s can't take requests unmasked: pick a model on this computer or your network whose provider is set to Send requests unmasked, with no fallback elsewhere", v))
-			return
-		}
-		s := settings.Load()
-		s.RedactRouteTo = v
-		if err := settings.Save(s); err != nil {
-			fail(rw, err)
-			return
-		}
-		writeJSON(rw, settingsState())
-	})
+}
+
+// codexSettingRoutes are the settings of the Codex accounts: the service
+// tier Codex's requests go at, the warm-ups (Claude's too), when their
+// resets are spent, and their credits.
+func codexSettingRoutes(mux *http.ServeMux) {
 	// the service tier every request of Codex's goes at (JackyFill on X):
 	// "" as Codex asks it, "default" with none, "priority" or "ultrafast"
 	mux.HandleFunc("POST /api/settings/codex-service-tier", func(rw http.ResponseWriter, r *http.Request) {
@@ -1234,6 +1266,12 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, settingsState())
 	})
+}
+
+// checkinSettingRoutes are the daily check-ins each vendor, relay, plugin
+// and account is pressed for, and their times, with the switches a plugin
+// declares for its provider.
+func checkinSettingRoutes(mux *http.ServeMux) {
 	// whether WorkBuddy's daily check-in is pressed each day, the Usage
 	// card's toggle (#694), set on its own as Settings' is
 	mux.HandleFunc("POST /api/settings/workbuddy-checkin", func(rw http.ResponseWriter, r *http.Request) {
@@ -1419,6 +1457,11 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, settingsState())
 	})
+}
+
+// maskingSettingRoutes are the user's own masking rules, and what is done
+// with a value found besides masking it, or let go as written.
+func maskingSettingRoutes(mux *http.ServeMux) {
 	// the user's own masking rules, all of them each time: set on their own,
 	// so a pattern that doesn't compile is said and the rest are kept (#195)
 	mux.HandleFunc("POST /api/settings/redact-rules", func(rw http.ResponseWriter, r *http.Request) {
@@ -1496,6 +1539,12 @@ func settingsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, settingsState())
 	})
+}
+
+// searchAPIRoutes are the web search APIs: added, changed, ordered or
+// taken away, their keys, a key shown, and what each key has used of its
+// limit.
+func searchAPIRoutes(mux *http.ServeMux) {
 	// a web search API added, given a new key or address, switched on or
 	// off, or taken away; or the APIs put in a new order (#2286); or those
 	// asked together named (Mix: two or more, or none for one at a time,

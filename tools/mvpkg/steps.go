@@ -24,6 +24,7 @@ type stepPlan struct {
 	name     string
 	from, to int
 	doc      string
+	defers   bool // its defers may run as it ends
 }
 
 // A stepsPlan says how a long function is split: the type its state goes
@@ -50,6 +51,10 @@ type stepsPlan struct {
 //	loop 1532 try // doc of the method one pass is
 //	ends tryEnd tryOn nextTry stopTries // doc of the type
 //	step name 33-120 // doc of the step's method
+//	step name 121-140 defers // a step whose defers may run as it ends
+//
+// With no type, the steps share no locals and each becomes a function
+// (splitFree).
 func readStepsPlan(file string) *stepsPlan {
 	f, err := os.Open(file)
 	if err != nil {
@@ -99,7 +104,8 @@ func readStepsPlan(file string) *stepsPlan {
 			}
 			pl.endType, pl.on, pl.next, pl.stop, pl.endDoc = w[1], w[2], w[3], w[4], doc
 		case "step":
-			if len(w) != 3 {
+			defers := len(w) == 4 && w[3] == "defers"
+			if len(w) != 3 && !defers {
 				bad()
 			}
 			a, b, ok := strings.Cut(w[2], "-")
@@ -108,13 +114,16 @@ func readStepsPlan(file string) *stepsPlan {
 			if !ok || err1 != nil || err2 != nil || to < from {
 				bad()
 			}
-			pl.steps = append(pl.steps, &stepPlan{name: w[1], from: from, to: to, doc: doc})
+			pl.steps = append(pl.steps, &stepPlan{name: w[1], from: from, to: to, doc: doc, defers: defers})
 		default:
 			bad()
 		}
 	}
-	if pl.fn == "" || pl.typ == "" {
-		fail("%s: no func or type", file)
+	if pl.fn == "" {
+		fail("%s: no func", file)
+	}
+	if pl.typ == "" && (pl.loop > 0 || len(pl.carry) > 0 || pl.answerDoc != "") {
+		fail("%s: a loop, carry or answer needs a type", file)
 	}
 	if pl.loop > 0 && pl.endType == "" {
 		fail("%s: a loop needs its ends", file)
@@ -145,6 +154,10 @@ const (
 // the variables a closure captures, each still one variable.
 func splitSteps(dir, planFile string) {
 	pl := readStepsPlan(planFile)
+	if pl.typ == "" {
+		splitFree(dir, pl)
+		return
+	}
 	pkg := load(dir)
 	fset, info := pkg.Fset, pkg.TypesInfo
 	recvType, fnName, _ := strings.Cut(pl.fn, ".")
@@ -270,6 +283,7 @@ func splitSteps(dir, planFile string) {
 	// at the list's top would: it returns
 	stepOwner := make([]ast.Stmt, len(pl.steps))
 	stepTail := make([]bool, len(pl.steps))
+	stepLast := make([]ast.Stmt, len(pl.steps)) // its last statement
 	for si, st := range pl.steps {
 		from := st.from
 		for from > 1 && strings.HasPrefix(lineText(from-1), "//") {
@@ -302,6 +316,7 @@ func splitSteps(dir, planFile string) {
 		if took == nil {
 			fail("step %s (%d-%d) takes no whole statements of one list", st.name, from, st.to)
 		}
+		stepLast[si] = took[len(took)-1]
 		for l := from; l <= st.to; l++ {
 			t := lineText(l)
 			if t == "" || strings.HasPrefix(t, "//") {
@@ -802,7 +817,7 @@ func splitSteps(dir, planFile string) {
 					walk(m, loopAt, m.Pos())
 					return false
 				case *ast.DeferStmt:
-					if isStep(sg) {
+					if isStep(sg) && !pl.steps[sg].defers {
 						fail("step %s: a defer at line %d would run as the step ends", pl.steps[sg].name, line(m.Pos()))
 					}
 				case *ast.LabeledStmt:
@@ -1230,12 +1245,7 @@ func splitSteps(dir, planFile string) {
 		}
 		res := ""
 		tail := ""
-		last := ast.Stmt(nil)
-		for i, s := range block.List {
-			if seg[i] == si {
-				last = s
-			}
-		}
+		last := stepLast[si]
 		if ends[si] {
 			res = " bool"
 			tail = "return false\n"

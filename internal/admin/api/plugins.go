@@ -643,6 +643,16 @@ var (
 )
 
 func pluginRoutes(mux *http.ServeMux) {
+	pluginMarketRoutes(mux)
+	pluginChangeRoutes(mux)
+	pluginSigninRoutes(mux)
+}
+
+// pluginMarketRoutes are what the Plugins page reads: the updates
+// waiting, how far Update all has gone, the market and its parts,
+// GitHub's and npm's answers, what each version changed, and the plugins
+// installed.
+func pluginMarketRoutes(mux *http.ServeMux) {
 	// the updates waiting for the reader, which put a dot on Plugins
 	mux.HandleFunc("GET /api/plugins/updates", func(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, plugin.PendingUpdates())
@@ -808,6 +818,11 @@ func pluginRoutes(mux *http.ServeMux) {
 		defer cancel()
 		writeJSON(rw, pluginsState(ctx))
 	})
+}
+
+// pluginChangeRoutes change the plugins: Check for updates, the mirror
+// and npm registry used, and adding, removing, updating or switching one.
+func pluginChangeRoutes(mux *http.ServeMux) {
 	// Check for updates: npm asked now for each plugin's newest version,
 	// or one plugin's (spec, its page's Check), with the list as it then
 	// stands; nothing installed
@@ -916,6 +931,11 @@ func pluginRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, pluginsState(ctx))
 	})
+}
+
+// pluginSigninRoutes sign in to a plugin's provider: the method's
+// questions one at a time, then a browser or a key.
+func pluginSigninRoutes(mux *http.ServeMux) {
 	// signing in to a plugin's provider: the method's questions one at a
 	// time, then a browser (OAuth) or a key
 	mux.HandleFunc("POST /api/plugin-signin/prompt", func(rw http.ResponseWriter, r *http.Request) {

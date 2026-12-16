@@ -108,6 +108,135 @@ func callerKeyRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"windows": out})
 	})
+	callerKeyModelsRoute(mux)
+	// the MCP servers and tools a key may be held to (wakaka on Discord):
+	// magpie's own, then the Library's, each with its tools by name
+	mux.HandleFunc("GET /api/caller-keys/mcp", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		out := []keyMCPJSON{}
+		for _, o := range gateway.OwnMCPTools(r.Context()) {
+			m := keyMCPJSON{Name: o.Name, Title: o.Title, Tools: o.Tools, Own: true}
+			if m.Tools == nil {
+				m.Tools = []string{}
+			}
+			out = append(out, m)
+		}
+		for _, s := range mcp.KeyMCPServers() {
+			m := keyMCPJSON{Name: s.Name, Title: s.Title, Tools: []string{}}
+			for _, t := range s.Tools {
+				m.Tools = append(m.Tools, t.Name)
+			}
+			out = append(out, m)
+		}
+		writeJSON(w, map[string]any{"servers": out})
+	})
+	mux.HandleFunc("POST /api/caller-keys/{action}", func(w http.ResponseWriter, r *http.Request) {
+		var in access.Change
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(w, err)
+			return
+		}
+		access.MigrateLegacyLANKeyBestEffort()
+		secret, err := access.Update(r.PathValue("action"), in)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		keys, err := access.List()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, map[string]any{"keys": withLimits(keys), "accountNames": provider.AccountNames(), "accountGroups": accountGroupsJSON(), "secret": secret})
+	})
+	// a provider's side of the keys' models (justforlxz on X): the keys
+	// that may use a model, each with how far it reaches the provider, and
+	// ticking or unticking some of them, written to each key's own models
+	mux.HandleFunc("GET /api/provider-keys", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		pid := r.URL.Query().Get("provider")
+		keys, err := access.ProviderKeys(pid, groupRefs(pid))
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"keys": keys})
+	})
+	mux.HandleFunc("POST /api/provider-keys", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Provider string   `json:"provider"`
+			Add      []string `json:"add"`
+			Remove   []string `json:"remove"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(w, err)
+			return
+		}
+		access.MigrateLegacyLANKeyBestEffort()
+		// a key on every model, unticked, keeps every other provider
+		var ids []string
+		for _, p := range provider.All() {
+			ids = append(ids, p.ID)
+		}
+		groups := groupRefs(in.Provider)
+		if err := access.SetProviderKeys(in.Provider, in.Add, in.Remove, ids, groups); err != nil {
+			fail(w, err)
+			return
+		}
+		keys, err := access.ProviderKeys(in.Provider, groups)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, map[string]any{"keys": keys})
+	})
+	// the account groups a key's accounts may name, "@<id>" or "!@<id>"
+	// (LeiWang_2000 on X): save adds one (no id) or changes it, remove
+	// takes one off unless a key names it
+	mux.HandleFunc("GET /api/account-groups", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		gs, err := access.AccountGroups()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"groups": gs})
+	})
+	mux.HandleFunc("POST /api/account-groups/{action}", func(w http.ResponseWriter, r *http.Request) {
+		var in access.AccountGroup
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(w, err)
+			return
+		}
+		var err error
+		switch r.PathValue("action") {
+		case "save":
+			_, err = access.SaveAccountGroup(in)
+		case "remove":
+			err = access.RemoveAccountGroup(in.ID)
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		gs, err := access.AccountGroups()
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, map[string]any{"groups": gs})
+	})
+}
+
+// callerKeyModelsRoute lists what a key may be held to: the routing
+// groups, the providers' models, and their accounts and keys.
+func callerKeyModelsRoute(mux *http.ServeMux) {
 	// the models a key may be held to (#882), and the accounts and keys
 	// (#905): the routing groups, then each provider's models, then its
 	// accounts and keys; a group the key names is its with every member
@@ -274,129 +403,6 @@ func callerKeyRoutes(mux *http.ServeMux) {
 			out = slices.DeleteFunc(out, func(m keyModelJSON) bool { return !may(m.ID) })
 		}
 		writeJSON(w, map[string]any{"models": out, "accounts": accounts, "providers": empty, "groups": accountGroupsJSON()})
-	})
-	// the MCP servers and tools a key may be held to (wakaka on Discord):
-	// magpie's own, then the Library's, each with its tools by name
-	mux.HandleFunc("GET /api/caller-keys/mcp", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		out := []keyMCPJSON{}
-		for _, o := range gateway.OwnMCPTools(r.Context()) {
-			m := keyMCPJSON{Name: o.Name, Title: o.Title, Tools: o.Tools, Own: true}
-			if m.Tools == nil {
-				m.Tools = []string{}
-			}
-			out = append(out, m)
-		}
-		for _, s := range mcp.KeyMCPServers() {
-			m := keyMCPJSON{Name: s.Name, Title: s.Title, Tools: []string{}}
-			for _, t := range s.Tools {
-				m.Tools = append(m.Tools, t.Name)
-			}
-			out = append(out, m)
-		}
-		writeJSON(w, map[string]any{"servers": out})
-	})
-	mux.HandleFunc("POST /api/caller-keys/{action}", func(w http.ResponseWriter, r *http.Request) {
-		var in access.Change
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(w, err)
-			return
-		}
-		access.MigrateLegacyLANKeyBestEffort()
-		secret, err := access.Update(r.PathValue("action"), in)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		keys, err := access.List()
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, map[string]any{"keys": withLimits(keys), "accountNames": provider.AccountNames(), "accountGroups": accountGroupsJSON(), "secret": secret})
-	})
-	// a provider's side of the keys' models (justforlxz on X): the keys
-	// that may use a model, each with how far it reaches the provider, and
-	// ticking or unticking some of them, written to each key's own models
-	mux.HandleFunc("GET /api/provider-keys", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		pid := r.URL.Query().Get("provider")
-		keys, err := access.ProviderKeys(pid, groupRefs(pid))
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		writeJSON(w, map[string]any{"keys": keys})
-	})
-	mux.HandleFunc("POST /api/provider-keys", func(w http.ResponseWriter, r *http.Request) {
-		var in struct {
-			Provider string   `json:"provider"`
-			Add      []string `json:"add"`
-			Remove   []string `json:"remove"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(w, err)
-			return
-		}
-		access.MigrateLegacyLANKeyBestEffort()
-		// a key on every model, unticked, keeps every other provider
-		var ids []string
-		for _, p := range provider.All() {
-			ids = append(ids, p.ID)
-		}
-		groups := groupRefs(in.Provider)
-		if err := access.SetProviderKeys(in.Provider, in.Add, in.Remove, ids, groups); err != nil {
-			fail(w, err)
-			return
-		}
-		keys, err := access.ProviderKeys(in.Provider, groups)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, map[string]any{"keys": keys})
-	})
-	// the account groups a key's accounts may name, "@<id>" or "!@<id>"
-	// (LeiWang_2000 on X): save adds one (no id) or changes it, remove
-	// takes one off unless a key names it
-	mux.HandleFunc("GET /api/account-groups", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		gs, err := access.AccountGroups()
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		writeJSON(w, map[string]any{"groups": gs})
-	})
-	mux.HandleFunc("POST /api/account-groups/{action}", func(w http.ResponseWriter, r *http.Request) {
-		var in access.AccountGroup
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			fail(w, err)
-			return
-		}
-		var err error
-		switch r.PathValue("action") {
-		case "save":
-			_, err = access.SaveAccountGroup(in)
-		case "remove":
-			err = access.RemoveAccountGroup(in.ID)
-		default:
-			http.NotFound(w, r)
-			return
-		}
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		gs, err := access.AccountGroups()
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		writeJSON(w, map[string]any{"groups": gs})
 	})
 }
 

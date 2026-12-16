@@ -171,7 +171,7 @@ git ls-files 'internal/*.go' | grep -v '_test\.go$' | xargs awk 'FNR == 1 {s = 0
 
 ### 拆长函数
 
-一个长函数的局部变量在前后几段之间传来传去，拆成独立的小函数就要么参数很长、要么返回值很多。这时把一次调用的状态收进一个结构体，每一段成为它的一个方法（`passTurn`、`serveTurn`、`serveTry`），原函数只剩按顺序调用各步骤，以及留在它里面的 `defer`。
+一个长函数的局部变量在前后几段之间传来传去，拆成独立的小函数就要么参数很长、要么返回值很多。这时把一次调用的状态收进一个结构体，每一段成为它的一个方法（`passTurn`、`serveTurn`、`serveTry`），原函数只剩按顺序调用各步骤，以及留在它里面的 `defer`。各段之间不共享局部变量的函数（逐条注册路由的 `settingsRoutes`）不需要结构体，每一段直接成为一个函数。
 
 | 要做的事 | 命令 |
 | --- | --- |
@@ -193,14 +193,17 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 指令 | 作用 |
 | --- | --- |
 | `func 类型.函数` | 要拆的函数 |
-| `type 类型名 接收者` | 状态结构体和它方法的接收者名；接收者名不能是函数里已经用到的名字 |
-| `step 方法名 起行-止行` | 一个步骤：这些行里同一个语句列表的整条语句，可以是函数顶层的几条，也可以是 `switch` 里一个 `case` 的全部语句。`steps` 会把紧贴在上面的注释一起带走 |
+| `type 类型名 接收者` | 状态结构体和它方法的接收者名；接收者名不能是函数里已经用到的名字。不写 `type` 时每个步骤成为一个函数，参数是它用到的形参（用到接收者时是同一类型的方法），各步骤不能用函数里在它之外声明的局部变量 |
+| `step 方法名 起行-止行` | 一个步骤：这些行里同一个语句列表的整条语句，可以是函数顶层的几条，也可以是 `switch` 里一个 `case` 的全部语句，或一个 `if`、`else` 里的几条。`steps` 会把紧贴在上面的注释一起带走 |
+| `step 方法名 起行-止行 defers` | 同上，并允许步骤里有 `defer`，它在步骤结束时运行。只用于步骤结束和函数返回之间不再执行别的代码的情况，例如以 `return` 结尾、`defer` 只取消本步骤自己的上下文的 `case` |
 | `answer` | 有返回值的函数里，步骤借以结束函数的 `answer` 方法的文档 |
 | `carry 行号` | 这一行开始的顶层语句用到的局部变量也收进结构体，留给之后用 `loop` 拆它 |
 | `loop 行号 方法名` | 不拆函数顶层，改拆这一行开始的循环的循环体：每一轮的状态收进新的结构体，循环体成为它的方法 |
 | `ends 类型 继续 下一轮 结束` | `loop` 的步骤怎样结束：做这一轮的下一步、进入下一轮、结束循环 |
 
 `serve` 分两次拆：先用 `carry` 拆循环以外的部分，循环用到的局部变量收进 `serveTurn`；再用 `loop` 把循环体拆进 `serveTry`。
+
+一个步骤本身仍超过 300 行时，再对它的方法拆一次：`providerAction` 先把 `save` 分支整个拆成 `providerTurn.save`，再把 `save` 拆进 `providerSave`。`steps` 只把被拆的那一层的顶层局部变量收进结构体，所以一个分支里的局部变量要跨步骤使用时，先把这个分支拆成方法，让它们成为方法的顶层局部变量。
 
 `steps` 只改写到保持原有行为所需的程度：
 
@@ -212,8 +215,9 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 
 计划要绕开 `steps` 拒绝的写法，换一个步骤边界：
 
-- `defer` 不进步骤：它会在步骤返回时运行，而不是在函数返回时。含 `defer` 的语句留在原函数里；藏在分支里的 `defer`，先改成在分支外登记（`passthrough` 的 `relThink`），执行顺序不变。
+- `defer` 不进步骤：它会在步骤返回时运行，而不是在函数返回时。含 `defer` 的语句留在原函数里；藏在分支里的 `defer`，先改成在分支外登记（`passthrough` 的 `relThink`），或者在函数开头登记一个按标记执行的 `defer`（`providerAction` 的 `readRatesSoon`），执行顺序不变。确认步骤结束后函数立即返回时，用 `defers` 标记。
 - 标签、`goto`、`fallthrough`，以及跳出步骤的 `break` 和 `continue`。
+- 一个 `switch` 有几十个各只几行的分支时，逐个拆成方法得不偿失：先把一串相邻的分支原样收进一个内层 `switch`，外层只留一个列出这些值的分支（`providerAction` 的 `setting`），再把这个分支拆成一步。分支之间没有 `fallthrough` 时行为不变。
 
 拆完编译，运行 `go vet ./...` 和全量测试。`moved` 应当只报被拆的函数本身：它逐行对照注释，不计缩进。
 
@@ -277,6 +281,8 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 17 | 拆其他包里超过 2000 行的文件：`provider` 的 `models.go`、`provider.go`、`group.go`、`balance.go`、`logins.go`、`account.go`、`test.go`，以及 `settings.go`、`catalog.go`、`backend/claude/subscription.go`、`plugin/host.go`、`plugin/providers.go`、`fastjson.go`、`redact.go`、`sessions.go`，共 15 个文件按职责拆出 108 个，只搬动声明。新文件沿用原文件名作前缀（`models_*`、`group_*`、`host_*` 等），`backend/claude` 的新文件与网关的 `claude_*.go` 同名对应。`settings.go` 仍有 1814 行，其中 `Settings` 结构体一个声明就占 1666 行；`usage/request_page.go` 决定调用缓存的键，不拆 | 已完成 |
 | 18 | 拆 `serve`（4341 行）和 `passthrough`（1779 行）两个超长函数：一次请求的状态收进 `serveTurn`、`passTurn`，`serve` 循环的每一轮收进 `serveTry`，各段成为它们的方法，按职责分进 `serve_*.go`、`passthrough_*.go`；每个方法都不到 300 行 | 已完成 |
 | 19 | 去掉测试之间共享的包级状态，第一批：路由历史的文件存储拆成 `gateway/daylog`，状态收进自带锁的 `daylog.Store`，目录由调用方给出；`fresh()` 清空的缓存里，超长上限、加密内容的拒收与归属、Jev 的级别判断、远端刷新和 Codex 重置的记录改由 `Server` 持有 | 已完成 |
-| 20 | 拆其余超过 300 行的函数（26 个，最长的是 `admin/api` 的 `providerAction`，1716 行），按同样的方法 | 待做 |
-| 21 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、轮次规则、分类结果、路由计数、认证限流、Codex 的轮次状态 | 待做 |
-| 22 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |
+| 20 | 拆 `admin/api` 里超过 300 行的函数：`providerAction`（1716 行）分两层拆进 `providerTurn` 和 `providerSave`，`providerInfoWith` 拆进 `providerView`，`settingsRoutes`、`usageRoutes`、`pluginRoutes`、`callerKeyRoutes` 按设置页和用量页的区域拆成各自注册一组路由的函数 | 已完成 |
+| 21 | 拆 `gateway` 里超过 300 行的函数（16 个，最长的是 `readOutput`，920 行，由几十个闭包组成，先把闭包改成方法） | 待做 |
+| 22 | 拆其他包里超过 300 行的函数：`settings` 的 `saveOwn`、`toolschema` 的 `AntigravityPlain`、`access` 的 `Update`、`catalog` 的 `fetchPage` | 待做 |
+| 23 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、轮次规则、分类结果、路由计数、认证限流、Codex 的轮次状态 | 待做 |
+| 24 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |

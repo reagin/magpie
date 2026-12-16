@@ -61,6 +61,8 @@ func outline(dir, name string, at int) {
 					block = st.Body
 				case *ast.BlockStmt:
 					block = st
+				case *ast.CaseClause:
+					block = &ast.BlockStmt{Lbrace: st.Colon, List: st.Body, Rbrace: st.End()}
 				}
 			}
 			return true

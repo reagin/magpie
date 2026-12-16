@@ -220,7 +220,7 @@ func tierEaseled(t *testing.T, img []byte) (*Server, *tierEasel) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: up.URL + "/v1", Key: "key", Models: []string{"gpt-image-2", "gpt-image-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), e
+	return serverOf(t), e
 }
 
 // The images API takes resolution: GPT Image 2 is asked the pixels the

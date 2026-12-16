@@ -66,7 +66,7 @@ func toolImageUp(t *testing.T, proto provider.Protocol) func() string {
 func postToolImages(t *testing.T, path, body string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
 	}

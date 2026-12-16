@@ -130,7 +130,7 @@ func TestZCodeTrialRefusalRestsTheTrialAlone(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			// the trial refused, and the other provider answers
 			code, body := postAs(t, s, "", `{"model":"group/t","messages":[{"role":"user","content":"hi"}]}`)
 			if code != 200 {
@@ -243,7 +243,7 @@ func TestZCodeCodingPlanLimitLeavesTrials(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			// the coding plan's model refused for its weekly limit, and the
 			// other provider answers
 			if code, body := postAs(t, s, "", `{"model":"group/s","messages":[{"role":"user","content":"hi"}]}`); code != 200 {

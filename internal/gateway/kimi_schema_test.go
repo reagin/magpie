@@ -40,7 +40,7 @@ func TestKimiToolEnumTypes(t *testing.T) {
 		}
 	}
 	got := map[string]string{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		got[r.URL.Host] = string(b)
@@ -154,7 +154,7 @@ func TestKimiToolRefTypes(t *testing.T) {
 		}
 	}
 	got := map[string]string{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		got[r.URL.Host+r.URL.Path] = string(b)
@@ -244,7 +244,7 @@ func TestKimiToolRefTypesRefChain(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string]string{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		got[r.URL.Host+r.URL.Path] = string(b)
@@ -346,7 +346,7 @@ func TestKimiLockedSampling(t *testing.T) {
 	}
 	type sentBody struct{ host, path, body string }
 	var sent []sentBody
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		sent = append(sent, sentBody{r.URL.Host, r.URL.Path, string(b)})

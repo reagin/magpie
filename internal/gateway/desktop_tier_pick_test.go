@@ -81,7 +81,7 @@ func desktopListed(t *testing.T) []map[string]any {
 	req := httptest.NewRequest("GET", "/v1/models?limit=1000", nil)
 	req.Header.Set("x-api-key", TokenFor("claude-desktop"))
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var out struct {
 		Data []map[string]any `json:"data"`
 	}

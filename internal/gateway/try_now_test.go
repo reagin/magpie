@@ -36,7 +36,7 @@ func TestTryNowPutsASunkAccountBack(t *testing.T) {
 		}
 		return out
 	}
-	s := New()
+	s := serverOf(t)
 	acct := func(user string) candidate {
 		return candidate{p: provider.Provider{ID: "workbuddy", Routing: provider.Ordered, Account: &provider.Account{Agent: "workbuddy", User: user}}, model: "m", rest: "workbuddy@" + user}
 	}
@@ -76,7 +76,7 @@ func TestTryNowPutsASunkAccountBack(t *testing.T) {
 func TestTryNowToldToTheRoutingPage(t *testing.T) {
 	forgetSinks(t)
 	forgetLifts(t)
-	s := New()
+	s := serverOf(t)
 	key := "fakeco#8a197f6f60"
 	restingUntil.Lock()
 	restingUntil.m[key] = time.Now().Add(10 * time.Minute)

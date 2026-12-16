@@ -144,7 +144,7 @@ func TestMaskedRequestParsedOnceForItsFacts(t *testing.T) {
 	// only while one can (fastjson.Hold)
 	ctx, done := context.WithCancel(context.Background())
 	defer done()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", bytes.NewReader(body)).WithContext(ctx))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", bytes.NewReader(body)).WithContext(ctx))
 	if rec.Code != 200 || f.calls == 0 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

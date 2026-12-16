@@ -134,7 +134,7 @@ func TestThinkExampleReachesClientsWhole(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"fake/m1","stream":true,"max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("anthropic-version", "2023-06-01")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("messages: %d %s", rec.Code, rec.Body)
 	}

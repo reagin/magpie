@@ -16,7 +16,7 @@ func TestFoundGroupOff(t *testing.T) {
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"m"}, a)
 	serveOn(t, "b", "kb", []string{"m"}, b)
-	s := New()
+	s := serverOf(t)
 	const req = `{"model":"group/auto-m","messages":[{"role":"user","content":"hi"}]}`
 	if code, body := postAs(t, s, "", req); code != 200 {
 		t.Fatalf("on: %d %s", code, body)
@@ -52,7 +52,7 @@ func TestFoundGroupWithAProviderOff(t *testing.T) {
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"m"}, a)
 	serveOn(t, "b", "kb", []string{"m"}, b)
-	s := New()
+	s := serverOf(t)
 	if err := provider.SetOff("a", true); err != nil {
 		t.Fatal(err)
 	}

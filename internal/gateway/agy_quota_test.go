@@ -47,7 +47,7 @@ func TestAgyCLIQuotaNoticeRestsUntilItsResetAndFallsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || strings.Contains(body, "quota") || a.n != 1 || b.n != 1 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -73,7 +73,7 @@ func TestAgyCLIQuotaNoticeMidReplyStillRests(t *testing.T) {
 	fresh(t)
 	a := &scripted{replies: []reply{{200, "text/event-stream", agyQuotaStream("PARTIAL answer")}}}
 	scriptedOn(t, "a", provider.Anthropic, a)
-	s := New()
+	s := serverOf(t)
 	_, body := postAs(t, s, "", `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if !strings.Contains(body, "PARTIAL answer") || !strings.Contains(body, "Individual quota reached") {
 		t.Fatalf("the client got %s", body)
@@ -185,7 +185,7 @@ func TestAgyCLIQuotaLeavesTheOtherPoolAsked(t *testing.T) {
 		io.WriteString(w, sse(`data: {"choices":[{"delta":{"content":"hello"}}]}`,
 			`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, `data: [DONE]`))
 	}))
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"`+pid+`/fake-claude","messages":[{"role":"user","content":"hi"}]}`); code != http.StatusTooManyRequests {
 		t.Fatalf("the Claude model answered %d %s", code, body)
 	}
@@ -261,7 +261,7 @@ func TestAgyThirdPartyQuotaThroughThePlugin(t *testing.T) {
 		io.WriteString(w, sse(`data: {"choices":[{"delta":{"content":"hello"}}]}`,
 			`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, `data: [DONE]`))
 	}))
-	s := New()
+	s := serverOf(t)
 	post := func(model string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+pid+`/`+model+`","messages":[{"role":"user","content":"hi"}]}`)))
@@ -355,7 +355,7 @@ func TestAgyTUIQuotaThroughThePlugin(t *testing.T) {
 		io.WriteString(w, sse(`data: {"choices":[{"delta":{"content":"hello"}}]}`,
 			`data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, `data: [DONE]`))
 	}))
-	s := New()
+	s := serverOf(t)
 	for i := range 2 {
 		if code, body := postAs(t, s, "", `{"model":"`+pid+`/fake-claude","messages":[{"role":"user","content":"hi"}]}`); code != http.StatusTooManyRequests {
 			t.Fatalf("the Claude model, ask %d: %d %s", i+1, code, body)

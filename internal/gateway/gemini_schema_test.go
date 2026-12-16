@@ -45,7 +45,7 @@ func TestGeminiToolTypesCuaDriverDrag(t *testing.T) {
 		t.Fatal("the fixture no longer has the shape the test is about")
 	}
 	var got []byte
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		got, _ = io.ReadAll(r.Body)
 		return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}},

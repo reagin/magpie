@@ -64,7 +64,7 @@ func TestResponsesTranslationKeepsOpaqueCallIDs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			gateway := New()
+			gateway := serverOf(t)
 			for range 2 {
 				recorder := httptest.NewRecorder()
 				gateway.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(string(body))))

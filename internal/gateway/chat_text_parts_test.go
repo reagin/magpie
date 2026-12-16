@@ -67,7 +67,7 @@ func TestChatRelayToolImagesFollowToolMessages(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: strictToolContent}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "opencode-go", Models: []string{"deepseek-v4.1-flash"}})
-	code, body := postTo(t, New(), "/v1/chat/completions", `{"model":"opencode-go/deepseek-v4.1-flash","stream":false,
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"opencode-go/deepseek-v4.1-flash","stream":false,
 		"messages":[
 			{"role":"user","content":"open the preview"},
 			{"role":"assistant","content":null,"tool_calls":[
@@ -202,7 +202,7 @@ func TestChatRelayTextPartsAsString(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: stringContentOnly}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "atria", Models: []string{"Atria-Dawn"}})
-	code, body := postTo(t, New(), "/v1/chat/completions", `{"model":"atria/Atria-Dawn","stream":false,
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"atria/Atria-Dawn","stream":false,
 		"tools":[{"type":"function","function":{"name":"read","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}],
 		"messages":[
 		{"role":"system","content":"You are dsh. <rules> & more"},

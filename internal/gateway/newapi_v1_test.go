@@ -80,7 +80,7 @@ func TestRelayRootAskedUnderV1(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				rec := askOn(s, proto, "relay/m", stream)
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "from b") {
 					t.Fatalf("%d %s (asked %v)", rec.Code, rec.Body, asked())
@@ -107,7 +107,7 @@ func TestRelayRootRefusedSaysV1(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "sk-bad", Models: []string{"m"}, Chat: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	rec := askOn(New(), provider.Chat, "relay/m", false)
+	rec := askOn(serverOf(t), provider.Chat, "relay/m", false)
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "无效的令牌") || !strings.Contains(rec.Body.String(), "set the Base URL to "+up.URL+"/v1") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

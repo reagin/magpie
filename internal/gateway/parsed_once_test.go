@@ -37,7 +37,7 @@ func TestRequestParsedOnceForItsReaders(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"small/m", "big/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var mu sync.Mutex
 	seen := map[string]int{}
 	facts := map[string]int{}

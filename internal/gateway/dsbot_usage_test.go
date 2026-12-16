@@ -21,7 +21,7 @@ func TestDsBotDshSemantics(t *testing.T) {
 		t.Fatalf("DS Bot caller = %q", got)
 	}
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	var out struct {
 		Data []struct{ ID, Name string }
 	}

@@ -70,7 +70,7 @@ func TestOpenCodeGoSessionPerConversation(t *testing.T) {
 		}
 	}
 	f := &fakeOpenCode{sessions: map[string][]string{}}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: f}
 	// a Codex turn: its environment message first, the same in every
 	// conversation opened in one folder, then the task

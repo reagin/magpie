@@ -25,7 +25,7 @@ func TestImagesAPISizeReachesTheGeminiAPI(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gg", Name: "Google", Chat: "https://generativelanguage.googleapis.com/v1beta/openai", Key: "key", Models: []string{"gemini-3-pro-image-preview", "gemini-2.5-flash-image"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {

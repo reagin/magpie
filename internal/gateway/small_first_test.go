@@ -37,7 +37,7 @@ func TestSmallContextFirstGroupKeepsTheBigOneForLongRequests(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)

@@ -39,7 +39,7 @@ func TestCodexUsageOnlyCatalog(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	for _, tc := range []struct {
 		name string

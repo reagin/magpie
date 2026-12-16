@@ -90,7 +90,7 @@ const bothAccept = "application/json, text/event-stream"
 func TestHubAsksTheAgentItsRoots(t *testing.T) {
 	fresh(t)
 	_, got := rootsHub(t)
-	srv := httptest.NewServer(lanGuard(New().Handler()))
+	srv := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(srv.Close)
 	url := srv.URL + mcpserver.HubPath + "claude"
 
@@ -135,7 +135,7 @@ func TestHubRootsUnasked(t *testing.T) {
 	old := mcpserver.HubRootsWait
 	mcpserver.HubRootsWait = 200 * time.Millisecond
 	t.Cleanup(func() { mcpserver.HubRootsWait = old })
-	srv := httptest.NewServer(lanGuard(New().Handler()))
+	srv := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(srv.Close)
 	url := srv.URL + mcpserver.HubPath + "claude"
 	call := toolsCall("magpie-image__generate_image", `{}`)
@@ -194,7 +194,7 @@ func TestHubRootsOfACodexThread(t *testing.T) {
 	}
 	f, got := rootsHub(t)
 	f.tools["codex"] = f.tools["claude"]
-	srv := httptest.NewServer(lanGuard(New().Handler()))
+	srv := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(srv.Close)
 	call := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"magpie-image__generate_image","arguments":{},"_meta":{"threadId":"` + id + `"}}}`
 
@@ -237,7 +237,7 @@ func TestHubRootsOfACodexThread(t *testing.T) {
 	}
 
 	_, secrets := newCaller(t, "Laptop")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	m := readMCP(t, hubPost(h, "codex", "192.0.2.7:4000", call, "Authorization", "Bearer "+secrets[0], "Accept", "application/json"))
 	if m.Result.IsError {
 		t.Fatalf("remote call: %+v", m)
@@ -268,7 +268,7 @@ func TestHubRowNamesTheImageModel(t *testing.T) {
 	f.call = func(ctx context.Context, server, tool string) (json.RawMessage, error) {
 		return json.RawMessage(`{"content":[{"type":"text","text":"ran ` + server + `"}],"_meta":{"` + mcpserver.HubModelMeta + `":"art/painter-` + server + `"}}`), nil
 	}
-	srv := httptest.NewServer(lanGuard(New().Handler()))
+	srv := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(srv.Close)
 	url := srv.URL + mcpserver.HubPath + "claude"
 	hubPostTo(t, url, toolsCall("magpie-image__generate_image", `{}`), "application/json", "claude-code/2.1.314 (sdk-cli)")

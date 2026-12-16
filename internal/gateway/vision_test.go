@@ -85,7 +85,7 @@ func eyed(t *testing.T) (*Server, *eyeUp) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), u
+	return serverOf(t), u
 }
 
 func TestTextOnlyModelIsGivenTheImagesDescription(t *testing.T) {

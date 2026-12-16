@@ -488,7 +488,7 @@ func TestNoRouteWrittenInATestSandbox(t *testing.T) {
 		f := &fake{t: t, ctype: "application/json", reply: `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`}
 		setup(t, provider.Chat, f)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hi"}]}`)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hi"}]}`)))
 		if rec.Code != 200 {
 			t.Fatal(rec.Code, rec.Body)
 		}

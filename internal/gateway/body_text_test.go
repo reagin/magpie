@@ -164,7 +164,7 @@ func TestBadTextReachesVendorsAsReplacement(t *testing.T) {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", ask.path, strings.NewReader(ask.body))
 					req.Header.Set("Content-Type", "application/json")
-					New().Handler().ServeHTTP(rec, req)
+					serverOf(t).Handler().ServeHTTP(rec, req)
 					got := u.last()
 					if rec.Code != 200 || !utf8.Valid(got) || lonely(got) {
 						t.Fatalf("%s upstream, %s, stream %v, %s %s: %d\nsent %q\n%s", up, bad.name, stream, ask.path, ask.body, rec.Code, got, rec.Body.String())
@@ -192,7 +192,7 @@ func TestGoodTextGoesAsSent(t *testing.T) {
 	u := strictOn(t, provider.Chat)
 	body := `{"model":"up/m","stream":false,"messages":[{"role":"user","content":"a \ud83d\ude00 \\ud800 你好 b"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -256,7 +256,7 @@ func TestBadTextOnSocketAndGemini(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1beta/models/up/m:generateContent", strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"a `+bad.raw+` b"}]}]}`))
 		req.Header.Set("Content-Type", "application/json")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if sent := u.last(); rec.Code != 200 || !utf8.Valid(sent) || lonely(sent) {
 			t.Fatalf("gemini, %s: %d %s\nsent %q", bad.name, rec.Code, rec.Body.String(), sent)
 		}

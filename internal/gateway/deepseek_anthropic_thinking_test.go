@@ -102,7 +102,7 @@ func TestDeepSeekAnthropicToolTurnsGetThinking(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "cc", Name: "cc", Members: []string{"deepseek/deepseek-flash"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	for _, model := range []string{"deepseek/deepseek-flash", "group/cc"} {
 		f.calls = 0
 		code, body := postTo(t, srv, "/v1/messages", strings.Replace(claudeTurnsForDeepSeek, "%s", model, 1))
@@ -141,7 +141,7 @@ func TestDeepSeekAnthropicNoThinkingField(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := strings.Replace(strings.Replace(claudeTurnsForDeepSeek, `"thinking":{"type":"adaptive"},`, "", 1), "%s", "ds/deepseek-v4-pro", 1)
-	if code, b := postTo(t, New(), "/v1/messages", body); code != 200 {
+	if code, b := postTo(t, serverOf(t), "/v1/messages", body); code != 200 {
 		t.Fatalf("%d: %s", code, b)
 	}
 	if ms := sentAnthropicMessages(t, f.got); !strings.HasPrefix(string(ms[1]), `{"content":[{"type":"thinking","thinking":" ","signature":""}`) {
@@ -196,7 +196,7 @@ func TestOpenRouterDeepSeekThinkingHasASignature(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "openrouter", Name: "OpenRouter", Key: "k", Models: []string{"deepseek/deepseek-v4.1-flash-1017"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := postTo(t, srv, "/v1/messages", strings.Replace(claudeTurnsForDeepSeek, "%s", "openrouter/deepseek/deepseek-v4.1-flash-1017", 1))
 	if code != 200 || f.calls != 1 {
 		t.Fatalf("messages: %d after %d calls: %s", code, f.calls, body)
@@ -243,7 +243,7 @@ func TestTranslatedDeepSeekAnthropicToolTurn(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ds", Name: "DS", Key: "k", Models: []string{"deepseek-flash", "glm-5.2"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	chat := `{"model":"%s","stream":false,"reasoning_effort":"high","tools":[{"type":"function","function":{"name":"get_time","parameters":{"type":"object","properties":{}}}}],"messages":[
 		{"role":"user","content":"what time is it? twice"},
 		{"role":"assistant","content":null,"tool_calls":[` + timeCall + `]},
@@ -326,7 +326,7 @@ func TestOpenRouterTurnEffortLeftOut(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "openrouter", Name: "OpenRouter", Key: "k", Models: []string{model}, Anthropic: up.URL}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			body := `{"model":"openrouter/` + model + `","max_tokens":64,"stream":false,"output_config":{"effort":"high"},
 				"tools":[{"name":"Bash","input_schema":{"type":"object","properties":{}}}],
 				"messages":[

@@ -66,7 +66,7 @@ func (v *vendorAPI) asked() []vendorSeen {
 // Handler puts before a route.
 func nativeServe(t *testing.T) http.Handler {
 	t.Helper()
-	return lanGuard(New().Handler())
+	return lanGuard(serverOf(t).Handler())
 }
 
 func nativeDo(h http.Handler, method, target, remote, body string, hdr ...string) *httptest.ResponseRecorder {
@@ -204,7 +204,7 @@ func TestNativeAnyRefusals(t *testing.T) {
 	saveVendor(t, provider.Provider{ID: "none", Name: "Usage only", Chat: up.URL + "/v1", Key: "nk", NoModels: true})
 	saveVendor(t, provider.Provider{ID: "keyless", Name: "Keyless", Chat: up.URL + "/v1", Models: []string{"m"}})
 	saveVendor(t, provider.Provider{ID: "vendor-off", Name: "Off", Chat: up.URL + "/v1", Key: "vk", Models: []string{"m"}, Off: true})
-	mux := arkNativeMux(New())
+	mux := arkNativeMux(serverOf(t))
 	free := access.Identity{KeyID: "desk", KeyName: "Desk"}
 	for _, c := range []struct {
 		who          access.Identity
@@ -386,7 +386,7 @@ func TestNativeAnyStreamsAsItComes(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 	saveVendor(t, provider.Provider{ID: "vendor", Name: "Vendor", Chat: up.URL + "/v1", Key: "vk", Models: []string{"m"}})
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(gw.Close)
 	for _, path := range []string{"v2/stream", "v2/big"} {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -430,7 +430,7 @@ func TestNativeAnyArkHost(t *testing.T) {
 	media.IsArk = func(p provider.Provider) bool { return p.ID == "ark" }
 	t.Cleanup(func() { media.IsArk = was })
 	saveVendor(t, provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: up.URL + "/api/v3", Key: "key", Models: []string{"doubao"}})
-	h := arkNativeMux(New())
+	h := arkNativeMux(serverOf(t))
 	free := access.Identity{KeyID: "desk", KeyName: "Desk"}
 	if rec := arkNativeAsk(t, h, free, "POST", NativePath+"ark/images/generations", `{"model":"doubao","prompt":"x"}`); rec.Code != 201 {
 		t.Fatalf("short path: %d %s", rec.Code, rec.Body)

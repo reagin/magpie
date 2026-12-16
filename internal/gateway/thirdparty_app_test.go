@@ -18,7 +18,7 @@ func TestThirdPartyAppIsCountedAsItself(t *testing.T) {
 	setHome(t, t.TempDir())
 
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/api/hello", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/api/hello", nil))
 	var hello struct{ Name string }
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &hello) != nil || hello.Name != "magpie" {
 		t.Fatalf("GET /api/hello: %d %s", rec.Code, rec.Body.String())
@@ -37,7 +37,7 @@ func TestThirdPartyAppIsCountedAsItself(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+c.key)
 		req.Header.Set("User-Agent", c.ua)
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "OK") {
 			t.Fatalf("%+v: %d %s", c, rec.Code, rec.Body.String())
 		}

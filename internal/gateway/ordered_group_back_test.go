@@ -52,7 +52,7 @@ func TestOrderedGroupGivesTheConversationBackToItsFirstMember(t *testing.T) {
 				Members: []string{"relay/claude-opus-5-5", "claude/claude-opus-5-5"}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			h := s.Handler()
 			// Claude Code's conversation: turn 1 is requests 0 to 2 (two

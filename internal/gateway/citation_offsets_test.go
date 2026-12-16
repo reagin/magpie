@@ -122,7 +122,7 @@ func TestCitationsWithoutOffsetsAskedAgainWithout(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "medium", Name: "Medium", Members: []string{"ar/gpt-6-luna"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexPostTo(s, arkCitedTurn("group/medium"))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") && !strings.Contains(rec.Body.String(), "RE9ORQ") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -178,7 +178,7 @@ func TestCitationsWithoutOffsetsNotSentToCodexBackend(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "medium", Name: "Medium", Members: []string{"codex/gpt-6.1-sol"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexPostTo(s, arkCitedTurn("group/medium"))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

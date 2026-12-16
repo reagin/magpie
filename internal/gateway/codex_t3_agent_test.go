@@ -59,7 +59,7 @@ func TestT3CodeCodexIsCodex(t *testing.T) {
 				req.Header.Set(k, v)
 			}
 		}
-		s := New()
+		s := serverOf(t)
 		s.Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body.String())

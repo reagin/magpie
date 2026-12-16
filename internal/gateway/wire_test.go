@@ -135,7 +135,7 @@ func TestUpstreamNameReachesTheVendorOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
@@ -242,7 +242,7 @@ func TestUpstreamNameDroppedWithItsProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
@@ -299,7 +299,7 @@ func TestUpstreamNameDroppedUnderAProviderShownAsTheGoneId(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
@@ -381,7 +381,7 @@ func TestUpstreamWildcardNamesEachModel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"model-2", "model-3"} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
@@ -465,7 +465,7 @@ func TestUpstreamNameOnNativeAndCountPaths(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", tc.path, strings.NewReader(
 				`{"model":"relay/sol","max_tokens":64,`+
@@ -1047,7 +1047,7 @@ func TestUpstreamNameReadTheSameByTheRouteAndTheLedger(t *testing.T) {
 	if err := provider.SetUpstreamName("ag-relay/*", "vendor-c/*"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	turn := func() (Route, usage.Row) {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -1122,7 +1122,7 @@ func TestRouteJudgesTheUpstreamNameByTheAccountAndNotByTheProvidersId(t *testing
 	if err := provider.SetUpstreamName("antigravity/*", "vendor-c/*"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	turn := func() Route {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -1228,7 +1228,7 @@ func TestUpstreamNamesAreReadOnceInATurn(t *testing.T) {
 		Models: []string{"model-2"}, Anthropic: relay.URL}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	turn := func() Route {
 		t.Helper()
 		rec := httptest.NewRecorder()

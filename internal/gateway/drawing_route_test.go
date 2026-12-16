@@ -96,7 +96,7 @@ func TestCodexDrawingFollowsItsTurnProvider(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "main/text", "session-a", "turn-a", "", "magpie-codex")
 	drawingMainTurn(t, s, "other/text", "session-b", "turn-b", "", "magpie-codex")
 	drawingMainTurn(t, s, "other/text", "session-a", "turn-a", "review", "magpie-codex")
@@ -145,7 +145,7 @@ func TestCodexDrawingConcurrentTurns(t *testing.T) {
 	if err := settings.Save(configuration); err != nil {
 		t.Fatal(err)
 	}
-	server := New()
+	server := serverOf(t)
 	var turns sync.WaitGroup
 	for index := range 12 {
 		turns.Add(1)
@@ -179,7 +179,7 @@ func TestCodexDrawingFollowsLunaReserveTurn(t *testing.T) {
 	if err := settings.Save(configuration); err != nil {
 		t.Fatal(err)
 	}
-	server := New()
+	server := serverOf(t)
 	drawingMainTurn(t, server, "main/text", "session", "turn", "luna_reserve", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, server, "/v1/images/generations", "gpt-image-2", "", "turn", "magpie-codex")
 	if code != 200 || answer.Model != "main/gpt-image-2" {
@@ -197,7 +197,7 @@ func TestCodexDrawingFallsBackToImageSetting(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "text-only/text", "session", "turn", "", "magpie-codex")
 	for _, test := range []struct{ model, session, turn, want string }{
 		{"gpt-image-2", "", "turn", st.ImageGen},
@@ -241,7 +241,7 @@ func TestCodexDrawingCallerIsolation(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "main/text", "session", "turn", "", secrets[0])
 	if got := s.trace.routes[0].imageCaller; !strings.HasSuffix(got, keys[0].ID) {
 		t.Fatalf("main caller scope = %q, want key %s (LAN=%v)", got, keys[0].ID, settings.Load().LAN)
@@ -271,7 +271,7 @@ func TestCodexDrawingDoesNotRetryThroughSetting(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "main/text", "session", "turn", "", "magpie-codex")
 	code, _, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn", "magpie-codex")
 	if code != 401 || len(main.got("/v1/images/generations")) != 1 || len(fallback.got("/v1/images/generations")) != 0 {
@@ -308,7 +308,7 @@ func TestCodexDrawingFollowsActualGroupMember(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	server := New()
+	server := serverOf(t)
 	drawingMainTurn(t, server, "group/drawing", "session", "turn", "", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, server, "/v1/images/generations", "gpt-image-2", "", "turn", "magpie-codex")
 	if code != 200 || answer.Model != "second/gpt-image-2" || len(first.got("/v1/images/generations")) != 0 || len(second.got("/v1/images/generations")) != 1 {
@@ -380,7 +380,7 @@ func TestCodexDrawingTakesItsGroupsImageMember(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "group/smart-split", "session", "turn", "", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn", "magpie-codex")
 	if code != 200 || answer.Model != "cpa/gpt-image-2.5" {

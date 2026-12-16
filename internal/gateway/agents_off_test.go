@@ -33,7 +33,7 @@ func TestAgentsOffModelsList(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", "/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+key)
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			Data []struct{ ID string } `json:"data"`
 		}
@@ -63,7 +63,7 @@ func TestAgentsOffModelsList(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("Authorization", "Bearer "+TokenFor("opencode"))
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(string(f.got), `"m`) {
 			t.Errorf("%s: %d %s; upstream got %s", model, rec.Code, rec.Body, f.got)
 		}
@@ -90,7 +90,7 @@ func TestCodexModelListAgentsOff(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			Models []map[string]any `json:"models"`
 		}

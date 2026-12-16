@@ -18,7 +18,7 @@ func TestDottedGroupID(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "GPT 6.1 Sol", Members: []string{"b/gpt-6.1-sol", "a/gpt-6.1-sol"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, id := range []string{"group/gpt-6.1-sol", "gpt-6.1-sol"} {
 		a.tried, b.tried = nil, nil
 		restingUntil.Lock()

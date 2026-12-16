@@ -85,7 +85,7 @@ func TestUndeclaredHistoryToolRefusedThenStubbed(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, tc.proto, f)
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			code, out := postChatTo(h, piDeferred)
 			if code != 200 || len(asked) != 2 {
 				t.Fatalf("code %d after %d asks, want 200 after 2: %s", code, len(asked), out)

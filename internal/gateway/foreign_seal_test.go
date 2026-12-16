@@ -418,7 +418,7 @@ func TestForeignSealAzureSummary(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "az1", Name: "Azure", Key: "k", Models: []string{"gpt-6.1-sol"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	turn := func(items ...string) (int, string) {
 		t.Helper()
 		in := `{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]}`
@@ -471,7 +471,7 @@ func TestForeignSealAzureOtherResource(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "az1", Name: "Azure", Key: "k", Models: []string{"gpt-6.1-sol"}, Responses: up.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			turn := func(items ...string) (int, string) {
 				t.Helper()
 				in := `{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}`
@@ -519,7 +519,7 @@ func TestForeignSealGrokRelayCompactionBlob(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay1", Name: "OpenCode Go", Key: "k", Models: []string{"grok-4.7"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	turn := func(items ...string) (int, string) {
 		t.Helper()
 		in := `{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]}`
@@ -764,7 +764,7 @@ func TestForeignSealedItemsMoveToAnotherAccount(t *testing.T) {
 					if on.model == "group/g" {
 						refusalGroup(t, "codex/gpt-5.5")
 					}
-					s := New()
+					s := serverOf(t)
 
 					// the account that sealed it all reads it back as it came
 					turn := []string{codexUser("上海天气怎么样"), replayedTurn("acct-1", "1"), codexUser("明天呢")}
@@ -822,7 +822,7 @@ func TestForeignSealedItemsAfterAColdSwitch(t *testing.T) {
 				if on.model == "group/g" {
 					refusalGroup(t, "codex/gpt-5.5")
 				}
-				s := New()
+				s := serverOf(t)
 
 				// acct-1's safety filter refuses the first turn, so acct-2
 				// answers it, and the conversation stays there (#248)
@@ -875,7 +875,7 @@ func TestForeignSealedItemsRelayedToAnotherSignIn(t *testing.T) {
 	up := &accountSealer{}
 	up.on(t)
 	turn := []string{codexUser("上海天气怎么样"), replayedTurn("acct-1", "1"), codexUser("明天呢")}
-	code, body := askThread(New(), codex.Path+"/responses", "gpt-5.5", "acct-2", turn...)
+	code, body := askThread(serverOf(t), codex.Path+"/responses", "gpt-5.5", "acct-2", turn...)
 	if code != 200 || !strings.Contains(body, "from acct-2") {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -892,7 +892,7 @@ func TestForeignSealedItemsRelayedToAnotherSignIn(t *testing.T) {
 // conversation's later requests to who refused it, and only that.
 func TestSealsTakenOutLeaveTheRest(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	in := `{"input":[` + codexUser("上海天气怎么样") + `,` +
 		`{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gAAAA-r1"},` +
 		`{"encrypted_content":"gAAAA-w1","type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"上海天气"}},` +
@@ -943,7 +943,7 @@ func TestSealsTakenOutLeaveTheRest(t *testing.T) {
 // (#7830).
 func TestSealsTakenOutHandlesAgentMessages(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 
 	msgA := `{"type":"agent_message","id":"amsg_a","author":"/root/sub","recipient":"/root","content":[{"type":"input_text","text":"Message Type: MESSAGE\nTask name: /root\nSender: /root/sub\nPayload:\n"},{"type":"encrypted_content","encrypted_content":"gAAAAASealedByProviderA=="}]}`
 	msgB := `{"type":"agent_message","id":"amsg_b","author":"/root/sub2","recipient":"/root","content":[{"type":"input_text","text":"Message Type: MESSAGE\nTask name: /root\nSender: /root/sub2\nPayload:\n"},{"type":"encrypted_content","encrypted_content":"gAAAAASealedByCodexB=="}]}`
@@ -1082,7 +1082,7 @@ func TestForeignSealedAgentMessageFailoverToCodex(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	turn := func(thread string, items ...string) (int, string) {
 		t.Helper()
 		in := `{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}`

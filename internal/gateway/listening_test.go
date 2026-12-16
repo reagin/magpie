@@ -50,7 +50,7 @@ func TestServingWritesDownWhereItListens(t *testing.T) {
 	was := Serves
 	Serves = "web"
 	t.Cleanup(func() { Serves = was })
-	s := New()
+	s := serverOf(t)
 	stop, done := listening(t, s)
 	// the note is written just after the socket is up, so wait for it
 	var l Listening

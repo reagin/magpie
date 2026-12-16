@@ -34,7 +34,7 @@ func TestCodexBestInFamilyCatalog(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	all := []string{"gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"}
 	tags := map[string]string{}

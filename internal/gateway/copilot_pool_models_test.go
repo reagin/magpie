@@ -147,7 +147,7 @@ func TestCopilotAccountsWithOtherModels(t *testing.T) {
 	if err := provider.SetRouting("copilot", provider.Rotate); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) string {
 		t.Helper()
 		code, body := postAs(t, s, "", `{"model":"copilot/`+model+`","messages":[{"role":"user","content":"ping"}]}`)
@@ -190,7 +190,7 @@ func TestCopilotRefusedModelGoesToTheAccountServedIt(t *testing.T) {
 	if err := provider.SetRouting("copilot", provider.Rotate); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func() string {
 		t.Helper()
 		postAs(t, s, "", `{"model":"copilot/gemini-9-pro","messages":[{"role":"user","content":"ping"}]}`)

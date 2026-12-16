@@ -44,7 +44,7 @@ func TestRemoteMagpiePrices(t *testing.T) {
 	if err := provider.SetModelPrice(model, &set); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(gw.Close)
 	id, err := provider.Add(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "sk-magpie-office", Chat: strings.TrimPrefix(gw.URL, "http://")})
 	if err != nil {
@@ -65,7 +65,7 @@ func TestRemoteMagpiePrices(t *testing.T) {
 	// a call through it costs the same on both Usage pages
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"office/`+model+`","messages":[{"role":"user","content":"hi"}]}`))
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	if w.Code != 200 {
 		t.Fatalf("call: %d %s", w.Code, w.Body.String())
 	}
@@ -139,7 +139,7 @@ func TestRemoteMagpiePricesTold(t *testing.T) {
 			r.Header.Set("User-Agent", "magpie") // as a Remote magpie's list asks
 		}
 		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
+		lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 		var v struct {
 			Data []map[string]json.RawMessage `json:"data"`
 		}

@@ -55,7 +55,7 @@ func TestKeyNotGivenTheGroupIsListedItsMembers(t *testing.T) {
 		if secret != "" {
 			req.Header.Set("Authorization", "Bearer "+secret)
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct{ ID string } `json:"data"`
 		}
@@ -103,7 +103,7 @@ func TestKeyNotGivenTheGroupIsListedItsMembers(t *testing.T) {
 	// the other computer: a Remote magpie on the reporter's key is
 	// offered every Codex model
 	hold([]string{"codex/*", "codex/gpt-6-luna"}, accts)
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	id, err := provider.Add(provider.Provider{ID: "office", Name: "Office", Key: secrets[0], Preset: provider.RemoteMagpiePreset, Chat: strings.TrimPrefix(remote.URL, "http://")})
 	if err != nil {

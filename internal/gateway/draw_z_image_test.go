@@ -71,7 +71,7 @@ func TestZImageRoutesByProvider(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "drawing", Name: "Drawing", Preset: c.preset, Chat: up.URL + "/compatible-mode/v1", Key: "test-key", Models: []string{"z-image-turbo"}}); err != nil {
 				t.Fatal(err)
 			}
-			code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"drawing/z-image-turbo","prompt":"一只纸船","size":"1024x1024"}`)
+			code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"drawing/z-image-turbo","prompt":"一只纸船","size":"1024x1024"}`)
 			mu.Lock()
 			defer mu.Unlock()
 			if code != http.StatusOK || len(imageURLs(t, raw)) != 1 {

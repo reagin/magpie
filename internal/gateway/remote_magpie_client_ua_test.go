@@ -63,7 +63,7 @@ func TestRemoteMagpieTakesClientsHeaders(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			there := New().Handler()
+			there := serverOf(t).Handler()
 			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == strings.Split(tc.path, "?")[0] {
 					mu.Lock()
@@ -91,7 +91,7 @@ func TestRemoteMagpieTakesClientsHeaders(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+TokenFor(tc.agent))
 			req.Header.Set(SessionHeader, "ses-ua")
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}

@@ -98,7 +98,7 @@ func TestClaudeDesktopCheckStaysOnServedChoice(t *testing.T) {
 		desktopPicked.Unlock()
 	}
 	t.Cleanup(func() { pick("") })
-	srv := New()
+	srv := serverOf(t)
 	send := func(body string) (int, string) {
 		t.Helper()
 		claude.got, mm.got, mistral.got, ogo.got = nil, nil, nil, nil
@@ -196,7 +196,7 @@ func TestClaudeDesktopMovedUnknownNamesTarget(t *testing.T) {
 	if err := os.WriteFile(desktopTiersPath(), []byte(`{"opus":"group/gone"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"claude-opus-5-5","max_tokens":1000,"tools":[{"name":"Bash","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("x-api-key", Token+"-claude-desktop")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh) Claude/2.7032.0 Chrome/140.0 Electron/38.0")

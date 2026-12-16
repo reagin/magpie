@@ -148,7 +148,7 @@ func guardTurn(t *testing.T, s *Server, conv, guards string) (id, text string) {
 
 // guardServer is a gateway the run's MCP calls reach.
 func guardServer(t *testing.T) *Server {
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	t.Cleanup(s.subscription.abortAll) // before srv.Close: a run's MCP call holds a request open

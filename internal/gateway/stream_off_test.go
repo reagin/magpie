@@ -124,7 +124,7 @@ func TestStreamOffAsksGeminiWhole(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	gemini := `{"contents":[{"role":"user","parts":[{"text":"ping"}]}]}`
 	chat := func(stream bool) string {
 		return `{"model":"relay/gemini-3-flash","stream":` + map[bool]string{true: "true", false: "false"}[stream] + `,"messages":[{"role":"user","content":"ping"}]}`
@@ -178,7 +178,7 @@ func TestStreamOffAsksChatWhole(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: up.URL + "/hang/v1", Models: []string{"m"}, StreamOff: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct{ name, path, body, end string }{
 		{"a Chat client's stream", "/v1/chat/completions", `{"model":"relay/m","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"ping"}]}`, "data: [DONE]"},
 		{"an Anthropic client's stream", "/v1/messages", `{"model":"relay/m","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"ping"}]}`, "message_stop"},

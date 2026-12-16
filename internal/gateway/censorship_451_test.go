@@ -31,7 +31,7 @@ func TestCensorshipBlocked451FailsOver(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := sendTo(s, "/v1/chat/completions", ask.body)
 			if code != 200 || !strings.Contains(body, "hello") || strings.Contains(body, "censorship") || a.n != 1 || b.n != 1 {
 				t.Fatalf("%s: %d %s (a %d, b %d)", ask.name, code, body, a.n, b.n)

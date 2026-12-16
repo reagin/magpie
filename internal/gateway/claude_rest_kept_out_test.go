@@ -155,7 +155,7 @@ func TestClaudeBridgeRefusalKeptOut(t *testing.T) {
 		t.Run("stream="+strconv.FormatBool(stream), func(t *testing.T) {
 			resets := time.Now().Add(49 * time.Hour).Truncate(time.Hour)
 			refusingClaude(t, resets)
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			body := `{"model":"claude/claude-sonnet-5","max_tokens":100,"stream":` + strconv.FormatBool(stream) + `,"messages":[{"role":"user","content":"hi"}]}`
 			done := make(chan struct{})

@@ -20,7 +20,7 @@ func TestGroupAskedByItsName(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "fast-pool", Name: "DS Flash", Members: []string{"a/deepseek-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) (int, string) {
 		t.Helper()
 		return postAs(t, s, "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)

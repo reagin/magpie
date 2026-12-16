@@ -89,7 +89,7 @@ func TestOwnProviderSearchesAreLogged(t *testing.T) {
 	searchesOn(t, provider.Responses, srv.URL)
 	save(t, provider.Provider{ID: "ds", Name: "DeepSeek", Key: "k", Anthropic: srv.URL + "/anthropic", Responses: srv.URL + "/v1", Models: []string{"deepseek-flash"}})
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	send := func(path, body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

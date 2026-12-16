@@ -87,7 +87,7 @@ func TestSearchCallsInTheirRequestsSession(t *testing.T) {
 				if backend == "glm" {
 					body = strings.ReplaceAll(body, "deep/m1", "glm/glm-4.6")
 				}
-				s := New()
+				s := serverOf(t)
 				r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 				r.RemoteAddr = "127.0.0.1:50000"
 				r.Header.Set("Authorization", "Bearer "+Token)
@@ -199,7 +199,7 @@ func TestSideCallSessionContextIsScoped(t *testing.T) {
 				t.Fatal("attribution changed session headers or affinity")
 			}
 			r.Header.Set(SessionHeader, "own-session")
-			s := New()
+			s := serverOf(t)
 			route := s.trace.beginFor(r, Route{Session: "own-session"})
 			if route.Session != "own-session" {
 				t.Errorf("explicit route session %q", route.Session)

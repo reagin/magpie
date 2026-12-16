@@ -70,7 +70,7 @@ func TestZenFreeAsOpenCode244(t *testing.T) {
 		raw  []byte
 	}
 	var got []seen
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		raw, _ := io.ReadAll(r.Body)
 		r.Body.Close()

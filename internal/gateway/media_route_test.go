@@ -94,7 +94,7 @@ func TestImageIsOnRouting(t *testing.T) {
 func TestFailedImageIsOnRouting(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"grok/grok-imagine-image","prompt":"REFUSED"}`)
 	if code != 400 {
 		t.Fatalf("%d %s", code, raw)
@@ -108,7 +108,7 @@ func TestFailedImageIsOnRouting(t *testing.T) {
 func TestVideoIsOnRoutingOnce(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"model":"grok/grok-imagine-video","prompt":"a kite sways"}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
@@ -132,7 +132,7 @@ func TestVideoIsOnRoutingOnce(t *testing.T) {
 func TestRefusedVideoIsOnRouting(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	code, _, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"model":"grok/grok-imagine-video","prompt":"TOOLONG"}`)
 	if code != 400 {
 		t.Fatalf("%d %s", code, raw)

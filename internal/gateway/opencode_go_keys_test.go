@@ -39,7 +39,7 @@ func TestOpenCodeGoKeysTakeOverAtUsageLimit(t *testing.T) {
 	t.Cleanup(func() { retryPause = pause })
 	var mu sync.Mutex
 	var seen []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Body != nil {
 			io.Copy(io.Discard, r.Body)

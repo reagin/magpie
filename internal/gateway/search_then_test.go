@@ -26,7 +26,7 @@ func TestPickedSearchersInTheirOrder(t *testing.T) {
 			if err := settings.Save(st); err != nil {
 				t.Fatal(err)
 			}
-			searchForGLM(t, New())
+			searchForGLM(t, serverOf(t))
 			if got := next.searches(); len(got) != 1 {
 				t.Fatalf("ds2 searched %q", got)
 			}
@@ -43,7 +43,7 @@ func TestPickedSearchersInTheirOrder(t *testing.T) {
 			if err := settings.Save(st); err != nil {
 				t.Fatal(err)
 			}
-			searchForGLM(t, New())
+			searchForGLM(t, serverOf(t))
 			if got := next.searches(); len(got) != 1 {
 				t.Fatalf("ds2, not named, searched %q", got)
 			}

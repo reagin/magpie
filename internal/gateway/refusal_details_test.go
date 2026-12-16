@@ -69,7 +69,7 @@ func TestRefusalCategoryOnTheTry(t *testing.T) {
 		Key: "k1", Keys: []provider.KeyAccount{{Key: "k2"}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/messages", `{"model":"a/m","stream":true,"max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from b") {
 		t.Fatalf("status %d: %s", code, body)

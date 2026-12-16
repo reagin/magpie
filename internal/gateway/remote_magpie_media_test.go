@@ -21,7 +21,7 @@ import (
 func TestRemoteMagpieMedia(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	if err := provider.Save(provider.Provider{ID: "office", Preset: provider.RemoteMagpiePreset, Chat: remote.URL, Key: "remote-key"}); err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func TestRemoteMagpieMedia(t *testing.T) {
 	if len(Drawers(*p)) == 0 || len(Videomakers(*p)) == 0 {
 		t.Fatal("remote image or video models weren't discovered")
 	}
-	s := New()
+	s := serverOf(t)
 	code, _, raw, _ := request(t, s, "POST", "/v1/images/generations", "application/json", `{"model":"office/grok/grok-imagine-image","prompt":"a kite"}`)
 	if code != 200 || !bytes.Contains(raw, []byte(`"b64_json"`)) {
 		t.Fatalf("image: %d %s", code, raw)
@@ -117,7 +117,7 @@ func TestRemoteMagpieVideoContentCaller(t *testing.T) {
 	req.Header.Set("User-Agent", "pi/1.0")
 	req.Header.Set(SessionHeader, "video-session")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || rec.Body.String() != "fake-mp4-bytes" {
 		t.Fatalf("video content: %d %s", rec.Code, rec.Body.String())
 	}

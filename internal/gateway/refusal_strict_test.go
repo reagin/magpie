@@ -181,7 +181,7 @@ func TestStrictConversationRefusedGoesToTheOthers(t *testing.T) {
 					t.Run(name, func(t *testing.T) {
 						fresh(t)
 						ms := refusedGroup(t, proto, routing, provider.AffinityStrict)
-						s := New()
+						s := serverOf(t)
 						c := &conversation{s: s, proto: proto, stream: stream}
 						if code, out := c.next("hi"); code != http.StatusOK {
 							t.Fatalf("first turn: %d %s", code, out)
@@ -220,7 +220,7 @@ func TestStrictConversationRefusedGoesToTheOthers(t *testing.T) {
 func TestStrictConversationRefusedByEveryMember(t *testing.T) {
 	fresh(t)
 	ms := refusedGroup(t, provider.Chat, provider.Ordered, provider.AffinityStrict)
-	s := New()
+	s := serverOf(t)
 	c := &conversation{s: s, proto: provider.Chat}
 	if code, out := c.next("hi"); code != http.StatusOK {
 		t.Fatalf("first turn: %d %s", code, out)
@@ -260,7 +260,7 @@ func TestStrictConversationKeptPastItsOwnFailures(t *testing.T) {
 				refusalRetries(t, tc.retries)
 			}
 			ms := refusedGroup(t, provider.Chat, provider.Ordered, provider.AffinityStrict)
-			s := New()
+			s := serverOf(t)
 			c := &conversation{s: s, proto: provider.Chat}
 			if code, out := c.next("hi"); code != http.StatusOK {
 				t.Fatalf("first turn: %d %s", code, out)
@@ -291,7 +291,7 @@ func TestAnotherMagpiesRefusalFailsOver(t *testing.T) {
 				fresh(t)
 				ms := refusedGroup(t, proto, provider.Ordered, "")
 				ms["a"].set(sayMagpie)
-				s := New()
+				s := serverOf(t)
 				c := &conversation{s: s, proto: proto, stream: stream}
 				code, out := c.next("the words it refuses")
 				r := lastRoute(s)

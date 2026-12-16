@@ -56,7 +56,7 @@ func listHeld(t *testing.T, url, wait, tag string) string {
 // answered the list.
 func TestModelsListConditional(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	defer srv.Close()
 
 	_, tag, plain := listAsk(t, srv.URL, "", "")
@@ -103,7 +103,7 @@ func TestModelsListConditional(t *testing.T) {
 // (clyzhicore), and only a wait's answer says how long it held.
 func TestModelsWaitTagged(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	defer srv.Close()
 
 	code, plainTag, plain := listAsk(t, srv.URL, "", "")
@@ -137,7 +137,7 @@ func TestModelsWaitTagged(t *testing.T) {
 // once, not at the end of its wait.
 func TestModelsWaitAnswersAChange(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	defer srv.Close()
 	_, tag, _ := listAsk(t, srv.URL, "1", "")
 
@@ -164,7 +164,7 @@ func TestModelsWaitAnswersAChange(t *testing.T) {
 // tag and asks the next gateway.
 func TestModelsWaitEndsWithTheGateway(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 	_, tag, _ := listAsk(t, srv.URL, "1", "")
@@ -190,7 +190,7 @@ func TestModelsWaitGuardedAsTheList(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	setup(t, provider.Chat, &fake{t: t})
 	newCaller(t, "LAN client")
-	h := New().Front()
+	h := serverOf(t).Front()
 	ask := func(remote, origin string, wait bool) (int, string) {
 		r := httptest.NewRequest("GET", "/v1/models", nil)
 		r.RemoteAddr = remote
@@ -233,7 +233,7 @@ func TestModelsWaitGuardedAsTheList(t *testing.T) {
 // X: a magpie behind Cloudflare was asked for /v1/models once a second).
 func TestModelsWaitNamedByAWeakTag(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	defer srv.Close()
 	_, tag, _ := listAsk(t, srv.URL, "1", "")
 

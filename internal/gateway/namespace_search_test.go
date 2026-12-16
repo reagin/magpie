@@ -63,7 +63,7 @@ func TestNamespacedCallKeepsArgsWhenSearchTakesOver(t *testing.T) {
 				 "required":["task_name","message"],"additionalProperties":false}}]},
 			{"type":"web_search"}],"tool_choice":"auto"}`
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("stream %v: %d %s", stream, rec.Code, rec.Body.String())
 		}

@@ -64,7 +64,7 @@ func TestRelaySealedMessageNamedSealed(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "cpa", Name: "CPA", Key: "k", Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, stream := range []bool{true, false} {
 		body := `{"model":"cpa/gpt-6-astra","stream":` + map[bool]string{true: "true", false: "false"}[stream] + `,` + codexSendTools + `,"input":[` + plainTask + `]}`
 		rec := httptest.NewRecorder()

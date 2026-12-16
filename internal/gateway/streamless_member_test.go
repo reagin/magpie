@@ -34,7 +34,7 @@ func TestStreamlessMemberIsAskedOnce(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"group/g","max_tokens":50,`+c.query+`"messages":[{"role":"user","content":"hi"}]}`))
 			s.Handler().ServeHTTP(rec, req)
@@ -63,7 +63,7 @@ func TestStreamlessMemberHandsOnToTheNextMember(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"group/g","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 	s.Handler().ServeHTTP(rec, req)

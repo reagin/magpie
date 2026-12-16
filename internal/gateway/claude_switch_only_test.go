@@ -15,7 +15,7 @@ import (
 // unticked, it is served again.
 func TestClaudeKeptToClaudeCodeServesNothing(t *testing.T) {
 	claudeMadeFirst(t, false)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	calls := filepath.Join(t.TempDir(), "calls")
 	claudeRefuses(t, calls, "tok-none") // no account refused

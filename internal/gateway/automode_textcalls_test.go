@@ -49,7 +49,7 @@ func TestAutoModeReviewedReplyMakesNoCall(t *testing.T) {
 	}
 
 	f.reply, f.ctype = reviewedTextReply(reviewed), ""
-	rec := askReview(t, New(), "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
+	rec := askReview(t, serverOf(t), "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -64,7 +64,7 @@ func TestAutoModeReviewedReplyMakesNoCall(t *testing.T) {
 		"content":     []any{map[string]any{"type": "text", "text": "I'd run it like this: " + writtenBash}},
 		"stop_reason": "end_turn", "safeguard_results": json.RawMessage(reviewed), "usage": map[string]any{"input_tokens": 7, "output_tokens": 20}})
 	f.reply, f.ctype = string(whole), "application/json"
-	rec = askReview(t, New(), "/v1/messages?beta=true", strings.Replace(reviewAsk("ant/claude-sonnet-5"), `"stream":true`, `"stream":false`, 1))
+	rec = askReview(t, serverOf(t), "/v1/messages?beta=true", strings.Replace(reviewAsk("ant/claude-sonnet-5"), `"stream":true`, `"stream":false`, 1))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -84,7 +84,7 @@ func TestAutoModeReviewedReplyMakesNoCall(t *testing.T) {
 
 	// no review: the written call is made, as for any relayed reply
 	f.reply, f.ctype = reviewedTextReply(""), ""
-	rec = askReview(t, New(), "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
+	rec = askReview(t, serverOf(t), "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
 	if raw := rec.Body.String(); !strings.Contains(raw, `"tool_use"`) || !strings.Contains(raw, `"stop_reason":"tool_use"`) {
 		t.Errorf("unreviewed stream had no call made:\n%s", raw)
 	}

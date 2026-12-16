@@ -82,7 +82,7 @@ func TestStreamedReasoningWithoutCount(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			s.Handler().ServeHTTP(w, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 			if w.Code != 200 {
 				t.Fatalf("%d %s", w.Code, w.Body)

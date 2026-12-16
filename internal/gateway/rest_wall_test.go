@@ -23,7 +23,7 @@ func TestRestsKeepTheWallClock(t *testing.T) {
 		t.Fatal("time.Now() carries no monotonic reading here: the test proves nothing")
 	}
 	codexSignedIn(t)
-	s := New()
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "me@example.com"}}, model: "gpt-6-astra", rest: "codex@me@example.com"}
 
 	quota := []byte(`{"error":{"message":"usage exceeds frequency limit, your usage will reset at ` +

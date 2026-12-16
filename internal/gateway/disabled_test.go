@@ -235,7 +235,7 @@ func TestDisabledCodexModels(t *testing.T) {
 	if err := provider.DisableModels("gpt-6-astra"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexAsks(s, "gpt-5.5", "collab_spawn", sealedTaskFernet)
 	if rec.Code != 200 {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -267,7 +267,7 @@ func TestDisabledCodexModelsListed(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", codex.Path+"/models?client_version=0.159.2", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var l struct {
 			Models []map[string]any `json:"models"`
 		}

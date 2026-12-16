@@ -22,7 +22,7 @@ func TestStreamedEmptyFunctionCallLeftOut(t *testing.T) {
 		`data: [DONE]`)
 	a := &scripted{replies: []reply{{200, "text/event-stream", wire}}}
 	serveOn(t, "a", "ka", []string{"m"}, a)
-	s := New()
+	s := serverOf(t)
 	ask := `{"model":"m","stream":true,"messages":[{"role":"user","content":"说声你好，别调工具"}],"tools":[{"type":"function","function":{"name":"get_weather","description":"查天气","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}],"max_tokens":100}`
 	code, body := postAs(t, s, "", ask)
 	if code != 200 || !strings.Contains(body, "你好！") {
@@ -48,7 +48,7 @@ func TestStreamedNamedFunctionCallKept(t *testing.T) {
 		`data: [DONE]`)
 	a := &scripted{replies: []reply{{200, "text/event-stream", wire}}}
 	serveOn(t, "a", "ka", []string{"m"}, a)
-	s := New()
+	s := serverOf(t)
 	ask := `{"model":"m","stream":true,"messages":[{"role":"user","content":"weather?"}],"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]}`
 	code, body := postAs(t, s, "", ask)
 	if code != 200 {

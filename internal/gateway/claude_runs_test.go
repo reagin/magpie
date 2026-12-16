@@ -211,7 +211,7 @@ func TestClaudeRunsShowTheScreen(t *testing.T) {
 		"│ > key " + token + " │",
 		"╰───────────────────╯",
 	}
-	s := New()
+	s := serverOf(t)
 	b := s.subscription
 	tui := func(token string, answer bool, started time.Time) {
 		input, stdin := io.Pipe()

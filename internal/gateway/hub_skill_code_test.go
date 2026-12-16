@@ -50,7 +50,7 @@ func skillCodeHub(t *testing.T, skills []mcpserver.HubSkill) (*skillHub, func(ar
 	})
 	sh := &skillHub{fakeHub: f, skills: map[string][]mcpserver.HubSkill{"opencode": skills}}
 	withHub(t, sh)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	return sh, func(args map[string]any) mcpReply {
 		b, _ := json.Marshal(args)
 		return readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubCodeTool, string(b))))
@@ -74,7 +74,7 @@ func TestHubCodeRunsSkills(t *testing.T) {
 		{Name: "weekly-report", About: "This week's merged PRs. args: {repo}", Code: report},
 		{Name: "broken", Code: "return 1"},
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	var desc string
 	var listed struct {
 		Result struct {

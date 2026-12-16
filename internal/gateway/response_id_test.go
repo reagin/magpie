@@ -129,7 +129,7 @@ func TestGatewayPersistsTranslatedClientResponseID(t *testing.T) {
 			}
 			body := `{"model":"fake/model","input":"hi","stream":` + map[bool]string{true: "true", false: "false"}[stream] + `}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -162,7 +162,7 @@ func TestGatewayPersistsTranslatedMessageID(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 			req.Header.Set("anthropic-version", "2023-06-01")
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -184,7 +184,7 @@ func TestPluginPersistsTranslatedMessageID(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("anthropic-version", "2023-06-01")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
@@ -215,7 +215,7 @@ func TestDoneRouteKeepsTheClientResponseID(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := `{"model":"fake/model","input":"hi","stream":` + map[bool]string{true: "true", false: "false"}[stream] + `}`
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 			if rec.Code != 200 {

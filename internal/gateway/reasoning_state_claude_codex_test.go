@@ -135,7 +135,7 @@ func TestCodexToolLoopGivesClaudeItsThinkingBack(t *testing.T) {
 		if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Anthropic: srv.URL, Models: []string{"claude-sonnet-4-5"}}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		user := `{"type":"message","role":"user","content":[{"type":"input_text","text":"What is here?"}]}`
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexLoopAsk(stream, "["+user+"]"))))
@@ -223,7 +223,7 @@ func TestClaudeBlocksNeverGoToAResponsesAPI(t *testing.T) {
 	u := &relayUpstream{}
 	saveRelay(t, u)
 	body := `{"model":"relay/gpt-5.4","stream":true,"store":false,"include":["reasoning.encrypted_content"],"input":[` + claudeConversation() + `]}`
-	if rec := codexPostTo(New(), body); rec.Code != 200 {
+	if rec := codexPostTo(serverOf(t), body); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	asked := u.asked()

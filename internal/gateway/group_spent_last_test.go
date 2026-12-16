@@ -85,7 +85,7 @@ func TestGroupLastMemberSpentGoesBackToEarlier(t *testing.T) {
 				t.Fatal(err)
 			}
 			refusalGroup(t, "xai/m", "codex/gpt-5.5")
-			s := New()
+			s := serverOf(t)
 			ask := func() (int, string) {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexAsk))
@@ -187,7 +187,7 @@ func TestGroupRelayBlipDoesNotEndOnSpentLast(t *testing.T) {
 					t.Fatal(err)
 				}
 				refusalGroup(t, "xai/m", "codex/gpt-5.5")
-				s := New()
+				s := serverOf(t)
 				for turn := range 4 {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexAsk))
@@ -256,7 +256,7 @@ func TestGroupSpentLastAccountRests(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"xai/m", "codex/gpt-5.5"}, Routing: provider.Ordered, Patience: provider.PatienceOff}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for turn := range 5 {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexAsk))

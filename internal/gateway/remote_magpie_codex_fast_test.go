@@ -19,7 +19,7 @@ import (
 // in TestRemoteMagpieOffersUltrafast.
 func TestRemoteMagpieOffersCodexTiers(t *testing.T) {
 	tierAccounts(t, nil, nil)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	remote := httptest.NewServer(h)
 	t.Cleanup(remote.Close)
 

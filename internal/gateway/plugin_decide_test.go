@@ -80,7 +80,7 @@ func TestPluginServesSystemOne(t *testing.T) {
 	if !offered(pid + "/fake-1") {
 		t.Error("fake-1 isn't offered to agents")
 	}
-	s := New()
+	s := serverOf(t)
 	if code, out := postAs(t, s, "", `{"model":"`+pid+`/fake-1","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(out, "from the plugin") {
 		t.Fatalf("chat: %d %s", code, out)
 	}

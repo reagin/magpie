@@ -17,7 +17,7 @@ import (
 func TestAnthropicUpstreamTakesAnotherVendorsCallIDs(t *testing.T) {
 	f := &fake{t: t, ctype: "application/json", reply: `{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`}
 	setup(t, provider.Anthropic, f)
-	codexPostTo(New(), `{"model":"fake/m1","input":[
+	codexPostTo(serverOf(t), `{"model":"fake/m1","input":[
 	  {"type":"message","role":"user","content":[{"type":"input_text","text":"list files"}]},
 	  {"type":"function_call","call_id":"`+devinRawID+`","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
 	  {"type":"function_call_output","call_id":"`+devinRawID+`","output":"main.go"},

@@ -88,7 +88,7 @@ func TestWorkBuddySessionThroughGateway(t *testing.T) {
 	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	handler := lanGuard(s.Handler())
 	send := func(model, session, turn, message string) Route {
 		t.Helper()

@@ -122,7 +122,7 @@ func TestUnsupportedInputItemTranslated(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func(model string) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(subagentTurn, model, stream))))

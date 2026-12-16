@@ -29,7 +29,7 @@ func TestClaudeDesktopMoveSaysWhy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	send := func(body string) *Route {
 		t.Helper()

@@ -88,7 +88,7 @@ func codexTurnOn(t *testing.T, thread string, stream bool) (int, http.Header, st
 		req.Header.Set("x-client-request-id", thread)
 		req.Header.Set("session-id", thread)
 	}
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Result().Header, rec.Body.String()
 }
 
@@ -182,7 +182,7 @@ func TestReasoningIncludedLearnedFromReply(t *testing.T) {
 		t.Fatal("all_turns again didn't bring the header back")
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"input":"hi"}`)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"fake/m1","stream":true,"input":"hi"}`)))
 	if rec.Code != 200 || rec.Result().Header.Get("X-Reasoning-Included") != "" {
 		t.Fatalf("a request that isn't Codex's was told x-reasoning-included (%d)", rec.Code)
 	}
@@ -214,7 +214,7 @@ func TestReasoningIncludedNotOnChatGPT(t *testing.T) {
 		req.Header.Set("chatgpt-account-id", "acct-1")
 		req.Header.Set("User-Agent", "codex_cli_rs/0.177.1")
 		req.Header.Set("thread-id", "thread-c")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

@@ -106,7 +106,7 @@ func TestAccessProgramsGoToOpenAIAlone(t *testing.T) {
 		Anthropic: "https://messages.test", Models: []string{"glm-5.3"}}, "anthropic")
 
 	up := &programsUpstream{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 	codex := http.Header{"User-Agent": {"codex_cli_rs/0.150.0 (Mac OS 26.2.0; arm64)"}, "Originator": {"codex_cli_rs"}}
 

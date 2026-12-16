@@ -77,7 +77,7 @@ func TestAgentGoneMidRequestLeavesNothingInFlight(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Anthropic: up.URL}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			gw := httptest.NewServer(s.Handler())
 			t.Cleanup(gw.Close)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -122,7 +122,7 @@ func TestAgentGoneMidRequestLeavesNothingInFlight(t *testing.T) {
 // over as failed, and the panic goes on to net/http as before.
 func TestPanicEndsTheRequestsRoutes(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	var ids []int64
 	h := s.counted(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// the request's own route, with a try out at the vendor, and one

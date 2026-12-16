@@ -38,7 +38,7 @@ func TestSearchAPIAtItsOwnBaseURL(t *testing.T) {
 		io.WriteString(w, `{"results":[{"title":"Go downloads","url":"https://go.dev/dl/","content":"Go 1.27.1"}]}`)
 	}))
 	t.Cleanup(own.Close)
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		vendor, key string
 		want        got
@@ -94,7 +94,7 @@ func TestSearchKeyStaysAtItsBaseURL(t *testing.T) {
 		http.Redirect(w, r, away+r.URL.Path, http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(own.Close)
-	s := New()
+	s := serverOf(t)
 	for _, vendor := range []string{"exa", "brave", "tavily"} {
 		a := provider.SearchAPI{Vendor: vendor, Key: vendor + "-secret", URL: own.URL}
 		_, err := s.askSearchAPIKeys(context.Background(), a, "q")
@@ -130,7 +130,7 @@ func TestSearchAPIBaseURLWithItsPath(t *testing.T) {
 		io.WriteString(w, `{}`)
 	}))
 	t.Cleanup(own.Close)
-	s := New()
+	s := serverOf(t)
 	for _, v := range provider.SearchVendors {
 		if len(v.Paths) == 0 {
 			t.Fatalf("%s says no path", v.ID)

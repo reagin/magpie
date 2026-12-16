@@ -39,7 +39,7 @@ func TestAddedProvidersRetrievalModelsListed(t *testing.T) {
 	}))
 	defer up.Close()
 	saveFetched(t, provider.Provider{ID: "sf", Name: "SiliconFlow", Chat: up.URL + "/v1", Key: "k", Models: []string{"deepseek-ai/DeepSeek-V3"}})
-	s := New()
+	s := serverOf(t)
 
 	list := func(q, ua string) (int, map[string]string) {
 		t.Helper()
@@ -177,7 +177,7 @@ func TestEmbeddingModelsFollowGoogleKeyProtocol(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			code, _, raw := asKey(t, h, "", "GET", "/v1/models?kind=embedding", "")
 			if code != http.StatusOK || strings.Contains(string(raw), `"id":"`+model+`"`) != tc.listed {
 				t.Errorf("GET embedding models (want %s listed = %t): %d %s", model, tc.listed, code, raw)
@@ -224,7 +224,7 @@ func TestEmbeddingsDeclineAResponsesKeyWithoutItsEndpoint(t *testing.T) {
 	t.Cleanup(up.Close)
 	saveFetched(t, provider.Provider{ID: "relay", Name: "Relay", Chat: up.URL + "/v1", Key: "test-key", KeyProtocol: provider.Responses})
 	const model = "relay/text-embedding-3-small"
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, _, listed := asKey(t, h, "", http.MethodGet, "/v1/models?kind=embedding", "")
 	if code != http.StatusOK || strings.Contains(string(listed), model) {
 		t.Fatalf("model listing %d: %s", code, listed)

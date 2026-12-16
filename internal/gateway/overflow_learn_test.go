@@ -28,7 +28,7 @@ func TestOverflowRefusedOnceIsAskedLast(t *testing.T) {
 		Rules: []provider.Rule{{Use: "a/m", Tokens: 1}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	// the conversation as it grew: its first user message, which a ruled
 	// group keeps the conversation by (firstWords), and the turns since
 	body := `{"model":"group/g","messages":[{"role":"user","content":"say something about this"},{"role":"assistant","content":"what about it"},{"role":"user","content":"all of what follows, at length"}]}`
@@ -88,7 +88,7 @@ func TestOverflowRefusedOnceIsAskedLast(t *testing.T) {
 // what is remembered while it is written.
 func TestOverflowMemoryReadWhileNoted(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	cs := []candidate{{p: provider.Provider{ID: "a"}, model: "m"}, {p: provider.Provider{ID: "b"}, model: "m"}}
 	pl := planned{order: make([]Weighed, len(cs))}
 	done := make(chan struct{})

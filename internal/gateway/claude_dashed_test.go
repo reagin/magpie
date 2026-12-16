@@ -34,7 +34,7 @@ func TestClaudeDashedIDsReachTheDottedModel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(path, model string) *httptest.ResponseRecorder {
 		body := `{"model":"` + model + `","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))

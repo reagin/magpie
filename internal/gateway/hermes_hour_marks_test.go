@@ -20,7 +20,7 @@ func TestHermesHourMarksReachTheVendor(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"claude-sonnet-5"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	hour := `{"type":"ephemeral","ttl":"1h"}`
 	code, body := postTo(t, srv, "/v1/messages", `{"model":"fake/claude-sonnet-5","max_tokens":64,"stream":false,
 	  "system":[{"type":"text","text":"You are Hermes Agent.","cache_control":`+hour+`}],

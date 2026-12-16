@@ -138,7 +138,7 @@ func TestRetryAfterCapBoundsTheVendorsOwn(t *testing.T) {
 			if tc.cap > 0 {
 				capRetryAfterOn(t, tc.cap)
 			}
-			rec := postDead(t, New())
+			rec := postDead(t, serverOf(t))
 			if rec.Code != http.StatusTooManyRequests {
 				t.Fatalf("status %d %s", rec.Code, rec.Body)
 			}

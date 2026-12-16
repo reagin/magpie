@@ -40,7 +40,7 @@ func TestClaudeSubscriptionReplySaysTheAllowance(t *testing.T) {
 	}
 	ask := func(name, owner string, stream bool, lines []string) *httptest.ResponseRecorder {
 		t.Helper()
-		s := New()
+		s := serverOf(t)
 		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 			run := &subscriptionRun{bridge: s.subscription, token: "hud", pending: map[string]chan claude.MCPToolResult{}}
 			run.owner.Store(&owner)
@@ -124,7 +124,7 @@ done
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()

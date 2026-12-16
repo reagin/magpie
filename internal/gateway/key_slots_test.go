@@ -47,7 +47,7 @@ var keySlotGets = []string{"GET /v1/realtime", "GET /realtime"}
 // keySlotRoutes names only routes the router has.
 func TestKeySlotEveryRoute(t *testing.T) {
 	fresh(t)
-	mux := New().routes()
+	mux := serverOf(t).routes()
 	for _, p := range mux.patterns {
 		_, held := keySlotRoutes[p]
 		free := slices.Contains(keySlotFree, p) || strings.HasPrefix(p, "GET ") && !slices.Contains(keySlotGets, p) || strings.HasPrefix(p, "OPTIONS ")
@@ -103,7 +103,7 @@ func TestKeyConcurrency(t *testing.T) {
 	keys, secrets := newCaller(t, "Team", "Other")
 	team, other := keys[0], keys[1]
 	keyCap(t, team.ID, 2)
-	s := New()
+	s := serverOf(t)
 	gw := lanServer(t, s)
 	t.Cleanup(func() { close(v.quit) })
 
@@ -217,7 +217,7 @@ func TestKeyConcurrencyKeepsStreamAlive(t *testing.T) {
 	}
 	keys, secrets := newCaller(t, "Team")
 	keyCap(t, keys[0].ID, 1)
-	s := New()
+	s := serverOf(t)
 	gw := lanServer(t, s)
 	t.Cleanup(func() { close(v.quit) })
 	post := func(tag string) *http.Response {
@@ -289,7 +289,7 @@ func TestKeyConcurrencyEager(t *testing.T) {
 		mu.Unlock()
 		<-gate(tag)
 	})
-	s := New()
+	s := serverOf(t)
 	h := s.keySlots(mux, mux)
 	parent := access.Identity{KeyID: "p", KeyName: "Parent", MaxConcurrency: 1}
 	child := access.Identity{KeyID: "c", KeyName: "Child", Issuer: &parent}

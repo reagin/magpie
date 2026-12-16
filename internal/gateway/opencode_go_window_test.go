@@ -52,7 +52,7 @@ func goWindowServer(t *testing.T, goWord bool, caps map[string]float64) (*Server
 	}
 	var mu sync.Mutex
 	var reached []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
@@ -134,7 +134,7 @@ func TestOpenCodeGoFreeRefusalRestsItself(t *testing.T) {
 	if !p.FreeBesidePaid("hy4-flash-free") {
 		t.Fatal("hy4-flash-free not free beside paid")
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 429, Header: http.Header{"Content-Type": {"application/json"}},
 			Body: io.NopCloser(strings.NewReader(goWeekly))}, nil
@@ -242,7 +242,7 @@ func TestOpenCodeGoFreeRateLimitLeavesPaid(t *testing.T) {
 			}
 			var mu sync.Mutex
 			var reached []string
-			s := New()
+			s := serverOf(t)
 			s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 				b, _ := io.ReadAll(r.Body)
 				r.Body.Close()

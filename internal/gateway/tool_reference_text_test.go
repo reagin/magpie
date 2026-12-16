@@ -87,7 +87,7 @@ func TestToolReferenceRefusedGoesAsText(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(path, body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -187,7 +187,7 @@ func TestToolReferenceNamedOtherwiseLearnsNothing(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Anthropic: srv.URL, Models: []string{"deepseek-v4.1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(toolSearchTurn("relay/deepseek-v4.1"))))
 	if rec.Code != 400 || len(ds.sent()) != 1 || !s.fits("relay", wire.ShapeRefs, provider.Anthropic) {

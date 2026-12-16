@@ -144,7 +144,7 @@ func TestModelScopeModelNotOnResponsesGoesToChat(t *testing.T) {
 		Chat: srv.URL + "/v1", Responses: srv.URL + "/v1", Models: []string{"Qwen/Qwen-Chat-Only"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func() {
 		t.Helper()
 		rec := httptest.NewRecorder()

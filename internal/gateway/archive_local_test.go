@@ -23,7 +23,7 @@ func TestArchiveOnThisComputer(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
-	s := New()
+	s := serverOf(t)
 	rec := archivePost(t, s)
 	id := rec.Header().Get(ArchiveHeader)
 	c := s.Recent()[0]

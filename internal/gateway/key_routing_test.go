@@ -39,7 +39,7 @@ func TestKeyGroupRouting(t *testing.T) {
 	if _, err := access.Update("routing-key", access.Change{Key: keys[0].ID, Routing: provider.FreeFirst}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	first := func(path, secret, body string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()

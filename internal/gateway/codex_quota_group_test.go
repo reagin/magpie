@@ -75,7 +75,7 @@ func TestCodexSpentMovesToNextGroupMember(t *testing.T) {
 				grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}}}
 				scriptedOn(t, "xai", provider.Chat, grok)
 				refusalGroup(t, "codex/gpt-5.5", "xai/m")
-				s := New()
+				s := serverOf(t)
 				rec := codexOn(s, path, codexAsk)
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") || len(tried) != 1 || grok.n != 1 {
 					t.Fatalf("status %d: %s (codex %v, grok %d)", rec.Code, rec.Body.String(), tried, grok.n)
@@ -126,7 +126,7 @@ func TestCodexSpentMovesToGrokWithSealedReasoning(t *testing.T) {
 					t.Fatal(err)
 				}
 				refusalGroup(t, "codex/gpt-5.5", "grok1/grok-4")
-				s := New()
+				s := serverOf(t)
 				in := `{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]},` +
 					`{"type":"reasoning","id":"rs_o","summary":[],"content":null,"encrypted_content":"sealed-by-openai"},` +
 					`{"type":"function_call","call_id":"c1","name":"shell","arguments":"{}"},{"type":"function_call_output","call_id":"c1","output":"ok"}`
@@ -170,7 +170,7 @@ func TestCodexSpentGrokBusyIsAskedAgain(t *testing.T) {
 		grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}, {503, "", `{"error":{"message":"upstream busy"}}`}, {200, "text/event-stream", grokAnswer}}}
 		scriptedOn(t, "xai", provider.Chat, grok)
 		refusalGroup(t, "codex/gpt-5.5", "xai/m")
-		s := New()
+		s := serverOf(t)
 		for turn := range 2 {
 			rec := codexOn(s, codex.Path+"/responses", codexAsk)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
@@ -196,7 +196,7 @@ func TestCodexSpentGrokFailingIsTold(t *testing.T) {
 		grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}, {503, "", `{"error":{"message":"upstream busy"}}`}}}
 		scriptedOn(t, "xai", provider.Chat, grok)
 		refusalGroup(t, "codex/gpt-5.5", "xai/m")
-		s := New()
+		s := serverOf(t)
 		if rec := codexOn(s, codex.Path+"/responses", codexAsk); rec.Code != 200 {
 			t.Fatalf("first turn %d: %s", rec.Code, rec.Body.String())
 		}

@@ -48,7 +48,7 @@ func TestDeepSeekAnthropicEffortInOutputConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)

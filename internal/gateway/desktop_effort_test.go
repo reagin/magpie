@@ -108,7 +108,7 @@ func TestClaudeDesktopEffortIDs(t *testing.T) {
 	// plain alias instead (TestClaudeDesktopOldBuildModels)
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Claude/2.7032.0 Chrome/140.0.0.0 Electron/37.2.0 Safari/537.36")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var list struct {
 		Data []struct {
 			ID string `json:"id"`
@@ -162,7 +162,7 @@ func TestClaudeDesktopEffortReachesModel(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("x-api-key", Token+"-claude-desktop")
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", c.asked, rec.Code, rec.Body)
 		}
@@ -209,7 +209,7 @@ func TestClaudeDesktopDottedClaudeReachesItsModel(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("x-api-key", Token+"-claude-desktop")
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", asked, rec.Code, rec.Body)
 		}

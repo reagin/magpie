@@ -358,7 +358,7 @@ func TestNewConversationsInOneFolderAreRoutedApart(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("aff")
-	s := New()
+	s := serverOf(t)
 	routed := func(path, body string) string {
 		if code, out := postTo(t, s, path, body); code != http.StatusOK {
 			t.Fatalf("%d %s", code, out)

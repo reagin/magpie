@@ -28,7 +28,7 @@ func TestStatuslineAsksNoWholes(t *testing.T) {
 		reckoned.Add(1)
 		return qs
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, c := range []struct {
 		path  string
 		holds bool

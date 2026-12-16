@@ -68,7 +68,7 @@ func TestMaskedToolArgsSplitAroundPing(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true, RedactPersonal: true}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	body := `{"model":"fixture/m1","stream":true,"max_tokens":256,
 	 "tools":[{"name":"Write","description":"write a file","input_schema":{"type":"object","properties":{"content":{"type":"string"}}}}],

@@ -37,7 +37,7 @@ func TestDashScopeWholeAskedStreamed(t *testing.T) {
 		Preset: "qwen-token-plan", Chat: up.URL + "/compatible-mode/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := postTo(t, srv, "/v1/chat/completions", `{"model":"m1","stream":false,"temperature":0,"max_tokens":2048,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 {
 		t.Fatalf("%d: %s", code, body)
@@ -59,7 +59,7 @@ func TestDashScopeWholeAskedStreamed(t *testing.T) {
 	// another vendor's request for one body goes as it was asked
 	f2 := &fake{t: t, reply: chatWholeOK, ctype: "application/json"}
 	setup(t, provider.Chat, f2)
-	code, body = postTo(t, New(), "/v1/chat/completions", `{"model":"m1","stream":false,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body = postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"m1","stream":false,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || strings.Contains(string(f2.got), `"stream":true`) {
 		t.Fatalf("%d, asked %s: %s", code, f2.got, body)
 	}

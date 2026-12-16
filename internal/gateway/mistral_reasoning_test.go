@@ -79,7 +79,7 @@ func TestMistralReasoningAsThinking(t *testing.T) {
 		Preset: "mistral", Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	// the issue's request
 	code, body := postTo(t, srv, "/v1/chat/completions", `{"model":"m1","stream":false,"messages":[
         {"role":"user","content":"Is 91 prime?"},
@@ -115,7 +115,7 @@ func TestMistralReasoningAsThinking(t *testing.T) {
 func TestMessageReasoningRefused(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json"}
 	setup(t, provider.Chat, f)
-	srv := New()
+	srv := serverOf(t)
 	req := `{"model":"m1","stream":false,"messages":[{"role":"user","content":"Read note.txt."},` +
 		`{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read","arguments":"{}"}}],"reasoning_content":"Let me read it."},` +
 		`{"role":"tool","tool_call_id":"call_1","content":"secret: magpie"}]}`
@@ -154,7 +154,7 @@ func TestTranslatedReasoningAsThinkingForMistral(t *testing.T) {
 	}
 	// the issue's request: a reasoning item before the call its thinking
 	// was of, the call answered
-	code, body := postTo(t, New(), "/v1/responses", `{"model":"fake/deepseek-v4-1-flash-1017","stream":false,"max_output_tokens":40,
+	code, body := postTo(t, serverOf(t), "/v1/responses", `{"model":"fake/deepseek-v4-1-flash-1017","stream":false,"max_output_tokens":40,
 		"tools":[{"type":"function","name":"read_file","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}],
 		"input":[
 			{"type":"message","role":"user","content":[{"type":"input_text","text":"Read note.txt and tell me the word."}]},
@@ -206,7 +206,7 @@ func TestTranslatedToolTurnWithoutReasoningForMistral(t *testing.T) {
 		Preset: "mistral", Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postTo(t, New(), "/v1/responses", `{"model":"fake/deepseek-v4-1-flash-1017","stream":false,"max_output_tokens":40,
+	code, body := postTo(t, serverOf(t), "/v1/responses", `{"model":"fake/deepseek-v4-1-flash-1017","stream":false,"max_output_tokens":40,
 		"tools":[{"type":"function","name":"read_file","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}],
 		"input":[
 			{"type":"message","role":"user","content":[{"type":"input_text","text":"Read note.txt and tell me the word."}]},

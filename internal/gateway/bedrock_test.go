@@ -194,7 +194,7 @@ func TestBedrockBetas(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(body))

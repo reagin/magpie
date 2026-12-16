@@ -28,7 +28,7 @@ func TestClaudeCodeBodyReachesRelayAsSent(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(body))
 		req.Header.Set("User-Agent", "claude-cli/2.1.284 (external, cli)")
 		req.Header.Set("Authorization", "Bearer "+Token)
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

@@ -151,7 +151,7 @@ func TestDshResponsesReachChatVendor(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer magpie")
 	req.Header.Set("User-Agent", "deepseek-harness/0.2.0")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.Contains(body, "response.output_text.delta") || !strings.Contains(body, "a cat") || !strings.Contains(body, "response.completed") {
 		t.Fatalf("reply: %d %s", rec.Code, body)

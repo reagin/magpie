@@ -31,7 +31,7 @@ func TestClaudeDesktopAuxiliaryModel(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("x-api-key", key)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body)
 		}
@@ -59,7 +59,7 @@ func TestClaudeDesktopAuxiliaryModel(t *testing.T) {
 	f.got = nil
 	chat := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"claude-sonnet-5-thinking","max_tokens":32000,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 	chat.Header.Set("x-api-key", desktop)
-	New().Handler().ServeHTTP(httptest.NewRecorder(), chat)
+	serverOf(t).Handler().ServeHTTP(httptest.NewRecorder(), chat)
 	if got := modelOf(f.got); got != "claude-sonnet-5-thinking" {
 		t.Fatalf("tool-less chat turn: sent %q", got)
 	}
@@ -138,7 +138,7 @@ func TestClaudeDesktopClassifierKeepsItsModel(t *testing.T) {
 		req.Header.Set("x-api-key", Token+"-claude-desktop")
 		req.Header.Set("User-Agent", ua)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
@@ -248,7 +248,7 @@ func TestDesktopSubagentTurnLeavesTitleOnLead(t *testing.T) {
 			req.Header.Set("x-claude-code-agent-id", sub)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body)
 		}

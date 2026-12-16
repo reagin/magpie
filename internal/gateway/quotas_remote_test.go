@@ -48,7 +48,7 @@ func TestRemoteMagpieQuotas(t *testing.T) {
 		BalanceURL: vendor.URL + "/b", BalancePath: "$data.total_available / 500000"}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "sk-magpie-office", Chat: gw.URL}); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestRemoteMagpieQuotas(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+key)
 		}
 		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
+		lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 		return w.Code
 	}
 	if c := post("127.0.0.1:5000", "?provider=home/codex", ""); c != http.StatusBadRequest {
@@ -118,7 +118,7 @@ func TestRemoteMagpieQuotas(t *testing.T) {
 		r := httptest.NewRequest("GET", path, nil)
 		r.RemoteAddr = "192.168.1.9:5000"
 		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
+		lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 		if w.Code == http.StatusOK {
 			t.Errorf("another machine without a key got %s", path)
 		}
@@ -166,7 +166,7 @@ func TestRemoteMagpieShowsBackgroundReadings(t *testing.T) {
 	provider.CodexBase = chatgpt.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "sk-magpie-office", Chat: gw.URL}); err != nil {
 		t.Fatal(err)

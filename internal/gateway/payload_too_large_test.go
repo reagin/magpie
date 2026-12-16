@@ -89,7 +89,7 @@ func TestPayloadTooLargeTriesAnotherMember(t *testing.T) {
 					if strings.HasSuffix(path, "/responses") {
 						body = `{"model":"group/g","input":[{"role":"user","content":"hi"}]}`
 					}
-					s := New()
+					s := serverOf(t)
 					w := httptest.NewRecorder()
 					s.Handler().ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader(body)))
 					if a.n != 1 || b.n != 1 {
@@ -131,7 +131,7 @@ func TestPayloadTooLargeSkipsSameMemberAccounts(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 1 || b.n != 1 {
 		t.Fatalf("byte cap accounts: %d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -157,7 +157,7 @@ func TestPayloadTooLargeOverWindowTriesMemberWithRoom(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m", "c/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"`+strings.Repeat("word ", 2400)+`"}]}`)
 	route := lastRoute(s)
 	// text past a's and b's windows isn't sent them at all (roomy): only
@@ -282,7 +282,7 @@ func TestMovedFactoryPayloadTooLarge(t *testing.T) {
 			})
 			t.Logf("synthetic Responses body: %d bytes; input items: 5; tool schemas: 1; images: 1", len(body))
 			rec := httptest.NewRecorder()
-			s := New()
+			s := serverOf(t)
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(string(body))))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") || strings.Contains(rec.Body.String(), "byte limit") || calls.Load() != 1 || fallbackCalls.Load() != 1 {
 				t.Fatalf("size fallback: status %d, Factory calls %d, fallback calls %d, tries %+v", rec.Code, calls.Load(), fallbackCalls.Load(), lastRoute(s).Tries)
@@ -300,7 +300,7 @@ func TestPayloadTooLargeSaysRequestTooLargeToPi(t *testing.T) {
 	piOverflow := regexp.MustCompile(`(?i)request_too_large`)
 	fresh(t)
 	scriptedOn(t, "a", provider.Chat, &scripted{replies: []reply{{413, "text/html", nginx}}})
-	code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 413 || !piOverflow.MatchString(body) || !strings.Contains(body, "byte limit") || strings.Contains(body, "context_length_exceeded") {
 		t.Fatalf("byte cap on the chat route: %d %s", code, body)
 	}

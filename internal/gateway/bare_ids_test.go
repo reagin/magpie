@@ -18,7 +18,7 @@ import (
 func listedIDs(t *testing.T, r *http.Request) []string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, r)
+	serverOf(t).Handler().ServeHTTP(rec, r)
 	var l struct {
 		Data []struct {
 			ID      string `json:"id"`
@@ -77,13 +77,13 @@ func TestBareModelIDsReporterCase(t *testing.T) {
 	}
 	// the text list a client takes its models from has it too
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models?format=text", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models?format=text", nil))
 	if !slices.Contains(strings.Split(rec.Body.String(), "\n"), "gpt-5.6-sol") {
 		t.Fatalf("text list %q", rec.Body.String())
 	}
 	// and one model looked up by it
 	rec = httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/gpt-5.6-sol", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/gpt-5.6-sol", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"id":"gpt-5.6-sol"`) {
 		t.Fatalf("GET /v1/models/gpt-5.6-sol: %d %s", rec.Code, rec.Body.String())
 	}
@@ -98,7 +98,7 @@ func TestBareModelIDsReporterCase(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("User-Agent", "python-requests/2.31") // a client magpie doesn't know, as CLIProxyAPI's are
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") || rec.Header().Get("X-Magpie-Provider") != "codex" {
 			t.Fatalf("%s: %d by %q %s", c.path, rec.Code, rec.Header().Get("X-Magpie-Provider"), rec.Body.String())
 		}
@@ -168,7 +168,7 @@ func TestBareModelIDsShared(t *testing.T) {
 	}
 	chat := func(model string) string {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 			strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body.String())
@@ -241,7 +241,7 @@ func TestBareModelIDsOnly(t *testing.T) {
 	}
 	chat := func(model string) string {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 			strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body.String())

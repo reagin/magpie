@@ -57,7 +57,7 @@ func openDesignCompaction(t *testing.T, refuse func(b []byte) bool) (*httptest.R
 	req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
 	req.Header.Set("originator", "Codex Desktop")
 	req.Header.Set(codex.TurnMetadataHeader, turn)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	mu.Lock()
 	defer mu.Unlock()
 	return rec, got

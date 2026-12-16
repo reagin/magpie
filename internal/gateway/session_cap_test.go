@@ -123,7 +123,7 @@ func TestKeySessionsHoldConversations(t *testing.T) {
 	if _, err := access.Update("sessions-key", access.Change{Key: keys[0].ID, MaxSessions: 2}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	ok := func(what string, w *httptest.ResponseRecorder) {
 		t.Helper()
 		if w.Code != http.StatusOK {
@@ -183,7 +183,7 @@ func TestKeySessionsHoldIssued(t *testing.T) {
 			t.Fatal(c.action, err)
 		}
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	issued := issuedFrom(t, keysCall(h, "POST", KeysPath, fromThere, secrets[0], `{"ttl":"1h","name":"sandbox"}`))
 	if w := sessionReq(h, issued.Key, "s1", "hi"); w.Code != http.StatusOK {
 		t.Fatalf("the issued key's first: %d %s", w.Code, w.Body.String())
@@ -212,7 +212,7 @@ func TestAccountSessionsMoveOn(t *testing.T) {
 		Routing: provider.Ordered, MaxSessions: 1}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	from := func(session, want string) {
 		t.Helper()
 		w := keysCall(h, "POST", "/v1/chat/completions", fromHere, "", `{"model":"ses/m","messages":[{"role":"user","content":"hi"}]}`, "x-session-id", session)
@@ -259,7 +259,7 @@ func TestKeySessionsHoldEveryRoute(t *testing.T) {
 	if _, err := access.Update("sessions-key", access.Change{Key: keys[0].ID, MaxSessions: 1}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	body := `{"model":"ses/m","messages":[{"role":"user","content":"hi"}]}`
 	native := keysCall(h, "POST", NativePath+"ses/chat/completions", fromThere, secrets[0], body, "x-session-id", "n1")
 	if native.Code == http.StatusTooManyRequests {

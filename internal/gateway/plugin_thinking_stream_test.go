@@ -66,7 +66,7 @@ func TestPluginThinkingStreamsAsItComes(t *testing.T) {
 					up.ct = []string{ct}
 				}
 				pid := besideFake(t, "minimax-code", up)
-				gw := httptest.NewServer(New().Handler())
+				gw := httptest.NewServer(serverOf(t).Handler())
 				t.Cleanup(gw.Close)
 				req, _ := http.NewRequest("POST", gw.URL+ask.path, strings.NewReader(strings.Replace(ask.body, "MODEL", pid+"/MiniMax-M3.1-Flash", 1)))
 				req.Header.Set("Content-Type", "application/json")

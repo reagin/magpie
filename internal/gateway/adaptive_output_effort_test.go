@@ -30,7 +30,7 @@ func TestAdaptiveOnOutputEffortModelAsksItsLevel(t *testing.T) {
 			oc = `"output_config":{"effort":"` + tc.effort + `"},`
 		}
 		body := `{"model":"` + pid + `/GLM-5.3","max_tokens":` + itoa(tc.maxTokens) + `,"thinking":` + tc.thinking + `,` + oc + `"stream":true,"messages":[{"role":"user","content":"hi"}]}`
-		rt := postProto(t, New(), "/v1/messages", body)
+		rt := postProto(t, serverOf(t), "/v1/messages", body)
 		got := up.last()
 		th, _ := got["thinking"].(map[string]any)
 		ocu, _ := got["output_config"].(map[string]any)

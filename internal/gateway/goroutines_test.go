@@ -39,7 +39,7 @@ func TestGoroutineDumpOnlyToThisComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := secrets[0]
-	srv := New()
+	srv := serverOf(t)
 	call := func(guarded bool, remote, host string, hdr ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest("GET", GoroutinesPath, nil)
@@ -130,7 +130,7 @@ func TestGoroutineDumpAnswersWhileRequestsWait(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv(AllowIPsEnv, "") // the list is read from settings.json
-	ts := httptest.NewServer(New().Front())
+	ts := httptest.NewServer(serverOf(t).Front())
 	defer ts.Close()
 	// room for a loaded machine; a dump stuck behind the lock never ends
 	c := &http.Client{Timeout: 20 * time.Second}

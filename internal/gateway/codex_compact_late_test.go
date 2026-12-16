@@ -68,7 +68,7 @@ func TestCodexCompactLateSummaryCompactsLocallyInTime(t *testing.T) {
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(codexCompactOf("fake/m1", "thread-late"))).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	began := time.Now()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if ctx.Err() != nil {
 		t.Fatalf("Codex gave up first, after %s: %d %s", time.Since(began), rec.Code, rec.Body)
 	}
@@ -95,7 +95,7 @@ func TestCodexCompactLateSummaryCompactsLocallyInTime(t *testing.T) {
 func TestCodexCompactLeftBeforeAnsweredStillCounts(t *testing.T) {
 	asked := silentUpstream(t)
 	withCompactWithin(t, time.Minute)
-	s := New()
+	s := serverOf(t)
 	key := codex.CompactKey([]byte(codexCompactOf("fake/m1", "thread-left")))
 	for range codex.CompactFailsMost - 1 {
 		s.compactFails.Failed(key, 502, "the reply ended before it was complete")

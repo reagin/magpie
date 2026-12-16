@@ -64,7 +64,7 @@ const maskOnceBody = `{"model":"office/fake/m1","messages":[{"role":"user","cont
 
 func TestRemoteMagpieMasksOnce(t *testing.T) {
 	_, seen, masked := maskOnceSetup(t)
-	code, reply := postAs(t, New(), "", maskOnceBody)
+	code, reply := postAs(t, serverOf(t), "", maskOnceBody)
 	if code != 200 || !strings.Contains(reply, "done") {
 		t.Fatalf("%d %s", code, reply)
 	}
@@ -155,7 +155,7 @@ func TestRemoteMagpieRoutedFailureNotAskedAgain(t *testing.T) {
 		Chat: remote.URL + "/v1", Models: []string{"fake/m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	if code, body := postAs(t, New(), "", `{"model":"office/fake/m1","messages":[{"role":"user","content":"hi"}]}`); code != 503 {
+	if code, body := postAs(t, serverOf(t), "", `{"model":"office/fake/m1","messages":[{"role":"user","content":"hi"}]}`); code != 503 {
 		t.Fatalf("%d %s", code, body)
 	}
 	if n := asked.Load(); n != 1 {

@@ -50,7 +50,7 @@ func TestStreamingRequestsLetTheirSentBodyGo(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "up", Name: "Up", Key: "k", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var sb strings.Builder
 	sb.WriteString(`{"model":"up/m1","max_tokens":100,"stream":true,"messages":[`)
 	turn := strings.Repeat("<div>a & b</div> some text here ", 2000)

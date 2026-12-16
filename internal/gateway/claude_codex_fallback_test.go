@@ -122,7 +122,7 @@ done
 		mu.Lock()
 		codex = nil
 		mu.Unlock()
-		s := New()
+		s := serverOf(t)
 		if tc.again {
 			for k := 0; k < 1; k++ {
 				rq := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"claude/claude-opus-5-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`))

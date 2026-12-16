@@ -59,7 +59,7 @@ func TestPluginToldTheSession(t *testing.T) {
 		}
 	}))
 
-	srv := New().Handler()
+	srv := serverOf(t).Handler()
 	check := func(t *testing.T, name, endpoint, body string, headers map[string]string, wantSession, wantSubagent, wantParent string) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
@@ -725,7 +725,7 @@ func TestPluginToldTheSession(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("User-Agent", SearchAgent)
 		rec := httptest.NewRecorder()
-		New().serve(rec, r, provider.Anthropic, []byte(`{"model":"`+pid+`/fake-claude","max_tokens":64,"stream":false,"messages":[{"role":"user","content":"hi"}]}`))
+		serverOf(t).serve(rec, r, provider.Anthropic, []byte(`{"model":"`+pid+`/fake-claude","max_tokens":64,"stream":false,"messages":[{"role":"user","content":"hi"}]}`))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}

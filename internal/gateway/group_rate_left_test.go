@@ -87,7 +87,7 @@ func rateLeftGroupOf(t *testing.T, rest Rest, patience int, a http.Handler, b *r
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"a/x", "b/x"}, Routing: provider.Ordered, Patience: patience}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	now := time.Now()
 	restMembersAs(t, s, "g", rest, map[string]time.Time{"a": now.Add(time.Minute), "b": now.Add(2 * time.Minute)})
 	return s
@@ -323,7 +323,7 @@ func TestSingleProviderRateLimitStillReachesTheAgent(t *testing.T) {
 	serveOn(t, "a", "ka", []string{"x"}, a)
 	b := &rateUp{}
 	serveOn(t, "b", "kb", []string{"x"}, b)
-	code, body := postAs(t, New(), "", `{"model":"a/x","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"a/x","messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusTooManyRequests || !strings.Contains(body, "Too many requests") || b.asked() != 0 {
 		t.Fatalf("a/x rate limited: %d %s, b asked %d", code, body, b.asked())
 	}

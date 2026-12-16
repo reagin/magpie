@@ -89,7 +89,7 @@ func TestPluginShapeRefusalAsksTheNextMember(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(group string) (*httptest.ResponseRecorder, Route) {
 		t.Helper()
 		rec := httptest.NewRecorder()

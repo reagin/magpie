@@ -95,7 +95,7 @@ func TestZedPluginGetsNoDeveloperRole(t *testing.T) {
 		{"type":"message","role":"developer","content":[{"type":"input_text","text":"<model_switch>now another model</model_switch>"}]},
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"again"}]}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

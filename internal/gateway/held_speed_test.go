@@ -170,7 +170,7 @@ func TestKimiHeldBurstTellsNoSpeed(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	var wg sync.WaitGroup
 	for ai, a := range agents {

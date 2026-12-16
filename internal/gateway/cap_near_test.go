@@ -188,7 +188,7 @@ func TestNearCapTakesOneTurnAtATime(t *testing.T) {
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 89, "acct-2": 20},
 		map[string]float64{"acct-1": 92, "acct-2": 21}, nil)
 	nearCapAccounts(t, 90, 89, "spare@example.com")
-	srv := New()
+	srv := serverOf(t)
 	const n = 4
 	replies := postAtOnce(t, srv, n)
 	// every turn is at the vendor, before any is answered: each was
@@ -217,7 +217,7 @@ func TestNearCapReadsAgainAfterATurnCameBack(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 88}, map[string]float64{"acct-1": 89}, map[string]float64{"acct-1": 92})
 	nearCapAccounts(t, 90, 88)
-	srv := New()
+	srv := serverOf(t)
 	replies := postAtOnce(t, srv, 2)
 	waitFor(t, "one turn sent, one waiting", func() bool { return len(b.sent()) == 1 && srv.nearCap.waiting() == 1 })
 	close(b.open)
@@ -238,7 +238,7 @@ func TestNearCapWaitsForTurnsAlreadyOut(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 80}, nil, map[string]float64{"acct-1": 92})
 	nearCapAccounts(t, 90, 80)
-	srv := New()
+	srv := serverOf(t)
 	first := postAtOnce(t, srv, 1)
 	waitFor(t, "the first turn sent", func() bool { return len(b.sent()) == 1 })
 	// read again while it is out: near the cap now
@@ -271,7 +271,7 @@ func TestNearCapWaitsThenHolds(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 89}, map[string]float64{"acct-1": 92}, map[string]float64{"acct-1": 92})
 	nearCapAccounts(t, 90, 89)
-	srv := New()
+	srv := serverOf(t)
 	replies := postAtOnce(t, srv, 2)
 	waitFor(t, "one turn sent, one waiting", func() bool { return len(b.sent()) == 1 && srv.nearCap.waiting() == 1 })
 	close(b.open)
@@ -299,7 +299,7 @@ func TestNearCapReadsAgainAfterASilentReply(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 89}, nil, map[string]float64{"acct-1": 93})
 	nearCapAccounts(t, 90, 89)
-	srv := New()
+	srv := serverOf(t)
 	replies := postAtOnce(t, srv, 2)
 	waitFor(t, "one turn sent, one waiting", func() bool { return len(b.sent()) == 1 && srv.nearCap.waiting() == 1 })
 	close(b.open)
@@ -317,7 +317,7 @@ func TestFarFromCapTurnsGoTogether(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 50}, map[string]float64{"acct-1": 51}, nil)
 	nearCapAccounts(t, 90, 50)
-	srv := New()
+	srv := serverOf(t)
 	replies := postAtOnce(t, srv, 3)
 	waitFor(t, "every turn sent", func() bool { return len(b.sent()) == 3 })
 	close(b.open)
@@ -363,7 +363,7 @@ func TestNearCapClaudeAccountsTakeOneTurnEach(t *testing.T) {
 	if n, _ := provider.Allowances("claude")["me@example.com"].For("claude-sonnet-5", time.Now()); n != 89 {
 		t.Fatalf("read at %v%%", n)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	out := make(chan nearReply, 2)
 	for i := range 2 {
@@ -406,7 +406,7 @@ func TestNearCapWaitSaysQueued(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 89}, map[string]float64{"acct-1": 89}, nil)
 	nearCapAccounts(t, 90, 89)
-	srv := New()
+	srv := serverOf(t)
 	replies := postAtOnce(t, srv, 2)
 	waitFor(t, "one turn sent, one waiting", func() bool { return len(b.sent()) == 1 && srv.nearCap.waiting() == 1 })
 	queued := func() (n int) {
@@ -445,7 +445,7 @@ func TestNearCapOnlyCreditsOffOneAccountSendsAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { provider.SetCodexCredits("me@example.com", true) })
-	srv := New()
+	srv := serverOf(t)
 	replies := postAtOnce(t, srv, 2)
 	waitFor(t, "both turns out at the vendor at once", func() bool { return len(b.sent()) == 2 })
 	if n := srv.nearCap.waiting(); n != 0 {
@@ -475,7 +475,7 @@ func TestReadToldWaitsForACheck(t *testing.T) {
 	if !provider.HoldCaps(c.p, "plugin:relay", "near").Holds() {
 		t.Fatal("no cap holds the account: the check would never read its usage")
 	}
-	srv := New()
+	srv := serverOf(t)
 	var armed atomic.Bool
 	var once sync.Once
 	old := allowances

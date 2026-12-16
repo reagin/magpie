@@ -42,7 +42,7 @@ func TestCodexModelListBackendSlow(t *testing.T) {
 	req := httptest.NewRequest("GET", codex.Path+"/models?client_version=0.159.2", nil)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	done := make(chan struct{})
-	go func() { New().Handler().ServeHTTP(rec, req); close(done) }()
+	go func() { serverOf(t).Handler().ServeHTTP(rec, req); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
@@ -82,7 +82,7 @@ func TestCodexModelListBuildsProvidersOnce(t *testing.T) {
 		return []usage.Known{{ID: "codex", Names: []string{"codex"}, UA: []string{"codex_cli_rs"}}}
 	}
 	t.Cleanup(func() { usage.PluginAgents = was })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	list := func(when string) {
 		t.Helper()
 		n := provider.AllBuilt.Load()

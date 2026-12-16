@@ -110,7 +110,7 @@ func TestKeptConversationAskedAgainBeforeItMoves(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"pa/m", "pb/m"}, Routing: c.routing, Affinity: c.affinity}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := postAs(t, s, "s1", first); code != 200 || !strings.Contains(body, "from a-key") {
 				t.Fatalf("first turn %d %s, want a's answer", code, body)
 			}

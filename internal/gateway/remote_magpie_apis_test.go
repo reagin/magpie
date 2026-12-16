@@ -160,7 +160,7 @@ func TestRemoteMagpieDecisionListPermissions(t *testing.T) {
 	req.Header.Set(provider.DecidersHeader, "1")
 	req.Header.Set("User-Agent", "magpie") // as a Remote magpie's list asks
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var list struct {
 		Data []struct {
 			ID, Kind string
@@ -208,7 +208,7 @@ func TestRemoteMagpieRetrieval(t *testing.T) {
 		req := httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body))
 		req.Header.Set("User-Agent", "pi/1.0")
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		code, raw := rec.Code, rec.Body.String()
 		if code != 200 || !strings.Contains(raw, tc.result) {
 			t.Fatalf("%s: %d %s", tc.path, code, raw)

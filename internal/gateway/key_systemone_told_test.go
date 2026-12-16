@@ -47,7 +47,7 @@ func TestKeySystemOneRefusalsLeakNothing(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"plan/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, path := range []string{"/v1/systemone", "/v1/decisions"} {
 		for _, model := range []string{"group/deciders", "group/shutjev", "group/chatty", "Chatty Group", "group/nothing", "jev-latest", "hiddenjev/nope", "offjev/jev-latest", "nothing-at-all"} {
 			body := `{"model":"` + model + `","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`

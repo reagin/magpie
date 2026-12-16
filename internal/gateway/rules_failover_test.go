@@ -29,7 +29,7 @@ func TestHeldRuleFailsOverWithinItsMember(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	body := func(rounds int) string {
 		ms := []string{`{"role":"user","content":"fix the bug"}`}
 		for range rounds {

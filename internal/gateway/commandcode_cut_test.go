@@ -50,7 +50,7 @@ func TestCommandCodeRelayEndedShort(t *testing.T) {
 	fresh(t)
 	half := sse(`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant"}}]}`,
 		`data: {"id":"c","choices":[{"index":0,"delta":{"content":"half said"}}]}`)
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: ccStream{frames: half, next: http.DefaultTransport}}
 	if err := provider.Save(provider.Provider{ID: "cc", Name: "Command Code", Key: "k",
 		Models: []string{"m"}, Chat: "https://api.commandcode.ai/v1"}); err != nil {
@@ -79,7 +79,7 @@ func TestAnotherChatStreamWithoutAFinishReasonStaysAsItCame(t *testing.T) {
 		`data: {"id":"c","choices":[{"index":0,"delta":{"content":"half said"}}]}`)
 	a := &scripted{replies: []reply{{200, "text/event-stream", half}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
@@ -108,7 +108,7 @@ func TestCommandCodeTaillessFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"cc/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: ccStream{frames: lead, next: http.DefaultTransport}}
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
@@ -132,7 +132,7 @@ func TestCommandCodeRelayWholeStaysWhole(t *testing.T) {
 		`data: {"id":"c","choices":[{"index":0,"delta":{"content":"all said"}}]}`,
 		`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`)
 	for _, frames := range []string{whole, whole + "data: [DONE]\n\n"} {
-		s := New()
+		s := serverOf(t)
 		s.client = &http.Client{Transport: ccStream{frames: frames, next: http.DefaultTransport}}
 		if err := provider.Save(provider.Provider{ID: "cc", Name: "Command Code", Key: "k",
 			Models: []string{"m"}, Chat: "https://api.commandcode.ai/v1"}); err != nil {

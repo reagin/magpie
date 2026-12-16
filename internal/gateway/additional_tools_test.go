@@ -150,7 +150,7 @@ func TestRemoteMagpieCodexModelKeepsLite(t *testing.T) {
 	body := strings.Replace(liteRequest, `"model":"fake/m1",`,
 		`"model":"office/codex/m1","reasoning":{"effort":"xhigh","context":"all_turns"},`, 1)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, liteSent(body))
+	serverOf(t).Handler().ServeHTTP(rec, liteSent(body))
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -204,7 +204,7 @@ func TestRemoteMagpieCodexModelKeepsLiteOnCodexPath(t *testing.T) {
 	req.URL.Path = codex.Path + "/responses"
 	req.RequestURI = ""
 	req.RemoteAddr = "127.0.0.1:51000"
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -242,7 +242,7 @@ func TestRemoteMagpieOtherModelLeavesLite(t *testing.T) {
 	body := strings.Replace(liteRequest, `"model":"fake/m1",`,
 		`"model":"office/vendor/m","reasoning":{"effort":"xhigh","context":"all_turns"},`, 1)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, liteSent(body))
+	serverOf(t).Handler().ServeHTTP(rec, liteSent(body))
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}

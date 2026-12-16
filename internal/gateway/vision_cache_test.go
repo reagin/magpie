@@ -304,7 +304,7 @@ func TestCancelWhileSavingKeepsCompletedDescription(t *testing.T) {
 		t.Fatal("the canceled request returned before its completed description was saved")
 	}
 
-	if code, got := postAs(t, New(), "", imagesBody(1)); code != 200 {
+	if code, got := postAs(t, serverOf(t), "", imagesBody(1)); code != 200 {
 		t.Fatalf("after restart: %d %s", code, got)
 	}
 	if n := len(u.sent("eye")); n != 1 {

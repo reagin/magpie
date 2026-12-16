@@ -85,7 +85,7 @@ func textOnlyFirst(t *testing.T, listedSees bool) (s *Server, tp, vp *blindUp) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"tp/tm", "vp/vm"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), tp, vp
+	return serverOf(t), tp, vp
 }
 
 // codexScreenshot is a Codex turn on the Responses API whose last item is
@@ -223,7 +223,7 @@ func TestPluginMemberThatCantSeeImages(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{pid + "/fake-1", "vp/vm"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if in := membersImageInput([]provider.Member{{Provider: mustFind(t, pid), Model: "fake-1"}}); in != nil || s.blindTo(pid, "fake-1", in) {
 		t.Fatalf("the plugin's model is not one magpie takes to see: said %v, blind %v", in, s.blindTo(pid, "fake-1", in))
 	}

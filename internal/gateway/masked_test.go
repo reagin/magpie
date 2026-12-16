@@ -39,7 +39,7 @@ func TestMaskedRequestIsRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, _ := maskrec.List(0, 1, maskrec.Filter{})
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"project `+word+`, key `+key+`"},{"role":"user","content":"again `+key+`"}]}`))
 	req.Header.Set("User-Agent", "claude-cli/2.1.0")

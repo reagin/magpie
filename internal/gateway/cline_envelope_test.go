@@ -34,7 +34,7 @@ func TestClineEnvelopeUnwrapped(t *testing.T) {
 	const completion = `{"id":"gen_1","object":"chat.completion","model":"deepseek/deepseek-v4.1-flash","choices":[{"index":0,"message":{"role":"assistant","content":"pong"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":1,"total_tokens":6}}`
 	reply := `{"success":true,"data":` + completion + `}`
 	ctype := "application/json; charset=utf-8"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {ctype}},
 			Body: io.NopCloser(strings.NewReader(reply))}, nil

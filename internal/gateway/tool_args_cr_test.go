@@ -63,7 +63,7 @@ func TestRelayedToolArgsLoseStitchedCR(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages",
 		strings.NewReader(`{"model":"glm-5.3-flash","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -95,7 +95,7 @@ func TestTranslatedToolArgsLoseStitchedCR(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages",
 		strings.NewReader(`{"model":"glm-5.3-flash","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}

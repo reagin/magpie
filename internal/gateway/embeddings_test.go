@@ -68,7 +68,7 @@ func shelved(t *testing.T) (*Server, *library) {
 	if err := provider.Save(provider.Provider{ID: "lib", Name: "Lib", Chat: up.URL + "/v1", Key: "key", Models: []string{"embed-1", "rerank-1", "chat-model"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), l
+	return serverOf(t), l
 }
 
 func postRetrieval(t *testing.T, s *Server, path, body string) (int, string) {

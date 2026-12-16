@@ -36,7 +36,7 @@ func TestClaudeDesktopTiers(t *testing.T) {
 		req := httptest.NewRequest("GET", "/v1/models?limit=1000", nil)
 		req.Header.Set("x-api-key", desktop)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var list struct {
 			Data []struct {
 				ID string `json:"id"`
@@ -62,7 +62,7 @@ func TestClaudeDesktopTiers(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"`+model+`","max_tokens":32000,"stream":true,"tools":[{"name":"Bash","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("x-api-key", desktop)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body)
 		}
@@ -153,7 +153,7 @@ func TestClaudeDesktopTierPickKeepsItsModel(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("x-api-key", desktop)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body)
 		}

@@ -135,7 +135,7 @@ func TestKeyListSeesChangesNextRequest(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"plan/m1"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	listed := func() []string {
 		t.Helper()
 		var ids []string
@@ -244,7 +244,7 @@ func BenchmarkHeldKeyListsModels(b *testing.B) {
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[1].ID, Accounts: []string{"plan/" + provider.KeyID("k-plan")}}); err != nil {
 		b.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(b).Handler()
 	for i, name := range []string{"models", "accounts", "free"} {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {

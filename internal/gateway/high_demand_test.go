@@ -116,7 +116,7 @@ func TestHighDemandRestsAMoment(t *testing.T) {
 	}
 
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "autoclaw", Account: &provider.Account{Agent: "plugin:autoclaw", User: "a@example.com"}}, model: "GLM-5.3-Flash", rest: "autoclaw@a@example.com"}
 	if plainForbidden(c, 403, []byte(autoclawHighDemand)) {
 		t.Fatal("read as a plain 403, the request's when two accounts say it")

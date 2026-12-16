@@ -114,7 +114,7 @@ func TestDesktopSubagentMoved(t *testing.T) {
 		t.Run(map[bool]string{false: "catalog", true: "alias"}[alias], func(t *testing.T) {
 			u := desktopSubagentSetup(t)
 			desktopSubagentSet(t, "fake/m2")
-			s := New()
+			s := serverOf(t)
 			model := "fake/m1"
 			if alias {
 				model = aliasFor(model)
@@ -162,7 +162,7 @@ func TestDesktopSubagentLeavesOtherRequests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			u := desktopSubagentSetup(t)
 			desktopSubagentSet(t, tc.target)
-			s := New()
+			s := serverOf(t)
 			desktopSubagentAsk(t, s, Token+"-"+tc.key, "fake/m1", tc.sub, "/v1/messages", tc.tools)
 			if got, _ := u.seen(); got != "m1" {
 				t.Fatalf("sent %q, want m1", got)
@@ -182,7 +182,7 @@ func TestDesktopSubagentResolvedModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	desktopSubagentSet(t, "fake/m2")
-	s := New()
+	s := serverOf(t)
 	desktopSubagentAsk(t, s, Token+"-claude-desktop", "claude-haiku-4-5-20251001", "worker", "/v1/messages", true)
 	if got, _ := u.seen(); got != "m2" {
 		t.Fatalf("tier sent %q", got)
@@ -200,7 +200,7 @@ func TestDesktopSubagentTierMoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	desktopSubagentSet(t, "fake/m2")
-	s := New()
+	s := serverOf(t)
 	const named = "claude-haiku-4-5-20251001"
 	desktopSubagentAsk(t, s, Token+"-claude-desktop", named, "worker", "/v1/messages", true)
 	if got, _ := u.seen(); got != "m2" {
@@ -218,7 +218,7 @@ func TestDesktopSubagentGroupTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	desktopSubagentSet(t, "group/workers")
-	s := New()
+	s := serverOf(t)
 	desktopSubagentAsk(t, s, Token+"-claude-desktop", "fake/m1", "worker", "/v1/messages", true)
 	if got, _ := u.seen(); got != "m2" {
 		t.Fatalf("group sent %q, want m2", got)
@@ -263,7 +263,7 @@ func TestDesktopSubagentKept(t *testing.T) {
 				}
 			}
 			desktopSubagentSet(t, target)
-			s := New()
+			s := serverOf(t)
 			ua := desktopCodeUA
 			if why == "the gateway key may not use it" {
 				// A named key with Code's UA is Claude Code today, so it is
@@ -301,7 +301,7 @@ func TestDesktopSubagentNextRequest(t *testing.T) {
 	// changes. The next request must see that change through the same server.
 	release := provider.Hold()
 	defer release()
-	s := New()
+	s := serverOf(t)
 	for _, target := range []string{"fake/m2", "fake/m3", ""} {
 		desktopSubagentSet(t, target)
 		desktopSubagentAsk(t, s, Token+"-claude-desktop", "fake/m1", "worker", "/v1/messages", true)
@@ -319,7 +319,7 @@ func TestDesktopSubagentNextRequest(t *testing.T) {
 // go to, and neither does a subagent's own.
 func TestDesktopSubagentKeepsLeadPick(t *testing.T) {
 	desktopSubagentSetup(t)
-	s := New()
+	s := serverOf(t)
 	desktopSubagentAsk(t, s, Token+"-claude-desktop", "fake/m1", "", "/v1/messages", true)
 	desktopSubagentSet(t, "fake/m2")
 	desktopSubagentAsk(t, s, Token+"-claude-desktop", "fake/m1", "worker", "/v1/messages", true)
@@ -337,7 +337,7 @@ func TestDesktopSubagentKeepsLeadPick(t *testing.T) {
 func TestDesktopSubagentCountTokens(t *testing.T) {
 	u := desktopSubagentSetup(t)
 	desktopSubagentSet(t, "fake/m2")
-	s := New()
+	s := serverOf(t)
 	for _, sub := range []string{"worker", ""} {
 		desktopSubagentAsk(t, s, Token+"-claude-desktop", "fake/m1", sub, "/v1/messages/count_tokens", true)
 		want := "m1"
@@ -401,7 +401,7 @@ func TestDesktopSubagentHeldGroupTarget(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"fake/m1", "group/workers"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	// Only Electron's UA identifies Desktop with a named key today.
 	desktopSubagentAsk(t, s, secrets[0], "fake/m1", "worker", "/v1/messages", true, desktopElectronUA)
 	if got, _ := u.seen(); got != "m2" {
@@ -507,7 +507,7 @@ func TestDesktopWebSearchRoute(t *testing.T) {
 			if err := SetDesktopTier("haiku", "fake/m2"); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			desktopSubagentAsk(t, s, Token+"-claude-desktop", "fake/m1", "", "/v1/messages", true)
 			r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(desktopWebSearchBody))
 			r.Header.Set("x-api-key", Token+"-claude-desktop")

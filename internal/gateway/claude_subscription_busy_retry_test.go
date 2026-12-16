@@ -134,7 +134,7 @@ shift; claude=$1; shift
 		claude.TUIHelper = helper
 		t.Cleanup(func() { claude.TUIHelper = "" })
 	}
-	return &busyRetryHarness{rewindHarness: &rewindHarness{t: t, s: New(), log: told,
+	return &busyRetryHarness{rewindHarness: &rewindHarness{t: t, s: serverOf(t), log: told,
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}}, logs: logs, told: told}
 }
 

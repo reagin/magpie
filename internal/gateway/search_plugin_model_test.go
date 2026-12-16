@@ -73,7 +73,7 @@ func TestPluginSearchModelIsASearcher(t *testing.T) {
 		}
 	}
 
-	said, _, err := New().webSearch(context.Background(), "今天上海天气")
+	said, _, err := serverOf(t).webSearch(context.Background(), "今天上海天气")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestAskedOnlyPluginSearchesOnlyWhenNamed(t *testing.T) {
 		"messages":[{"role":"user","content":"Perform a web search for the query: latest go"}],
 		"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Go 1.27.1 is out.") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

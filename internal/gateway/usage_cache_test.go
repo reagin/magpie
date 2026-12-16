@@ -161,7 +161,7 @@ func TestUsageRecordsCacheTokensOnEveryRoute(t *testing.T) {
 					t.Fatal(err)
 				}
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", a.path, strings.NewReader(a.body)))
+				serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", a.path, strings.NewReader(a.body)))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 					t.Fatalf("%d %s", rec.Code, rec.Body)
 				}
@@ -194,7 +194,7 @@ func TestPluginUsageRecordsCacheTokens(t *testing.T) {
 				body = strings.Replace(body, `{"model"`, `{"stream":true,"model"`, 1)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 				t.Fatalf("%s stream=%v: %d %s", c.model, stream, rec.Code, rec.Body)
 			}
@@ -227,7 +227,7 @@ done
 `)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	runsEndWithTest(t, dir)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	for _, c := range []struct {

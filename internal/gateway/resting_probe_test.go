@@ -74,7 +74,7 @@ func TestGroupAsksOneRestingMemberNotEach(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Half", Members: []string{"a/m", "b/m", "d/m", "c/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	now := time.Now()
 	// minutes apart, so which is back soonest doesn't hang on the clock
 	restFor(t, s, "down", map[string]time.Time{"a": now.Add(9 * time.Minute), "b": now.Add(3 * time.Minute), "c": now.Add(6 * time.Minute)})
@@ -117,7 +117,7 @@ func TestLoneRestingMemberStillAsked(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "One", Members: []string{"a/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	restFor(t, s, "one", map[string]time.Time{"a": time.Now().Add(5 * time.Minute)})
 	code, body := postAs(t, s, "", `{"model":"group/one","messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusPaymentRequired || !strings.Contains(body, "insufficient balance") {
@@ -139,7 +139,7 @@ func TestRetrievalGroupAsksOneRestingMember(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Emb", Members: []string{"a/e", "b/e", "c/e"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	now := time.Now()
 	restFor(t, s, "emb", map[string]time.Time{"a": now.Add(9 * time.Minute), "b": now.Add(6 * time.Minute), "c": now.Add(3 * time.Minute)})
 	if code, raw := postRetrieval(t, s, "/v1/embeddings", `{"model":"group/emb","input":"hi"}`); code < 400 {

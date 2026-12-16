@@ -53,7 +53,7 @@ func TestRouteSaysWhichComputer(t *testing.T) {
 	clientNames = names
 	t.Cleanup(func() { clientNames = was })
 
-	srv := New()
+	srv := serverOf(t)
 	h := lanGuard(srv.Handler())
 	call := func(from string, key bool) Route {
 		t.Helper()

@@ -422,7 +422,7 @@ func TestClaudeNoRoomPassesOnAndRestsNobody(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Two", Members: []string{"claude/claude-sonnet-5", "other/claude-sonnet-5"}, Routing: provider.Ordered, Patience: -1}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	post := func(model string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"`+model+`","max_tokens":100,"messages":[{"role":"user","content":"hello"}]}`))

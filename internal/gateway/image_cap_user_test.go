@@ -76,7 +76,7 @@ func imageCapFake(t *testing.T, id string, proto provider.Protocol, caps map[str
 // the others (#6849: Images per request takes model=n beside n).
 func TestMaxImagesPerModel(t *testing.T) {
 	sent, _ := imageCapFake(t, "relay", provider.Chat, map[string]int{"*": 8, "m2": 5}, 0, "")
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		model string
 		want  int
@@ -112,7 +112,7 @@ func TestMaxImagesOnAModelListedByItsOwnID(t *testing.T) {
 	if p, _ = provider.Find("relay"); p.MaxImages["m1"] != 3 || p.MaxImages["m1-1017"] != 0 {
 		t.Fatalf("the cap didn't move to the new id: %v", p.MaxImages)
 	}
-	if rec := postCapChat(t, New(), imageChat("relay/m1", 11, 1)); rec.Code != 200 {
+	if rec := postCapChat(t, serverOf(t), imageChat("relay/m1", 11, 1)); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 	got := (*sent)[len(*sent)-1]
@@ -140,7 +140,7 @@ func TestMaxImagesCountsToolResults(t *testing.T) {
 		`{"role":"assistant","content":"two screens"},` +
 		`{"role":"user","content":[{"type":"text","text":"the latest ask"},` + img("NEWA") + `]}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -170,7 +170,7 @@ func TestImageCapLearnedFromRelayWords(t *testing.T) {
 	for _, refusal := range []string{milionseekImageCap, coarenaImageCap} {
 		t.Run(strings.SplitN(refusal, ":", 2)[0], func(t *testing.T) {
 			sent, refused := imageCapFake(t, "relay", provider.Chat, nil, 8, refusal)
-			s := New()
+			s := serverOf(t)
 			if rec := postCapChat(t, s, imageChat("relay/m1", 11, 1)); rec.Code != 200 {
 				t.Fatalf("the turn failed: %d %s", rec.Code, rec.Body.String())
 			}
@@ -199,7 +199,7 @@ func TestImageCapLearnedFromRelayWords(t *testing.T) {
 // slice it came as: nothing parsed, nothing copied.
 func TestImageCapNoneIsTheSameBytes(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	body := []byte(imageChat("m1", 11, 1))
 	for _, p := range []provider.Provider{
 		{ID: "none"},

@@ -44,7 +44,7 @@ func vertexSpeaker(t *testing.T) (*Server, *vertexUp) {
 		Vertex: &provider.Vertex{Project: "proj-1", Credentials: creds}, Models: []string{"gemini-2.5-flash", "gemini-2.5-flash-preview-tts"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), v
+	return serverOf(t), v
 }
 
 // wavOf is the PCM a WAV holds and its rate, or fails the test when b
@@ -180,7 +180,7 @@ func TestGeminiSpeechOnAIStudio(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var seen []asked
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()

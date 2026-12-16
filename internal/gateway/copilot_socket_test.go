@@ -64,7 +64,7 @@ func TestCopilotSocketSendsTheDelta(t *testing.T) {
 	f := &fakeSocketBackend{keep: true}
 	f.frames = keptReply(f)
 	copilotSocketFake(t, f)
-	s := New()
+	s := serverOf(t)
 	copilotPost(t, s, copilotTurn("gpt-5.5", userPing))
 	copilotPost(t, s, copilotTurn("gpt-5.5", userPing, asstPong, userAgain))
 
@@ -103,7 +103,7 @@ func TestCopilotSocketOnlyForItsModels(t *testing.T) {
 	f := &fakeSocketBackend{keep: true}
 	f.frames = keptReply(f)
 	copilotSocketFake(t, f)
-	s := New()
+	s := serverOf(t)
 	copilotPost(t, s, copilotTurn("gpt-5.3-codex", userPing))
 	copilotPost(t, s, copilotTurn("gpt-5.3-codex", userPing, asstPong, userAgain))
 	if posts, sockets := f.counts(); posts != 2 || sockets != 0 || f.opened() != 0 {
@@ -116,7 +116,7 @@ func TestCopilotSocketRefusedGoesOverHTTP(t *testing.T) {
 	f := &fakeSocketBackend{keep: true, refuse: http.StatusNotFound}
 	f.frames = keptReply(f)
 	copilotSocketFake(t, f)
-	s := New()
+	s := serverOf(t)
 	copilotPost(t, s, copilotTurn("gpt-5.5", userPing))
 	copilotPost(t, s, copilotTurn("gpt-5.5", userPing, asstPong, userAgain))
 	if posts, sockets := f.counts(); posts != 2 || sockets != 0 {
@@ -134,7 +134,7 @@ func TestCopilotSocketErrorFrameGoesOverHTTP(t *testing.T) {
 		return []string{`{"type":"error","error":{"type":"invalid_request_error","code":"bad_request","message":"previous_response_id is not supported"}}`}
 	}
 	copilotSocketFake(t, f)
-	copilotPost(t, New(), copilotTurn("gpt-5.5", userPing))
+	copilotPost(t, serverOf(t), copilotTurn("gpt-5.5", userPing))
 	if posts, sockets := f.counts(); posts != 1 || sockets != 1 {
 		t.Fatalf("%d over HTTP, %d on a socket; want the socket's refusal asked again over HTTP", posts, sockets)
 	}
@@ -154,7 +154,7 @@ func TestCopilotSocketDeltaWithoutItsReasoning(t *testing.T) {
 		return append([]string{frames[0], `{"type":"response.output_item.done","output_index":0,"item":` + sealed + `}`}, frames[1:]...)
 	}
 	copilotSocketFake(t, f)
-	s := New()
+	s := serverOf(t)
 	copilotPost(t, s, copilotTurn("gpt-5.5", userPing))
 	copilotPost(t, s, copilotTurn("gpt-5.5", userPing, sealed, asstPong, userAgain))
 	if posts, sockets := f.counts(); posts != 0 || sockets != 2 || f.opened() != 1 {

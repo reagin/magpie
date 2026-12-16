@@ -170,7 +170,7 @@ func TestRouteShowsWhatWasAddedUpstream(t *testing.T) {
 	f := &fake{ctype: "application/json", reply: fmt.Sprintf(`{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"你好！"}],"stop_reason":"end_turn","usage":{"input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":4}}`, counted-4096, 4096)}
 	setup(t, provider.Anthropic, f)
 	showRequestTextForTest(t)
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(string(body))))
 	if rec.Code != 200 {

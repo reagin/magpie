@@ -395,7 +395,7 @@ func TestDeferredToldFromAgyPluginAllFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := provider.PluginID("agy-cli") + "/fake-hydrogen"
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	for _, has := range []bool{true, false} {
 		withDef.Store(has)
@@ -464,7 +464,7 @@ func TestDeferredToldFromSearchRoundsAllFormats(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "up", Name: "UP", Key: "k", Models: []string{"m"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	for _, has := range []bool{true, false} {
 		doSearch.Store(has)

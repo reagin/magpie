@@ -38,7 +38,7 @@ func TestSubagentTurnTagged(t *testing.T) {
 			if err := provider.SetDesktopSubagentEffort(tc.effort); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			desktopSubagentAsk(t, s, Token+"-"+tc.key, "fake/m1", tc.sub, "/v1/messages", tc.tools)
 			r := lastRoute(s)
 			if r.SubagentID != tc.want || r.Kind != "" {
@@ -60,7 +60,7 @@ func TestSubagentTurnTagged(t *testing.T) {
 func TestSubagentTurnKindFirst(t *testing.T) {
 	desktopSubagentSetup(t)
 	desktopSubagentSet(t, "fake/m2")
-	s := New()
+	s := serverOf(t)
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 		`{"model":"fake/m1","max_tokens":200,"messages":[{"role":"user","content":"hi"}],"tools":[{"name":"Bash","input_schema":{"type":"object"}}]}`))
 	req.Header.Set("x-api-key", Token+"-claude-desktop")

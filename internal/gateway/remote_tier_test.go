@@ -44,7 +44,7 @@ func TestRemoteMagpieTierRecorded(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host == "chatgpt.com" {
 			r.URL.Scheme, r.URL.Host = to.Scheme, to.Host

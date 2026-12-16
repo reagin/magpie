@@ -40,7 +40,7 @@ func TestCutPNGReachesCopilotAsText(t *testing.T) {
 		`{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/tmp/shot.png"}}]},` +
 		`{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + cut + `"}}]},{"type":"text","text":"what does it say?"}]}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(req)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(req)))
 	if rec.Code != http.StatusOK || refused.Load() != 0 {
 		t.Fatalf("%d, refused %d times: %s", rec.Code, refused.Load(), rec.Body.String())
 	}
@@ -73,7 +73,7 @@ func TestCopilotBareUnderWindowIsNoOverflowToClaudeCode(t *testing.T) {
 	text := strings.Repeat("word ", 1400)
 	req := `{"model":"copilot/gemini-3.8-flash","max_tokens":100,"messages":[{"role":"user","content":"` + text + `"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(req)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(req)))
 	body := rec.Body.String()
 	if rec.Code != http.StatusBadRequest || overflowTold(body) || !strings.Contains(body, "invalid request body") || !strings.Contains(body, "invalid_request_error") {
 		t.Fatalf("%d %s", rec.Code, body)

@@ -37,7 +37,7 @@ echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 	if c, err := claude.Binary(); err != nil || c.Path != exe {
 		t.Fatalf("claudeBinary() = %+v, %v; want %s", c, err, exe)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`

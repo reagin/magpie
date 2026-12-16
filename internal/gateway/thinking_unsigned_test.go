@@ -104,14 +104,14 @@ func TestUnsignedThinkingNotSentToClaude(t *testing.T) {
 		if err := provider.Save(provider.Provider{ID: "kiro-relay", Name: "Kiro relay", Key: "k", Anthropic: srv.URL, Models: []string{"claude-opus-5-5"}}); err != nil {
 			t.Fatal(err)
 		}
-		code, said := claudeCodeMessages(t, New(), unsignedConversation("kiro-relay/claude-opus-5-5"))
+		code, said := claudeCodeMessages(t, serverOf(t), unsignedConversation("kiro-relay/claude-opus-5-5"))
 		check(t, up.sent(), code, said)
 	})
 	t.Run("plugin", func(t *testing.T) {
 		up := &kiroClaude{boundClaude{stream: true}}
 		t.Setenv("FAKE_KIRO", "1")
 		pid := besideFake(t, "kiro", up)
-		code, said := claudeCodeMessages(t, New(), unsignedConversation(pid+"/claude-opus-5.5"))
+		code, said := claudeCodeMessages(t, serverOf(t), unsignedConversation(pid+"/claude-opus-5.5"))
 		check(t, up.sent(), code, said)
 	})
 }
@@ -193,7 +193,7 @@ func TestGrokThinkingThenClaude(t *testing.T) {
 	if err := provider.SaveGroup(g); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	msgs := []json.RawMessage{json.RawMessage(`{"role":"user","content":[{"type":"text","text":"check the split"}]}`)}
 	var code int
 	var said string

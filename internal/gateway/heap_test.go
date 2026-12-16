@@ -32,7 +32,7 @@ func TestHeapProfileOnlyToThisComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := secrets[0]
-	srv := New()
+	srv := serverOf(t)
 	call := func(guarded bool, remote, host string, hdr ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest("GET", HeapPath, nil)

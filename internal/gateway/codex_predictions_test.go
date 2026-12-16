@@ -73,7 +73,7 @@ func TestCodexPredictionsSetting(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"r1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\"suggestion\":\"From ChatGPT\"}"}]}],"usage":{"input_tokens":9,"output_tokens":2}}}`))
 	})
-	s := New()
+	s := serverOf(t)
 
 	rec := codexPredictionRequest(t, s, codex.Path+"/responses", "gpt-6-astra")
 	if text, _ := outputText(t, rec.Body.String()); chatgptCalls != 1 || f.calls != 0 || text != `{"suggestion":"From ChatGPT"}` {
@@ -133,7 +133,7 @@ func TestNoPrediction(t *testing.T) {
 	f := &fake{t: t, reply: predictionReply("Sure! The user will probably ask you to run the tests again.")}
 	setup(t, provider.Chat, f)
 	saveCodexPredictions(t, "fake/m1")
-	s := New()
+	s := serverOf(t)
 	rec := codexPredictionRequest(t, s, codex.Path+"/responses", "gpt-6-astra")
 	if text, n := outputText(t, rec.Body.String()); rec.Code != 200 || n != 1 || text != `{"suggestion":null}` {
 		t.Fatalf("talking reply: %d %q", rec.Code, rec.Body.String())
@@ -155,7 +155,7 @@ func TestCodexPredictionOnMagpie(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			f := &fake{t: t, reply: predictionReply("```json\n{\"suggestion\": \"  Commit it  \"}\n```")}
 			setup(t, provider.Chat, f)
-			s := New()
+			s := serverOf(t)
 			rec := codexPredictionRequest(t, s, path, "fake/m1")
 			if text, _ := outputText(t, rec.Body.String()); rec.Code != 200 || text != `{"suggestion":"Commit it"}` || f.calls != 1 {
 				t.Fatalf("on magpie: %d %q, calls %d", rec.Code, rec.Body.String(), f.calls)
@@ -237,7 +237,7 @@ func TestOrcaPredictionIsPlainText(t *testing.T) {
 		t.Run(c.said, func(t *testing.T) {
 			f := &fake{t: t, reply: predictionReply(c.said)}
 			setup(t, provider.Chat, f)
-			s := New()
+			s := serverOf(t)
 			rec := samplePredictionRequest(t, s, "orca_desktop", orcaPredictionPrompt)
 			text, n := outputText(t, rec.Body.String())
 			if rec.Code != 200 || text != c.want || n != c.items || f.calls != 1 {
@@ -257,7 +257,7 @@ func TestOrcaPredictionIsPlainText(t *testing.T) {
 	f := &fake{t: t, reply: predictionReply("x")}
 	setup(t, provider.Chat, f)
 	saveCodexPredictions(t, "off")
-	rec := samplePredictionRequest(t, New(), "orca_desktop", orcaPredictionPrompt)
+	rec := samplePredictionRequest(t, serverOf(t), "orca_desktop", orcaPredictionPrompt)
 	if text, n := outputText(t, rec.Body.String()); rec.Code != 200 || n != 0 || text != "" || f.calls != 0 {
 		t.Fatalf("off: %d %q in %d items, calls %d", rec.Code, text, n, f.calls)
 	}
@@ -285,7 +285,7 @@ func TestCodexSamplePredictionStaysJSON(t *testing.T) {
 		for _, agent := range []string{"Codex Desktop", "orca_desktop"} {
 			f := &fake{t: t, reply: predictionReply(said)}
 			setup(t, provider.Chat, f)
-			rec := samplePredictionRequest(t, New(), agent, prompt)
+			rec := samplePredictionRequest(t, serverOf(t), agent, prompt)
 			if text, n := outputText(t, rec.Body.String()); rec.Code != 200 || n != 1 || text != want {
 				t.Errorf("%s, %q: %d %q in %d items, want %s", agent, said, rec.Code, text, n, want)
 			}
@@ -294,7 +294,7 @@ func TestCodexSamplePredictionStaysJSON(t *testing.T) {
 	f := &fake{t: t, reply: predictionReply("x")}
 	setup(t, provider.Chat, f)
 	saveCodexPredictions(t, "off")
-	rec := samplePredictionRequest(t, New(), "Codex Desktop", prompt)
+	rec := samplePredictionRequest(t, serverOf(t), "Codex Desktop", prompt)
 	if text, n := outputText(t, rec.Body.String()); n != 1 || text != `{"suggestion":null}` || f.calls != 0 {
 		t.Fatalf("off: %q in %d items, calls %d", text, n, f.calls)
 	}

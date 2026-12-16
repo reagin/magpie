@@ -32,7 +32,7 @@ func TestRemoteMagpieDrawsWithWorkBuddy(t *testing.T) {
 	}}
 	wbSignedIn(t, "workbuddy", st)
 	_, secrets := newCaller(t, "Laptop")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "192.168.1.9:5000" // another computer
 		h.ServeHTTP(w, r)
@@ -73,7 +73,7 @@ func TestRemoteMagpieDrawsWithWorkBuddy(t *testing.T) {
 		t.Errorf("Automatic films with the server's WorkBuddy: %q", v)
 	}
 
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"office/workbuddy/hunyuan-image-v3.0-art","prompt":"a magpie"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"office/workbuddy/hunyuan-image-v3.0-art","prompt":"a magpie"}`)
 	if code != 200 || !strings.Contains(raw, kept) {
 		t.Fatalf("through the server: %d %s", code, raw)
 	}
@@ -81,7 +81,7 @@ func TestRemoteMagpieDrawsWithWorkBuddy(t *testing.T) {
 		t.Fatalf("WorkBuddy was asked %v", body)
 	}
 	png := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
-	code, a, raw := postImages(t, New(), "/v1/images/edits", "application/json", `{"model":"office/workbuddy/hunyuan-image-alpha","prompt":"make it blue","image":"`+png+`"}`)
+	code, a, raw := postImages(t, serverOf(t), "/v1/images/edits", "application/json", `{"model":"office/workbuddy/hunyuan-image-alpha","prompt":"make it blue","image":"`+png+`"}`)
 	if code != 200 || len(a.Data) != 1 || a.Data[0].B64 == "" {
 		t.Fatalf("edit through the server: %d %s", code, raw)
 	}

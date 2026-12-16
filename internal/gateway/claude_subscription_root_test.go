@@ -63,7 +63,7 @@ func TestClaudeRunsAsRoot(t *testing.T) {
 	os.Unsetenv("IS_SANDBOX")
 	t.Setenv("CLAUDE_CODE_BUBBLEWRAP", "")
 	os.Unsetenv("CLAUDE_CODE_BUBBLEWRAP")
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(say string) (int, string) {

@@ -55,7 +55,7 @@ func TestFastOfferedPresetGetsPriority(t *testing.T) {
 			}
 			ask := func(tier string) (string, bool) {
 				t.Helper()
-				if code, reply := postTo(t, New(), "/v1/responses", codexFastAsk(tier)); code != 200 {
+				if code, reply := postTo(t, serverOf(t), "/v1/responses", codexFastAsk(tier)); code != 200 {
 					t.Fatalf("%d: %s", code, reply)
 				}
 				got, _, has := tierSentOf(t, f.got)
@@ -103,7 +103,7 @@ func TestFastOfferedRefusedOnceAtSameEffort(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, proto, f)
-			srv := New()
+			srv := serverOf(t)
 
 			// asked again without the tier: what isn't the user's word to
 			// do (another 400 may be asked again without the cache key,

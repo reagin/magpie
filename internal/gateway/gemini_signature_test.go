@@ -91,7 +91,7 @@ func geminiSigProvider(t *testing.T, url string) *Server {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New()
+	return serverOf(t)
 }
 
 func sigPost(t *testing.T, s *Server, path, body string) string {
@@ -185,7 +185,7 @@ func TestGeminiTextSignatureThroughPi(t *testing.T) {
 		Members: []string{"google-vertex/gemini-3.8-flash", "google/gemini-3.8-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	const ask = `{"role":"user","content":"Is 391 prime? Answer in one short sentence."}`
 	var next string
 	for _, stream := range []bool{true, false} {

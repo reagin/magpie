@@ -56,7 +56,7 @@ func TestRemoteMagpieRestrictedRestsTheModel(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "R", Members: []string{"office/kimi/kimi-k3", "other/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from ko") {
 		t.Fatalf("glm restricted on the remote: %d %s", code, body)
 	}
@@ -121,7 +121,7 @@ func TestRemoteMagpieVerifyHeldOnTheModel(t *testing.T) {
 		Chat: remote.URL + "/v1", Models: []string{"antigravity/gemini-3-pro", "kimi/kimi-k3"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	req := `{"model":"office/antigravity/gemini-3-pro","messages":[{"role":"user","content":"hi"}]}`
 	code, body := postAs(t, s, "", req)
 	msg := provider.APIError([]byte(body), "")

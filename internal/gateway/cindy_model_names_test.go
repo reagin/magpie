@@ -55,7 +55,7 @@ func discoveryNamesApart(t *testing.T, agent string) {
 			req.Header.Set("Authorization", "Bearer "+TokenFor(agent))
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct {
 				ID      string `json:"id"`

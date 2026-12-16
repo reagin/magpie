@@ -63,7 +63,7 @@ esac
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Proxy: socks, Account: &provider.Account{Agent: "claude", User: "u"}}
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`

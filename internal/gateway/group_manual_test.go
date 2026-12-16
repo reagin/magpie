@@ -20,7 +20,7 @@ func TestManualGroup(t *testing.T) {
 	if err := provider.SaveGroup(g); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	const req = `{"model":"group/mine","messages":[{"role":"user","content":"hi"}]}`
 	code, body := postAs(t, s, "", req)
 	if code == 200 || len(a.tried) != 0 || len(b.tried) == 0 || strings.Trim(strings.Join(b.tried, ","), "kb,") != "" {

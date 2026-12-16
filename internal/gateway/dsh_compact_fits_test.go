@@ -77,7 +77,7 @@ func TestDshCompactFitsAnotherModel(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			asked := dshKimiOut(t, timed, 200000)
-			s := New()
+			s := serverOf(t)
 			if code, body := dshSend(s, "kimi/kimi-for-coding", "go on"); code != 429 || !strings.Contains(body, "usage limit") {
 				t.Fatalf("Kimi's turn: %d %s", code, body)
 			}
@@ -111,7 +111,7 @@ func TestDshCompactFitsAnotherModel(t *testing.T) {
 // provider is never asked.
 func TestDshCompactFitsNeedsTheWindow(t *testing.T) {
 	asked := dshKimiOut(t, true, 4000)
-	s := New()
+	s := serverOf(t)
 	dshSend(s, "kimi/kimi-for-coding", "go on")
 	if code, body := dshSend(s, "kimi/kimi-for-coding", dshCompactAsk); code != 429 || !strings.Contains(body, "usage limit") {
 		t.Fatalf("%d %s", code, body)
@@ -127,7 +127,7 @@ func TestDshCompactFitsNeedsTheWindow(t *testing.T) {
 // Kimi not out of its limit: its compaction stays on it.
 func TestDshCompactFitsOnlyWhenOut(t *testing.T) {
 	asked := dshKimiOut(t, true, 200000)
-	s := New()
+	s := serverOf(t)
 	code, _ := dshSend(s, "other/glm-5.2", dshCompactAsk)
 	if code != 200 || len(asked("other")) != 1 || len(asked("kimi")) != 0 {
 		t.Fatalf("%d, other %v, kimi %v", code, asked("other"), asked("kimi"))

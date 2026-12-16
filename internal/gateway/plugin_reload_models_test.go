@@ -49,7 +49,7 @@ func TestPluginModelsListedWhileTheHostReloads(t *testing.T) {
 		Methods: []plugin.Method{{Type: "api", Label: "API key"}}, Models: models}})
 	t.Cleanup(func() { plugin.UseCached(nil) })
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	check := func(when string) {
 		t.Helper()
 		for _, path := range []string{"/v1/models", "/v1beta/models"} {

@@ -114,7 +114,7 @@ func fwdServer(t *testing.T, look func(netip.Addr) string) (*Server, http.Handle
 	was := clientNames
 	clientNames = &nameCache{ttl: time.Hour, missTTL: time.Hour, max: 8, look: func(_ context.Context, a netip.Addr) string { return look(a) }}
 	t.Cleanup(func() { clientNames = was })
-	srv := New()
+	srv := serverOf(t)
 	return srv, lanGuard(srv.Handler()), s.LANKey
 }
 

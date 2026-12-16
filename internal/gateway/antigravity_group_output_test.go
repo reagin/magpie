@@ -48,7 +48,7 @@ func TestAntigravityGroupOutputLeavesRoom(t *testing.T) {
 	req := httptest.NewRequest("GET", "/v1/models?format="+AntigravityFormat, nil)
 	req.Header.Set("Authorization", "Bearer "+TokenFor("antigravity"))
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var got struct {
 		List []map[string]any `json:"list"`
 	}

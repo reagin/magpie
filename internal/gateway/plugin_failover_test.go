@@ -133,7 +133,7 @@ func TestPluginFailover(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	reset := func(how map[string]string) {
 		mu.Lock()
 		tried, fail = nil, how
@@ -363,7 +363,7 @@ func TestPluginSaysSignIn(t *testing.T) {
 	if _, err := plugin.APIKey(ctx, "fakeco", 0, nil, "k1", plugin.NewAccount); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	lapsed := func() string {
 		for _, l := range provider.Logins("fakeco") {
 			return l.Lapsed

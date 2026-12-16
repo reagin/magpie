@@ -227,7 +227,7 @@ func TestGoogleGeminiUnchangedByRelayRules(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gnative", Name: "Gemini API", Key: "AIza-k", Gemini: "http://generativelanguage.googleapis.com/v1beta", Models: []string{"gemini-2.5-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -278,7 +278,7 @@ func TestGeminiSpeechAtRelay(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var seen []gmiAsk
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()

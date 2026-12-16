@@ -119,7 +119,7 @@ func TestRootUnionFoldedWhereRefused(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				s := New()
+				s := serverOf(t)
 				ask := func(model string) *httptest.ResponseRecorder {
 					rec := httptest.NewRecorder()
 					s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(strings.Replace(body, "%s", model, 1))))
@@ -190,7 +190,7 @@ func TestRootUnionRefusalWordings(t *testing.T) {
 // until one is refused.
 func TestRootUnionFoldedForXAI(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	xai := provider.Provider{ID: "xai", Chat: "https://api.x.ai/v1", Responses: "https://api.x.ai/v1"}
 	other := provider.Provider{ID: "other", Chat: "https://api.example.com/v1"}
 	if !s.foldsRoots(xai, "grok-4.7", provider.Responses) || !s.foldsRoots(xai, "grok-4.7", provider.Chat) {

@@ -53,7 +53,7 @@ func TestServedParseBench(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"small/m", "big/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := longChatConversation(120)
 	for range 3 { // warm
 		if code, out := postAs(t, s, "", body); code != 200 {

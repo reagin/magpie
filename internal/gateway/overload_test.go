@@ -91,7 +91,7 @@ func TestGroupWaitsOutEveryMemberOverloaded(t *testing.T) {
 	ask := `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`
 
 	a, b := group(0)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", ask)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 2 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -118,7 +118,7 @@ func TestGroupWaitsOutEveryMemberOverloaded(t *testing.T) {
 	}
 
 	a, b = group(provider.PatienceOff)
-	if code, _ := postAs(t, New(), "", ask); code != 529 || a.n != 1 {
+	if code, _ := postAs(t, serverOf(t), "", ask); code != 529 || a.n != 1 {
 		t.Fatalf("patience off: %d (a %d, b %d)", code, a.n, b.n)
 	}
 
@@ -127,7 +127,7 @@ func TestGroupWaitsOutEveryMemberOverloaded(t *testing.T) {
 	a.limited, b.limited = http.Header{"Retry-After": {"9"}}, http.Header{"Retry-After": {"9"}}
 	a.replies[0], b.replies[0] = limited, limited
 	began := time.Now()
-	if code, _ := postAs(t, New(), "", ask); code != 429 || a.n != 1 || time.Since(began) > 3*time.Second {
+	if code, _ := postAs(t, serverOf(t), "", ask); code != 429 || a.n != 1 || time.Since(began) > 3*time.Second {
 		t.Fatalf("a Retry-After past the patience: %d after %s (a %d, b %d)", code, time.Since(began), a.n, b.n)
 	}
 }
@@ -147,7 +147,7 @@ func TestGroupWaitsOutRelayLoadLimit(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered, Patience: 240}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 2 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -181,7 +181,7 @@ func TestCodexStreamWaitsOutOverloadedGroup(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := sendTo(New(), "/v1/responses", `{"model":"group/g","stream":true,"input":"hi"}`)
+	code, body := sendTo(serverOf(t), "/v1/responses", `{"model":"group/g","stream":true,"input":"hi"}`)
 	if code != 200 || !strings.Contains(body, "hello") || strings.Contains(body, "server_is_overloaded") || a.n != 2 {
 		t.Fatalf("%d %q (a %d, b %d)", code, body, a.n, b.n)
 	}
@@ -252,7 +252,7 @@ func TestCodexHeardWithinItsIdleTimeout(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	start := time.Now()
 	res, err := http.Post(gw.URL+"/v1/responses", "application/json", strings.NewReader(codexAsk))
@@ -300,7 +300,7 @@ func TestCodexHeardWithinItsIdleTimeout(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	gw2 := httptest.NewServer(New().Handler())
+	gw2 := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw2.Close)
 	start = time.Now()
 	res2, err := http.Post(gw2.URL+"/v1/responses", "application/json", strings.NewReader(codexAsk))
@@ -342,7 +342,7 @@ func TestFramesThenOverloadedGoesToTheNext(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m", "c/m"}, Routing: provider.Ordered, Patience: provider.PatienceOff}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/responses", codexAsk)
 	if code != 200 || !strings.Contains(body, "hello") || strings.Contains(body, "server_is_overloaded") || strings.Contains(body, "keepalive") || c.n != 1 {
 		t.Fatalf("%d %q (a %d, b %d, c %d)", code, body, a.n, b.n, c.n)
@@ -418,7 +418,7 @@ func TestNestedGroupPatienceThroughOuter(t *testing.T) {
 	// (2s+4s=6s < 10s, a third's 14s is past it); the outer's 4s would
 	// have stopped after one (6s > 4s).
 	a := setup(t, 10, 4)
-	s := New()
+	s := serverOf(t)
 	code, _ := postAs(t, s, "", ask)
 	if a.n != 3 {
 		t.Fatalf("asks: a.n=%d, want 3 — the inner group's 10s budget was not read", a.n)
@@ -449,7 +449,7 @@ func TestNestedGroupPatienceThroughOuter(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "In", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered, Patience: 10}); err != nil {
 		t.Fatal(err)
 	}
-	code, _ = postAs(t, New(), "", `{"model":"group/in","messages":[{"role":"user","content":"hi"}]}`)
+	code, _ = postAs(t, serverOf(t), "", `{"model":"group/in","messages":[{"role":"user","content":"hi"}]}`)
 	if a.n != 3 || code != 503 {
 		t.Fatalf("direct inner: a.n=%d code=%d", a.n, code)
 	}
@@ -470,7 +470,7 @@ func TestNestedGroupPatienceInnerOff(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"group/in"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	code, _ := postAs(t, New(), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+	code, _ := postAs(t, serverOf(t), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 529 || a.n != 1 {
 		t.Fatalf("inner Off through outer: code=%d a.n=%d (want 529, 1 — no replan)", code, a.n)
 	}
@@ -493,7 +493,7 @@ func TestNestedGroupPatienceFallsBackToOuter(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"group/in"}, Routing: provider.Ordered, Patience: 4}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, _ := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if a.n != 2 || code != 503 {
 		t.Fatalf("unset inner, outer 4s: a.n=%d code=%d (want 2, 503)", a.n, code)

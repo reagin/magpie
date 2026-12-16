@@ -49,7 +49,7 @@ func TestNamedProviderCappedRefuses(t *testing.T) {
 								t.Fatal(err)
 							}
 						}
-						code, body := postTo(t, New(), path, fmt.Sprintf(shape, model, stream))
+						code, body := postTo(t, serverOf(t), path, fmt.Sprintf(shape, model, stream))
 						tried, _ := b.seen()
 						if tried != "" || a.n != 0 {
 							t.Fatalf("%d %s: the capped account (%q) or the group's API (%d) was asked", code, body, tried, a.n)

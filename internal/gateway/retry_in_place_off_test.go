@@ -43,7 +43,7 @@ func TestRetryInPlaceOffTellsTheAgentAtOnce(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1", RetryInPlaceOff: off}); err != nil {
 				t.Fatal(err)
 			}
-			code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+			code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 			if off && (code != x.first.code || a.n != 1) {
 				t.Errorf("%s, off: %d after %d tries, want the vendor's %d at once: %s", x.name, code, a.n, x.first.code, body)
 			}
@@ -71,7 +71,7 @@ func TestRetryInPlaceOffTellsTheAgentAtOnce(t *testing.T) {
 		if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1", RetryInPlaceOff: off}); err != nil {
 			t.Fatal(err)
 		}
-		code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+		code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 		if off && (code == 200 || n.Load() != 1) {
 			t.Errorf("dropped, off: %d after %d tries, want the failure at once: %s", code, n.Load(), body)
 		}
@@ -99,7 +99,7 @@ func TestRetryInPlaceOffInAGroup(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postAs(t, New(), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 1 || b.n != 2 {
 		t.Fatalf("%d (a asked %d times, b %d): %s", code, a.n, b.n, body)
 	}

@@ -51,7 +51,7 @@ func TestRemoteMagpieQuotaIsAskedNotReplayed(t *testing.T) {
 		Chat: remote.URL + "/v1", Models: []string{"group/never-stuck"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"office/group/never-stuck","messages":[{"role":"user","content":"hi"}]}`
 	if code, got := postAs(t, s, "", body); code != http.StatusPaymentRequired {
 		t.Fatalf("the remote's 402: %d %s", code, got)
@@ -96,7 +96,7 @@ func TestHandAddedMagpieQuotaIsAskedNotReplayed(t *testing.T) {
 		Chat: remote.URL + "/v1", Models: []string{"group/g"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"desk/group/g","messages":[{"role":"user","content":"hi"}]}`
 	postAs(t, s, "", body)
 	postAs(t, s, "", body)

@@ -55,7 +55,7 @@ func TestGeminiFreeObjectsSentAsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []byte
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		got, _ = io.ReadAll(r.Body)
 		return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}},
@@ -185,7 +185,7 @@ func TestGeminiFreeObjectsReadBack(t *testing.T) {
 		`event: message_stop` + "\n" + `data: {"type":"message_stop"}` + "\n\n"
 	anWhole := `{"id":"msg_1","type":"message","role":"assistant","model":"m","content":[{"type":"tool_use","id":"toolu_1","name":"tool_call","input":` + said + `}],"stop_reason":"tool_use","usage":{"input_tokens":3,"output_tokens":5}}`
 
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		body, _ := io.ReadAll(r.Body)
 		stream := gjson.GetBytes(body, "stream").Bool()

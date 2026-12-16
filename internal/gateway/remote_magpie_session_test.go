@@ -41,7 +41,7 @@ func TestRemoteMagpieKeepsTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	var arrived []http.Header // as the remote magpie was asked
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		arrived = append(arrived, r.Header.Clone())
@@ -85,7 +85,7 @@ func TestRemoteMagpieKeepsTheSession(t *testing.T) {
 		req.Header.Set(SessionHeader, "trace-A")
 		req.Header.Set(tc.header, tc.native)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
 			t.Fatalf("%s: %d %s", tc.path, rec.Code, rec.Body.String())
 		}

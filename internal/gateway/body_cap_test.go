@@ -130,7 +130,7 @@ func TestTurnOverByteCapLeavesOutOldImages(t *testing.T) {
 	fresh(t)
 	up := &capped{proto: provider.Responses, most: commandCodeMost, status: 400, ctype: "application/json", body: commandCodeCap}
 	cappedOn(t, up)
-	s := New()
+	s := serverOf(t)
 	code, body := postResponses(t, s, screenshotSession(false))
 	if code != 200 || !strings.Contains(body, "SUMMARY") {
 		t.Fatalf("the turn failed: %d %.400s", code, body)
@@ -164,7 +164,7 @@ func TestOverByteCapNothingToLeaveOut(t *testing.T) {
 	fresh(t)
 	up := &capped{proto: provider.Responses, most: commandCodeMost, status: 400, ctype: "application/json", body: commandCodeCap}
 	cappedOn(t, up)
-	code, body := postResponses(t, New(), b.String())
+	code, body := postResponses(t, serverOf(t), b.String())
 	if code != 200 || failedCode(body) != "context_length_exceeded" {
 		t.Fatalf("Codex wasn't told to compact: %d %.600s", code, body)
 	}
@@ -272,7 +272,7 @@ func compactionOverByteCapEveryTime(t *testing.T, header ...string) {
 	for i := 0; i+1 < len(header); i += 2 {
 		req.Header.Set(header[i], header[i+1])
 	}
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	code, body := rec.Code, rec.Body.String()
 	if code != 200 {
 		t.Fatalf("Codex's compaction failed: %d %.400s", code, body)

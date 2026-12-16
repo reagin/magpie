@@ -24,7 +24,7 @@ func TestChatRelayDropsEmptyReasoning(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "text/event-stream", up}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 	body := rec.Body.String()
 	if rec.Code != 200 || strings.Contains(body, `"reasoning_content":""`) ||
@@ -54,7 +54,7 @@ func TestChatRelayTidiesCodeBuddyStream(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "text/event-stream", up}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 	body := rec.Body.String()
 	if rec.Code != 200 || strings.Contains(body, `"finish_reason":""`) || strings.Contains(body, `"name":""`) ||

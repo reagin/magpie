@@ -57,7 +57,7 @@ func TestMaskedConversationKeepsItsCachedPrefix(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true, RedactPersonal: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		name, path, secret string
 		body               func(turns []string) string
@@ -161,7 +161,7 @@ func TestMaskedPrefixKeptOnlyOnItsRoute(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true, RedactPersonal: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	const secret = "Zr5routeKeep42q"
 	system := `"system":"You are Claude. Staging deploys with ` + secret + ` for now."`
 	send := func(to, msgs string) {

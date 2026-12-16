@@ -37,7 +37,7 @@ func TestSameAPIErrorKeptAsSent(t *testing.T) {
 			a := &scripted{replies: []reply{{c.status, "", c.body}}}
 			scriptedOn(t, "a", c.proto, a)
 			w := httptest.NewRecorder()
-			New().Handler().ServeHTTP(w, httptest.NewRequest("POST", c.path, strings.NewReader(c.req)))
+			serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("POST", c.path, strings.NewReader(c.req)))
 			if w.Code != c.status || w.Body.String() != c.want {
 				t.Fatalf("the vendor's error was rewritten:\n got %d %s\nwant %d %s", w.Code, w.Body.String(), c.status, c.want)
 			}
@@ -53,7 +53,7 @@ func TestSameAPIOverflowKeepsTheRest(t *testing.T) {
 	a := &scripted{replies: []reply{{400, "", `{"error":{"message":"Prompt exceeds max length","code":1261,"type":"zhipu_error","extra":"x"},"request_id":"r1"}`}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)))
+	serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)))
 	b := w.Body.String()
 	if w.Code != 400 || gjson.Get(b, "error.code").String() != "context_length_exceeded" || gjson.Get(b, "error.type").String() != "invalid_request_error" {
 		t.Fatalf("overflow not said as Chat says it: %d %s", w.Code, b)
@@ -69,7 +69,7 @@ func TestOtherAPIErrorRebuilt(t *testing.T) {
 	a := &scripted{replies: []reply{{400, "", `{"error":{"message":"Request rejected by gateway rule","type":"upstream_rule","code":1214,"extra":true}}`}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"a/m","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`)))
+	serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"a/m","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`)))
 	b := w.Body.String()
 	if w.Code != 400 || gjson.Get(b, "type").String() != "error" || gjson.Get(b, "error.type").String() != "invalid_request_error" || !strings.Contains(gjson.Get(b, "error.message").String(), "Request rejected by gateway rule") {
 		t.Fatalf("not rebuilt in Anthropic's shape: %d %s", w.Code, b)

@@ -31,7 +31,7 @@ func TestClaudeReadingClaim(t *testing.T) {
 		{"no event", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := New()
+			s := serverOf(t)
 			const who = "claude-reading"
 			s.lanes.turns = map[string]int{who: 3}
 			ctx := withReadClaim(context.Background(), s.lanes.began(who))
@@ -94,7 +94,7 @@ func TestClaudeReadingClaimWaitsForUsage(t *testing.T) {
 	if err := provider.SetRouting("claude", provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	code, body := sendTo(s, "/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping"}]}`)
 	if code != 200 || !strings.Contains(body, "pong") {

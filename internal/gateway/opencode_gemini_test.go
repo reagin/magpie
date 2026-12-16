@@ -111,7 +111,7 @@ func TestOpenCodeGoGeminiModelOnGeminiAPI(t *testing.T) {
 		Models: []string{"gemini-4-argon-contributor", "glm-5.3"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	took := openCodeGeminiServer(t, s)
 	const want = "opencode.ai/inference/go/google/v1beta/models/gemini-4-argon-contributor:streamGenerateContent?alt=sse"
 	check := func(what string, code int, body string) openCodeAsk {
@@ -193,7 +193,7 @@ func TestOpenCodeZenGeminiAndOtherModelsUnchanged(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	took := openCodeGeminiServer(t, s)
 
 	code, body := serve(s, "/v1/chat/completions", `{"model":"opencode-zen/gemini-3-flash","messages":[{"role":"user","content":"Say hi in one word"}]}`)

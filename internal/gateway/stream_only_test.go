@@ -31,7 +31,7 @@ func TestStreamOnlyGetsNonStreamTranslated(t *testing.T) {
 	}))
 	defer up.Close()
 	p := provider.Provider{ID: "wb", Name: "WB", Chat: up.URL, Account: &provider.Account{Agent: "workbuddy", User: "u", Stream: true}}
-	s := New()
+	s := serverOf(t)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 	body := []byte(`{"model":"auto","messages":[{"role":"user","content":"hi"}]}`)

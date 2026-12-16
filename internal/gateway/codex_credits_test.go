@@ -22,7 +22,7 @@ func TestCodexNoCreditsMovesOn(t *testing.T) {
 	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	code, body := resetPost(t, New())
+	code, body := resetPost(t, serverOf(t))
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
 		t.Fatalf("credits spent: %d %s tried %s", code, body, tried)
 	}
@@ -33,7 +33,7 @@ func TestCodexNoCreditsMovesOn(t *testing.T) {
 	b.mu.Lock()
 	b.tried = nil
 	b.mu.Unlock()
-	srv := New()
+	srv := serverOf(t)
 	code, body = resetPost(t, srv)
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-2" {
 		t.Fatalf("credits not spent: %d %s tried %s", code, body, tried)
@@ -63,7 +63,7 @@ func TestCodexNoCreditsEveryAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, _ := b.seen(); code != 429 || tried != "" {
 		t.Fatalf("%d tried %q: %s", code, tried, body)
@@ -114,7 +114,7 @@ func TestCodexNoCreditsSpendsAReset(t *testing.T) {
 	if err := provider.SetCodexCredits("me@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, spent := b.seen(); code != 429 || !strings.Contains(body, "not to spend its credits") || tried != "" || spent != "" {
 		t.Fatalf("no auto-reset: %d %s tried %q spent %q", code, body, tried, spent)
@@ -160,7 +160,7 @@ func TestCodexNoCreditsResetAfterTheLastRefusal(t *testing.T) {
 	if err := codex.SetAutoReset("spare@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, spent := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1,acct-2" || spent != "acct-2" {
 		t.Fatalf("%d %s tried %q spent %q", code, body, tried, spent)
@@ -259,7 +259,7 @@ func TestCodexCreditsAskedAgainAtTheEdge(t *testing.T) {
 		}
 		// held as used up (TestCodexNoCreditsEveryAccount): never sent,
 		// so never asked again
-		code, _ := resetPost(t, New())
+		code, _ := resetPost(t, serverOf(t))
 		if tried, _ := b.seen(); code != 429 || tried != "" {
 			t.Fatalf("%d tried %s", code, tried)
 		}
@@ -341,7 +341,7 @@ func TestCodexCreditsFirstOfTheSpent(t *testing.T) {
 	b := newResetBackend(t)
 	b.credits["acct-2"] = true
 	creditsUsage(t, map[string]float64{"me@example.com": 99, "spare@example.com": 100}, "spare@example.com")
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
 		t.Fatalf("%d %s tried %s", code, body, tried)
@@ -360,7 +360,7 @@ func TestCodexCreditsOnlyAfterTheEdgeIsRefused(t *testing.T) {
 	b := newResetBackend(t, "acct-1") // refused: its allowance is out
 	b.credits["acct-2"] = true
 	creditsUsage(t, map[string]float64{"me@example.com": 99, "spare@example.com": 100}, "spare@example.com")
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1,acct-2" {
 		t.Fatalf("%d %s tried %s", code, body, tried)

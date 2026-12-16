@@ -58,7 +58,7 @@ func TestVSCodeAgentHostOwnModelGoesOnSignIn(t *testing.T) {
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 	}
@@ -82,7 +82,7 @@ func TestVSCodeAgentHostNotCodexTestShape(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/gpt-5.5","stream":true,"input":"hi"}`))
 	req.Header = vscodeAgentHostHeader()
 	req.Header.Set("Authorization", "Bearer "+Token)
-	New().Handler().ServeHTTP(httptest.NewRecorder(), req)
+	serverOf(t).Handler().ServeHTTP(httptest.NewRecorder(), req)
 	head, _, _ := f.last()
 	if head.Get("Originator") != "vscode_agent_host" {
 		t.Fatalf("the relay wasn't sent the agent host's turn as it sent it: %v", head)

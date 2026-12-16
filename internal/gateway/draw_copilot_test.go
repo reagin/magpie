@@ -84,7 +84,7 @@ func TestCopilotDrawsItsImageModel(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json",
 		`{"model":"copilot/gpt-image-2.5-flare","prompt":"a magpie","size":"1024x1024","quality":"high","background":"transparent","output_format":"png","complexity":"low"}`)
 	if code != 200 || len(a.Data) != 1 {

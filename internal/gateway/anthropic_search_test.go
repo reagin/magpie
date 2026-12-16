@@ -147,7 +147,7 @@ func TestAnthropicSearchReachesResponses(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(string(body)))
 			req.Header.Set("Content-Type", "application/json")
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("Responses reply: %d %s", rec.Code, rec.Body.String())
 			}

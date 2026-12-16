@@ -31,7 +31,7 @@ func TestCappedSubscriptionGivesWayInGroup(t *testing.T) {
 				if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"codex/gpt-5.5", "a/m", "c/m"}, Routing: routing}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				var code int
 				var body string
 				switch {
@@ -87,7 +87,7 @@ func TestSubscriptionCappedMidConversationGivesWay(t *testing.T) {
 				if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"codex/gpt-5.5", "a/m", "c/m"}, Routing: routing}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				code, body := postTo(t, s, "/v1/chat/completions", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 				if tried, _ := b.seen(); code != 200 || tried == "" {
 					t.Fatalf("first turn: %d %s (codex %q)", code, body, tried)
@@ -133,7 +133,7 @@ func TestCappedCodexOwnModelGoesToItsGroup(t *testing.T) {
 				req := httptest.NewRequest("POST", c.path, strings.NewReader(fmt.Sprintf(`{"model":%q,"stream":%v,"input":"hi"}`, c.model, stream)))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")
-				New().Handler().ServeHTTP(rec, req)
+				serverOf(t).Handler().ServeHTTP(rec, req)
 				tried, _ := b.seen()
 				if rec.Code != 200 || tried != "" || a.n != 1 || c2.n != 0 {
 					t.Fatalf("%d %s (codex %q, a %d, c %d)", rec.Code, rec.Body.String(), tried, a.n, c2.n)

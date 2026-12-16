@@ -44,7 +44,7 @@ func TestPluginTiersGiveFastMode(t *testing.T) {
 
 	// a group's member sent fast, from each API an agent speaks
 	saveFastGroup(t, []string{pid + "/fake-1:fast"}, nil)
-	s := New()
+	s := serverOf(t)
 	for _, a := range []struct{ name, path, body string }{
 		{"chat", "/v1/chat/completions", `{"model":"group/f","messages":[{"role":"user","content":"hi"}]}`},
 		{"responses", "/v1/responses", `{"model":"group/f","input":"hi"}`},

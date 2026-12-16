@@ -36,7 +36,7 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	keys, secrets := newCaller(t, "Full", "Narrow")
 	if _, err := access.Update("models-key", access.Change{Key: keys[1].ID, Models: []string{"some/model"}}); err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestHubGivesAlmaItsHereOnlyServersNotAPage(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"alma": tools}, servers: map[string][]mcpserver.HubServer{"alma": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	listed := func(host string, hdr ...string) (int, []string) {
 		t.Helper()
 		w := hubPostAt(h, mcpserver.HubPath+"alma", here, toolsList, hdr...)
@@ -195,7 +195,7 @@ func TestHubGivesMemoryToAKeyLetUseIt(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	keys, secrets := newCaller(t, "Remote box", "Friend")
 	if _, err := access.Update("memory-key", access.Change{Key: keys[0].ID, Memory: true}); err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func TestHubSaysWhatItHoldsBack(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	keys, secrets := newCaller(t, "Full", "Narrow", "Docs")
 	if _, err := access.Update("models-key", access.Change{Key: keys[1].ID, Models: []string{"some/model"}}); err != nil {
 		t.Fatal(err)
@@ -476,7 +476,7 @@ func TestHubGivesPIDesktopItsHereOnlyServersByTheHubKey(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"pi-desktop": tools}, servers: map[string][]mcpserver.HubServer{"pi-desktop": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	path := mcpserver.HubPath + "pi-desktop"
 	listed := func(addr string, hdr ...string) (int, []string) {
 		t.Helper()

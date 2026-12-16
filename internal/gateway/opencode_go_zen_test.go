@@ -48,7 +48,7 @@ func TestOpenCodeGoServesZenFreeModels(t *testing.T) {
 	var mu sync.Mutex
 	var got []goAsk
 	asked := func() []goAsk { mu.Lock(); defer mu.Unlock(); return append([]goAsk(nil), got...) }
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()
@@ -112,7 +112,7 @@ func TestOpenCodeGoZenFreeOnEveryAPI(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var got []goAsk
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()

@@ -19,7 +19,7 @@ import (
 // on, and A's reply says it held.
 func TestRemoteHoldNarrowsAKey(t *testing.T) {
 	heads := twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "B", "B held")
 	me, err := provider.ResolveAccount("codex", "me@example.com")
 	if err != nil {
@@ -140,7 +140,7 @@ func TestRemoteHoldPassedOn(t *testing.T) {
 		Chat: a.URL + "/v1", Models: []string{"codex/gpt-5.5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held", "Free", "Out")
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"office/codex/spare@example.com"}}); err != nil {
 		t.Fatal(err)
@@ -200,7 +200,7 @@ func TestRemoteHoldRefusedByAnOldRemote(t *testing.T) {
 		Chat: a.URL + "/v1", Models: []string{"codex/gpt-5.5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held", "Free")
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"office/codex/acct-sp"}}); err != nil {
 		t.Fatal(err)

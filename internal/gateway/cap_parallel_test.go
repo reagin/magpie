@@ -94,7 +94,7 @@ func TestCapHoldsUnderParallelSessions(t *testing.T) {
 	const start, cost, capAt = 60.0, 1.5, 90
 	b := newSpendingBackend(t, start, cost, 40*time.Millisecond)
 	nearCapAccounts(t, capAt, start)
-	srv := New()
+	srv := serverOf(t)
 	const sessions = 5
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -248,7 +248,7 @@ func TestNearCapHeldByTurnsNotRead(t *testing.T) {
 	}
 	c := candidate{p: provider.Provider{ID: "claude", AccountCaps: map[string]float64{"me@example.com": 70},
 		Account: &provider.Account{Agent: "claude", User: "me@example.com"}}, model: "claude-sonnet-5", rest: "claude"}
-	srv := New()
+	srv := serverOf(t)
 	who := c.who()
 	// at reading, the turns come back, read of them in the latest reading,
 	// checked as the next turn is routed

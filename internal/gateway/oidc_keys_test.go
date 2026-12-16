@@ -27,7 +27,7 @@ func TestOIDCTokenTradedForKey(t *testing.T) {
 	t.Cleanup(resetAuthThrottle)
 	is := oidctest.New(t)
 	keys, _ := newCaller(t, "CI")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	now := time.Now().Unix()
 	jti := 0
 	token := func(aud string, over map[string]any) string {

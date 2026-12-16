@@ -96,7 +96,7 @@ func TestThinkingStreamsThroughGroup(t *testing.T) {
 			}
 			scriptedOn(t, "b", provider.Anthropic, &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}})
 			refusalGroup(t, "zc/GLM-5.1", "b/m")
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(gw.Close)
 
 			res, err := http.Post(gw.URL+"/v1/messages", "application/json", strings.NewReader(claudeCodeAsk))
@@ -199,7 +199,7 @@ func TestDeepSeekThinkingStreamsOnceTrusted(t *testing.T) {
 	}
 	scriptedOn(t, "b", provider.Anthropic, &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}})
 	refusalGroup(t, "a/deepseek-v4.1-flash", "b/m")
-	s := New()
+	s := serverOf(t)
 	for i := 0; i < thoughtCleanMost; i++ {
 		if code, body := sendTo(s, "/v1/messages", claudeCodeAsk); code != 200 || !strings.Contains(body, "from a") || strings.Contains(body, "from b") {
 			t.Fatalf("warm-up %d: %d %s (a %d)", i+1, code, body, a.n)
@@ -285,7 +285,7 @@ func TestDeepSeekRefusalHoldsATrustedMemberAgain(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/deepseek-v4.1-flash", "b/m")
-	s := New()
+	s := serverOf(t)
 	for i := 0; i < thoughtCleanMost; i++ {
 		if code, body := sendTo(s, "/v1/messages", claudeCodeAsk); code != 200 || !strings.Contains(body, "from a") || strings.Contains(body, "from b") {
 			t.Fatalf("warm-up %d: %d %s (a %d, b %d)", i+1, code, body, a.n, b.n)
@@ -335,7 +335,7 @@ func TestClaudeThinkingStreamsOnceTrusted(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}, {200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/claude-opus-5-5", "b/m")
-	s := New()
+	s := serverOf(t)
 	if !s.holdsThinking(candidate{p: *pa, model: "claude-opus-5-5"}, true) {
 		t.Fatal("an untried Claude member's reasoning isn't held")
 	}
@@ -391,7 +391,7 @@ func TestClaudeTrustedThinkingStreamsThroughGroup(t *testing.T) {
 	}
 	scriptedOn(t, "b", provider.Anthropic, &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}})
 	refusalGroup(t, "a/claude-opus-5-5", "b/m")
-	s := New()
+	s := serverOf(t)
 	for i := 0; i < thoughtCleanMost; i++ {
 		if code, body := sendTo(s, "/v1/messages", claudeCodeAsk); code != 200 || !strings.Contains(body, "from a") {
 			t.Fatalf("warm-up %d: %d %s (a %d)", i+1, code, body, a.n)
@@ -475,7 +475,7 @@ func TestClaudeTrustedThinkingErrorFailsOver(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/claude-opus-5-5", "b/m")
-	s := New()
+	s := serverOf(t)
 	for i := 0; i < thoughtCleanMost; i++ {
 		if code, body := sendTo(s, "/v1/messages", claudeCodeAsk); code != 200 || !strings.Contains(body, "from a") {
 			t.Fatalf("warm-up %d: %d %s (a %d)", i+1, code, body, a.n)
@@ -512,7 +512,7 @@ func TestThinkingVendorAskedAgainStillEnds(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 
 	res, err := http.Post(gw.URL+"/v1/messages", "application/json",
@@ -606,7 +606,7 @@ func TestThinkingStreamsWithNoOneElse(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				gw := httptest.NewServer(New().Handler())
+				gw := httptest.NewServer(serverOf(t).Handler())
 				t.Cleanup(gw.Close)
 				res, err := http.Post(gw.URL+ask.path, "application/json", strings.NewReader(strings.Replace(ask.body, "MODEL", x.model, 1)))
 				if err != nil {
@@ -682,7 +682,7 @@ func TestGeminiThinkingStreamsOnceTrusted(t *testing.T) {
 	pa := saveGeminiProvider(t, "a", []string{"gemini-4-neon"}, a)
 	saveGeminiProvider(t, "b", []string{"m"}, &scripted{replies: []reply{{200, "text/event-stream", geminiBackupAnswer}}})
 	refusalGroup(t, "a/gemini-4-neon", "b/m")
-	s := New()
+	s := serverOf(t)
 	if !s.holdsThinking(candidate{p: pa, model: "gemini-4-neon"}, false) {
 		t.Fatal("an untried Gemini member's reasoning isn't held")
 	}
@@ -763,7 +763,7 @@ func TestGeminiRefusalHoldsATrustedMemberAgain(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", geminiBackupAnswer}}}
 	saveGeminiProvider(t, "b", []string{"m"}, b)
 	refusalGroup(t, "a/gemini-4-neon", "b/m")
-	s := New()
+	s := serverOf(t)
 	const geminiPath = "/v1beta/models/group/g:streamGenerateContent?alt=sse"
 	for i := 0; i < thoughtCleanMost; i++ {
 		if code, body := sendTo(s, geminiPath, geminiStreamAsk); code != 200 || !strings.Contains(body, "from a") || strings.Contains(body, "from b") {
@@ -818,7 +818,7 @@ func TestGeminiTranslatedThinkingStreamsOnceTrusted(t *testing.T) {
 	}
 	scriptedOn(t, "b", provider.Chat, &scripted{replies: []reply{{200, "text/event-stream", chatBackup}}})
 	refusalGroup(t, "a/gemini-4-neon", "b/m")
-	s := New()
+	s := serverOf(t)
 	if !s.holdsThinking(candidate{p: *pa, model: "gemini-4-neon"}, false) {
 		t.Fatal("an untried translated Gemini member's reasoning isn't held")
 	}

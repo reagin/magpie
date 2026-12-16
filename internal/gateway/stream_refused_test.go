@@ -43,7 +43,7 @@ func TestWholeReplyFromAStreamOnlyBackend(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "My Relay", Key: "k", Responses: up.URL + "/v1", Models: []string{"gpt-6-sol"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for i := range 2 {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/gpt-6-sol","stream":false,"input":"hi"}`)))
@@ -75,7 +75,7 @@ func TestOtherRefusalsAreNotStreamOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/gpt-6-sol","input":"hi"}`)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/gpt-6-sol","input":"hi"}`)))
 	if rec.Code != 400 || n != 1 {
 		t.Fatalf("HTTP %d after %d asks: %s", rec.Code, n, rec.Body.String())
 	}

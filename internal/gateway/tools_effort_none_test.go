@@ -130,7 +130,7 @@ func TestToolsEffortNoneTaken(t *testing.T) {
 	fresh(t)
 	up := &toolsEffortChat{okEffort: "none", noneOK: true, model: "gpt-6-astra"}
 	toolsEffortOn(t, "relay", "gpt-6-astra", up)
-	s := New()
+	s := serverOf(t)
 	for i, effort := range []string{"xhigh", "high", "high"} {
 		code, body := postTo(t, s, "/v1/responses", codexToolsAt("relay/gpt-6-astra", effort))
 		if got := up.asked(); code != 200 || !strings.Contains(body, "ok from relay") || !slices.Equal(got, []string{effort, "none"}) {
@@ -161,7 +161,7 @@ func TestGroupPassesOverToolsRefusedOnChat(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"relay/gpt-6.1-sol", "other/gpt-6.1-sol"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i, x := range []struct {
 		effort string
 		want   []string

@@ -40,7 +40,7 @@ func TestGroupFailsOverAMissingReasoning(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"beam/m", "glyph/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := x.post(s)
 			if code != 200 || !strings.Contains(body, "from b") || a.n != 1 || b.n != 1 {
 				t.Fatalf("%d %s (beam %d, glyph %d)", code, body, a.n, b.n)
@@ -65,7 +65,7 @@ func TestMissingReasoningIsNotABadRequest(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 400 || a.n != 1 || b.n != 0 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
 	}

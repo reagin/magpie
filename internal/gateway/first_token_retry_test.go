@@ -121,7 +121,7 @@ func TestLastOneSlowIsAskedAgainOnANewConnection(t *testing.T) {
 			fresh(t)
 			v := newStallVendor(t, h2, stallFirst)
 			stalledOn(t, "a", 1, v)
-			s := New()
+			s := serverOf(t)
 			began := time.Now()
 			code, body := postAs(t, s, "", `{"model":"a/m",`+streamHi)
 			took := time.Since(began)
@@ -172,7 +172,7 @@ func TestLastOneSlowDoesNotRest(t *testing.T) {
 	})
 	v.refuse = func(n int) int { return map[bool]int{true: http.StatusBadRequest}[n%2 == 1] }
 	stalledOn(t, "a", 1, v)
-	s := New()
+	s := serverOf(t)
 	for i := range slowRests + 1 {
 		code, body := postAs(t, s, "", `{"model":"a/m",`+streamHi)
 		if want := fmt.Sprintf("refused try%d", 2*i+1); code != http.StatusBadRequest || !strings.Contains(body, want) {
@@ -205,7 +205,7 @@ func TestLastOneSlowIsAskedAgainOnce(t *testing.T) {
 		return 0
 	})
 	stalledOn(t, "a", 1, v)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"a/m",`+streamHi)
 	conns, _ := v.asked()
 	if code != 200 || !strings.Contains(body, "answer 1") || len(conns) != 2 {
@@ -221,7 +221,7 @@ func TestLastOneSlowWithoutFirstTokenWaits(t *testing.T) {
 	fresh(t)
 	v := newStallVendor(t, true, func(int) time.Duration { return 1500 * time.Millisecond })
 	stalledOn(t, "a", 0, v)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"a/m",`+streamHi)
 	conns, _ := v.asked()
 	if code != 200 || !strings.Contains(body, "answer 0") || len(conns) != 1 {
@@ -241,7 +241,7 @@ func TestGroupsLastMemberSlowIsAskedAgain(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered, FirstToken: 1}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g",`+streamHi)
 	ac, _ := a.asked()
 	bc, _ := b.asked()

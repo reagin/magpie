@@ -90,7 +90,7 @@ func TestRefusalAfterShownThinkingGoesToTheNext(t *testing.T) {
 				scriptedOn(t, "a", up.proto, a)
 				scriptedOn(t, "b", provider.Anthropic, b)
 				refusalGroup(t, "a/m", "b/m")
-				s := New()
+				s := serverOf(t)
 				code, body := sendTo(s, client.path, client.ask)
 				if code != 200 || a.n != 1 || b.n != 1 {
 					t.Fatalf("%d (a %d, b %d): %s", code, a.n, b.n, body)
@@ -195,7 +195,7 @@ func TestRefusalAfterShownThinkingWithNoOneElse(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "text/event-stream", glmThoughtThenSensitive}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	refusalGroup(t, "a/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", chatStreamAsk)
 	if code != 200 || a.n != 1 || !strings.Contains(body, "first thought") || !strings.Contains(body, `"finish_reason":"sensitive"`) {
 		t.Fatalf("%d (a %d): %s", code, a.n, body)
@@ -223,7 +223,7 @@ func TestRefusalAfterThinkingAndTextFailsOver(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", chatStreamAsk)
 	if code != 200 || a.n != 1 || b.n != 1 || !strings.Contains(body, "first thought") || !strings.Contains(body, "half") || !strings.Contains(body, "from b") || strings.Contains(body, "sensitive") {
 		t.Fatalf("%d (a %d, b %d): %s", code, a.n, b.n, body)
@@ -248,7 +248,7 @@ func TestRefusalHandedOverTwice(t *testing.T) {
 	scriptedOn(t, "b", provider.Anthropic, b)
 	scriptedOn(t, "c", provider.Anthropic, c)
 	refusalGroup(t, "a/m", "b/m", "c/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/messages", claudeCodeAsk)
 	if code != 200 || a.n != 1 || b.n != 1 || c.n != 1 || !strings.Contains(body, "from b") || strings.Contains(body, "refusal") {
 		t.Fatalf("%d (a %d, b %d, c %d): %s", code, a.n, b.n, c.n, body)
@@ -276,7 +276,7 @@ func TestHyphenatedFilterFinishFailsOver(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", chatStreamAsk)
 	if code != 200 || a.n != 1 || b.n != 1 || !strings.Contains(body, "rejected") || !strings.Contains(body, "from b") || strings.Contains(body, "content-filter") {
 		t.Fatalf("%d (a %d, b %d): %s", code, a.n, b.n, body)
@@ -355,7 +355,7 @@ func TestTrustedThinkingFailsOverOnEveryPath(t *testing.T) {
 					b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 					scriptedOn(t, "b", provider.Anthropic, b)
 					refusalGroup(t, "a/"+up.model, "b/m")
-					s := New()
+					s := serverOf(t)
 					for i := range thoughtCleanMost {
 						if code, body := sendTo(s, client.path, client.ask); code != 200 || !strings.Contains(body, "from a") {
 							t.Fatalf("warm-up %d: %d %s (a %d)", i+1, code, body, a.n)

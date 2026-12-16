@@ -83,7 +83,7 @@ func TestCodexCreditsLastAfterTheFallback(t *testing.T) {
 		sticks.Lock()
 		sticks.m = map[string]stick{}
 		sticks.Unlock()
-		return postAs(t, New(), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
+		return postAs(t, serverOf(t), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 	}
 	code, body := post()
 	if tried, _ := b.seen(); code != 200 || tried != "acct-1" || len(fb.tried) != 0 {

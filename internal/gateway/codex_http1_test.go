@@ -33,7 +33,7 @@ func TestCodexBackendOverHTTP1(t *testing.T) {
 	provider.CodexBase = chatgpt.URL + "/backend-api/codex"
 	upstreamTLS = &tls.Config{RootCAs: pool}
 	t.Cleanup(func() { provider.CodexBase, upstreamTLS = was, wasTLS })
-	s := New()
+	s := serverOf(t)
 	got := func(u string) string {
 		t.Helper()
 		res, err := s.client.Post(u, "application/json", nil)

@@ -17,7 +17,7 @@ func TestUnrestAllLiftsAKeysModels(t *testing.T) {
 		restingUntil.m[k] = until
 	}
 	restingUntil.Unlock()
-	if n := New().UnrestAll("relay#aaa"); n != 3 {
+	if n := serverOf(t).UnrestAll("relay#aaa"); n != 3 {
 		t.Fatalf("lifted %d, want 3", n)
 	}
 	restingUntil.Lock()

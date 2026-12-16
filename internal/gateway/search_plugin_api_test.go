@@ -82,7 +82,7 @@ func TestPluginSearchAPI(t *testing.T) {
 		t.Fatal("a plugin's search API alone doesn't let magpie search")
 	}
 
-	s := New()
+	s := serverOf(t)
 	ctx := context.WithValue(context.Background(), searchForKey{}, &CallFor{Agent: "claude"})
 	said, hits, err := s.apiSearch(ctx, "latest go")
 	if err != nil {
@@ -148,7 +148,7 @@ func TestPluginSearchAPISeesMaskedQuery(t *testing.T) {
 	if err := settings.Save(settings.Settings{RedactPersonal: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := New().apiSearch(context.Background(), "who called from 13812345678"); err != nil {
+	if _, _, err := serverOf(t).apiSearch(context.Background(), "who called from 13812345678"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(got, "{{PHONE_") || strings.Contains(got, "13812345678") {

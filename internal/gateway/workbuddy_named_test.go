@@ -68,7 +68,7 @@ func TestWorkBuddyAsksByName(t *testing.T) {
 	if id, ok := provider.AgentNamed("workbuddy", name); !ok || id != "second/glm-5.3" {
 		t.Fatalf("AgentNamed(%q) = %q, %v", name, id, ok)
 	}
-	handler := lanGuard(New().Handler())
+	handler := lanGuard(serverOf(t).Handler())
 	send := func(key string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+name+`","messages":[{"role":"user","content":"hi"}]}`))
 		req.RemoteAddr = "127.0.0.1:5000"

@@ -82,7 +82,7 @@ func TestOpenRouterDecisionVariantNeverChats(t *testing.T) {
 	old := http.DefaultClient.Transport
 	http.DefaultClient.Transport = up
 	t.Cleanup(func() { http.DefaultClient.Transport = old })
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 
 	// the classifier asks the group at /systemone, and the turn goes where

@@ -34,7 +34,7 @@ func TestChatRelayDropsEmptyToolCalls(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "text/event-stream", wbTextStream()}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 	body := rec.Body.String()
 	if rec.Code != 200 || strings.Contains(body, `"tool_calls":[]`) {
@@ -73,7 +73,7 @@ func TestWorkBuddyTextIsOneBlock(t *testing.T) {
 		a := &scripted{replies: []reply{{200, "text/event-stream", wbTextStream()}}}
 		scriptedOn(t, "a", provider.Chat, a)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 		body := rec.Body.String()
 		if rec.Code != 200 || strings.Count(body, c.open) != 1 || !strings.Contains(body, "我来") || !strings.Contains(body, "一下") {
 			t.Fatalf("%s: %d %s", c.path, rec.Code, body)

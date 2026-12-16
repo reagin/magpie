@@ -179,7 +179,7 @@ func TestAnthropicReplyFitsTheWindowLeft(t *testing.T) {
 	if err := provider.SetModelOutput("a/m", 393216); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		name, path, body string
 		want             string

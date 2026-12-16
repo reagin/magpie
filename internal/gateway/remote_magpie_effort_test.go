@@ -34,7 +34,7 @@ func TestRemoteMagpieKeepsTurnEffortOverBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	hop := make(chan []byte, 1)
-	rh := New().Handler()
+	rh := serverOf(t).Handler()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/messages" {
 			b, _ := io.ReadAll(r.Body)
@@ -58,7 +58,7 @@ func TestRemoteMagpieKeepsTurnEffortOverBudget(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 	req.Header.Set("User-Agent", "claude-cli/2.1.0 (external, cli)")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

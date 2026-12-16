@@ -52,7 +52,7 @@ func TestCallerUsageAcrossKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, secrets := newCaller(t, "Laptop", "Server", "Work")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func(secret, header string) int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		if header == "Authorization" {
@@ -113,7 +113,7 @@ func TestRejectedRequestRetainsCallerIdentity(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"nothing/here","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -185,7 +185,7 @@ func TestMigratedLANKeyUsageAndRevocation(t *testing.T) {
 	if err != nil || len(keys) != 1 {
 		t.Fatal(keys, err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func() int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.RemoteAddr = "192.168.1.9:5000"
@@ -263,7 +263,7 @@ func TestCallerIdentitySurvivesStreamingFailover(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"plan/m1","messages":[{"role":"user","content":"hi"}],"stream":true}`))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	w := httptest.NewRecorder()
-	s := New()
+	s := serverOf(t)
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "[DONE]") {
 		t.Fatal(w.Code, w.Body.String())
@@ -302,7 +302,7 @@ func TestCallerUsageWithRequestArchive(t *testing.T) {
 			default:
 				r.Header.Set(header, secrets[0])
 			}
-			s := New()
+			s := serverOf(t)
 			w := httptest.NewRecorder()
 			lanGuard(s.Handler()).ServeHTTP(w, r)
 			archivePending.Wait()

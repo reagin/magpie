@@ -28,7 +28,7 @@ func TestVideoMCPWatches(t *testing.T) {
 	noVision(t)
 	up, upSrv := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "chat", Name: "Chat", Chat: upSrv.URL + "/v1", Key: "k", Models: []string{"t", "v", "u"}}, upSrv.URL+"/v1")
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	const here = "127.0.0.1:50000"
 

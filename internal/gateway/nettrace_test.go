@@ -40,7 +40,7 @@ func TestTryTellsWhereItsTimeWent(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Chat: base}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
 	t.Cleanup(tr.CloseIdleConnections)
 	s.client = &http.Client{Transport: tr}
@@ -102,7 +102,7 @@ func TestTryNetWithoutARequest(t *testing.T) {
 // which the page shows in the timing's place.
 func TestPluginTrySaysWhoSentIt(t *testing.T) {
 	pid := besideFake(t, "cursor", &cursorUp{})
-	r := postProto(t, New(), "/v1/chat/completions", `{"model":"`+pid+`/fake-1","messages":[{"role":"user","content":"hi"}]}`)
+	r := postProto(t, serverOf(t), "/v1/chat/completions", `{"model":"`+pid+`/fake-1","messages":[{"role":"user","content":"hi"}]}`)
 	if len(r.Tries) != 1 || r.Tries[0].Net != nil || r.Tries[0].SentBy != "plugin" {
 		t.Fatalf("tries %+v", r.Tries)
 	}

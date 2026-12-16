@@ -121,7 +121,7 @@ func TestDshRoutesCarryTheSessionConvs(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "FAKE", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for name, id := range dshRequests {
 		path, h, body := dshRequest(t, name)
 		// only the model is changed, to one this gateway has

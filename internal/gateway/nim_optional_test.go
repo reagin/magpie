@@ -58,7 +58,7 @@ func TestNIMUnsupportedThinkingRetriedWithEffort(t *testing.T) {
 					}
 				}
 				var sent [][]byte
-				s := New()
+				s := serverOf(t)
 				s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					if r.URL.Host != "integrate.api.nvidia.com" || r.URL.Path != "/v1/chat/completions" {
 						t.Errorf("reached %s, want configured Chat endpoint", r.URL)

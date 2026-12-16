@@ -57,7 +57,7 @@ func TestCodexLeavingModelCompactsLocally(t *testing.T) {
 		if header {
 			req.Header.Set(codex.TurnMetadataHeader, meta(reason))
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
 	summary := func(sse string) string {

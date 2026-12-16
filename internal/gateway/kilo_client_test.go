@@ -32,7 +32,7 @@ func TestKiloClientHeaders(t *testing.T) {
 		}
 	}
 	got := map[string]*http.Request{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		got[r.URL.Host] = r.Clone(r.Context())
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},

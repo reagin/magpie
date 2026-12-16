@@ -74,7 +74,7 @@ func TestPassHeadersReachTheProvider(t *testing.T) {
 				Headers:     map[string]string{"X-Route": "route-fixed", "X-Fixed": "fixed"},
 				PassHeaders: []string{"x-tenant", "X-ROUTE", "x-trace-token", "x-missing"}}
 			rhVendor(t, p, c.vendor, up.answer(c.vendor, 200))
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, passRequest(c.path, c.body))
 			if rec.Code != 200 {
@@ -119,7 +119,7 @@ func TestPassHeadersOnlyToTheirProvider(t *testing.T) {
 		PassHeaders: []string{"X-Tenant", "X-Trace-Token"}}, provider.Anthropic, first.answer(provider.Anthropic, 429))
 	rhVendor(t, provider.Provider{ID: "spare", Name: "Spare", Key: "k", Models: []string{"sol"}},
 		provider.Chat, spare.answer(provider.Chat, 200))
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, passRequest("/v1/messages", `{"model":"ag/sol","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`))
 	if rec.Code != 200 {
@@ -152,7 +152,7 @@ func TestPassHeadersOnlyToTheirProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, passRequest("/v1/chat/completions", `{"model":"group/grp","messages":[{"role":"user","content":"hi"}]}`))
+	serverOf(t).Handler().ServeHTTP(rec, passRequest("/v1/chat/completions", `{"model":"group/grp","messages":[{"role":"user","content":"hi"}]}`))
 	if rec.Code != 200 {
 		t.Fatalf("group: %d %s", rec.Code, rec.Body)
 	}

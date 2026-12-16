@@ -72,7 +72,7 @@ func TestClaudeDesktopProbeToDefaultModel(t *testing.T) {
 	desktopPicked.Lock()
 	desktopPicked.model, desktopPicked.from = "", ""
 	desktopPicked.Unlock()
-	srv := New()
+	srv := serverOf(t)
 	send := func(body string) (int, string) {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
@@ -178,7 +178,7 @@ func TestOwnCacheKey(t *testing.T) {
 	}
 	f := &fake{t: t, reply: deepseekReply, refuse: refusing}
 	setup(t, provider.Chat, f)
-	srv := New()
+	srv := serverOf(t)
 	for turn := range 2 {
 		calls := f.calls
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"fake/m1","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
@@ -340,7 +340,7 @@ func TestClaudeDesktopProbeThinkingNeeded(t *testing.T) {
 			desktopPicked.Lock()
 			desktopPicked.model, desktopPicked.from = "", ""
 			desktopPicked.Unlock()
-			srv := New()
+			srv := serverOf(t)
 			send := func(body string) (int, string) {
 				t.Helper()
 				req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
@@ -464,7 +464,7 @@ func TestClaudeDesktopProbeToChosenModel(t *testing.T) {
 	}
 	pick := func(m string) { pickAt(m, hour.Add(time.Minute)) }
 	pick("")
-	srv := New()
+	srv := serverOf(t)
 	probe := `{"model":"` + haiku + `","max_tokens":1,"messages":[{"role":"user","content":"."}]}`
 	check := func(want *fake, wantModel, why string) {
 		t.Helper()

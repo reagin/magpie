@@ -53,7 +53,7 @@ func TestPluginModelServiceTiersListed(t *testing.T) {
 	t.Setenv("FAKE_TIERS", "1")
 	pid := besideFake(t, "tiered", &tierUp{})
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	var list struct {
 		Data []struct {
 			ID    string `json:"id"`
@@ -132,7 +132,7 @@ func TestPluginServiceTierReachesFetch(t *testing.T) {
 			body += `"messages":[{"role":"user","content":"hi"}]}`
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("%s %s: %d %s", c.path, c.model, rec.Code, rec.Body)
 		}

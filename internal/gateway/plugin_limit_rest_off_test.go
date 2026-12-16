@@ -81,7 +81,7 @@ func TestPluginLimitRestOffKeepsAsking(t *testing.T) {
 		asked = map[string]int{}
 		return n
 	}
-	s := New()
+	s := serverOf(t)
 	req := `{"model":"` + pid + `/fake-1","messages":[{"role":"user","content":"hi"}]}`
 
 	set(true)

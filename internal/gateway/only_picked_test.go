@@ -24,7 +24,7 @@ func TestOnlyPickedModelsList(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", "/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+key)
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			Data []struct{ ID string } `json:"data"`
 		}
@@ -62,7 +62,7 @@ func TestOnlyPickedModelsList(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fresh/x1","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("Authorization", "Bearer "+TokenFor("opencode"))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(string(f.got), `"x1"`) {
 		t.Errorf("a model not picked, by name: %d %s; upstream got %s", rec.Code, rec.Body, f.got)
 	}
@@ -96,7 +96,7 @@ func TestCodexModelListOnlyPicked(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			Models []map[string]any `json:"models"`
 		}

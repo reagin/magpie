@@ -78,7 +78,7 @@ func TestMaskingIsAPhaseWithItsTime(t *testing.T) {
 	let := func() { letOnce.Do(func() { close(m.let) }) }
 	t.Cleanup(gwmw.Mask(m))
 
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	t.Cleanup(let) // before srv.Close, which waits for the request
@@ -153,7 +153,7 @@ func TestNoMaskingNoMaskingTime(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, chatStreamOK)
 	}))
-	s := New()
+	s := serverOf(t)
 	code, body := postTo(t, s, "/v1/chat/completions", `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
@@ -189,7 +189,7 @@ func TestMaskingTimeKeptWhenOwnIsUnknown(t *testing.T) {
 		close(m.let)
 	}()
 
-	s := New()
+	s := serverOf(t)
 	code, body := postTo(t, s, "/v1/chat/completions", `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code == 200 {
 		t.Fatalf("the vendor's refusal answered %d %s", code, body)

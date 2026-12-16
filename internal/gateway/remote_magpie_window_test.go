@@ -38,7 +38,7 @@ func TestRemoteMagpieKeepsTheMostAWindowMayBeRaisedTo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	list := func() map[string]map[string]any {
 		t.Helper()

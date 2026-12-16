@@ -57,7 +57,7 @@ func TestClaudeCodeWebSearchKeepsMetadata(t *testing.T) {
 		req.Header.Set("User-Agent", "claude-cli/2.1.285 (external, cli)")
 		req.Header.Set("X-App", "cli")
 		req.Header.Set("Anthropic-Beta", "claude-code-20250219")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
 	check := func(t *testing.T, f *fake) {

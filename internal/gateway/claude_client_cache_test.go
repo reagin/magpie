@@ -175,7 +175,7 @@ func TestClaudeClientCacheValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := `{"model":"claude-sonnet-5","max_tokens":10,` + tc.fields + `"messages":` + tc.messages + `}`
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 			r.Header.Set("X-Magpie-Cache-Marks", "client")
@@ -396,7 +396,7 @@ done
 `)
 				t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 				runsEndWithTest(t, dir)
-				s := New()
+				s := serverOf(t)
 				t.Cleanup(s.subscription.abortAll)
 				p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 				body := fmt.Sprintf(`{"model":"claude-sonnet-5","max_tokens":100,"stream":%t,"cache_control":{"type":"ephemeral"},"messages":[{"role":"user","content":"hi"}]}`, stream)
@@ -467,7 +467,7 @@ func TestClaudeClientCacheStreamingHeaders(t *testing.T) {
 
 func TestClaudeClientCacheServerValidationBeforeStreaming(t *testing.T) {
 	claudeMadeFirst(t, false)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	body := `{"model":"claude/claude-sonnet-5","max_tokens":10,"stream":true,"system":[{"type":"text","text":"short","cache_control":{"type":"ephemeral"}}],"cache_control":{"type":"ephemeral","ttl":"1h"},"messages":[{"role":"user","content":"hi"}]}`
 	r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
@@ -576,7 +576,7 @@ data: {"type":"message_stop"}
 				if err := provider.SaveGroup(provider.Group{Name: "Two", Members: members, Routing: provider.Ordered, Patience: -1}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				t.Cleanup(s.subscription.abortAll)
 				body := fmt.Sprintf(`{"model":"group/two","max_tokens":100,"stream":%t,"tools":[{"name":"read","input_schema":{"type":"object"},"cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":"hello"}]}`, stream)
 				r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

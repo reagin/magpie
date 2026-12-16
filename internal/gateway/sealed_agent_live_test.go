@@ -35,7 +35,7 @@ func TestLiveCodexSealedAgentGuidance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	handler := s.Handler()
 	var mu sync.Mutex
 	var sawCiphertext, sawGuidance, leaked bool

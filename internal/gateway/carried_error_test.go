@@ -124,7 +124,7 @@ func TestCarriedErrorBodyRetriedAsRate(t *testing.T) {
 	clineRestsCleared(t)
 	a := &scripted{replies: []reply{{200, "", carriedTPMBody}, {200, "", chatOK}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 2 {
 		t.Fatalf("%d %s (asked %d times)", code, body, a.n)
@@ -142,7 +142,7 @@ func TestCarriedErrorBodyRetriedAsRateOnResponses(t *testing.T) {
 	done := `{"id":"r1","object":"response","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]}]}`
 	a := &scripted{replies: []reply{{200, "", failed}, {200, "", done}}}
 	responsesOn(t, "a", a)
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/responses", `{"model":"a/m","input":"hi"}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 2 {
 		t.Fatalf("%d %s (asked %d times)", code, body, a.n)
@@ -162,7 +162,7 @@ func TestCarriedStreamErrorRestsAsRate(t *testing.T) {
 		`data: {"error":{"message":"`+carriedTPM+`","type":"tokens","param":null,"code":"rate_limit_exceeded"}}`)
 	a := &scripted{replies: []reply{{200, "text/event-stream", stream}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	s := New()
+	s := serverOf(t)
 	postAs(t, s, "", `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	try := firstTry(t, s)
 	if try.Fail != failRate {
@@ -185,7 +185,7 @@ func TestCarriedStreamErrorTranslatedAsRate(t *testing.T) {
 		`data: [DONE]`)
 	a := &scripted{replies: []reply{{200, "text/event-stream", failed}, {200, "text/event-stream", done}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/messages", `{"model":"a/m","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") {
 		t.Fatalf("%d %s (asked %d times)", code, body, a.n)

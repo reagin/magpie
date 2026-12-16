@@ -24,7 +24,7 @@ func toolNotesGateway(t *testing.T, v *countingVendor) string {
 	if err := provider.Save(provider.Provider{ID: "wb", Name: "WorkBuddy", Key: "k", Chat: vendor.URL + "/v1", Models: []string{"deepseek-v4-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Front())
+	gw := httptest.NewServer(serverOf(t).Front())
 	t.Cleanup(gw.Close)
 	return gw.URL
 }

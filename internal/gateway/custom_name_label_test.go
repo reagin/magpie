@@ -42,7 +42,7 @@ func TestModelsListSuffixModes(t *testing.T) {
 		for i := 0; i+1 < len(header); i += 2 {
 			r.Header.Set(header[i], header[i+1])
 		}
-		New().Handler().ServeHTTP(rec, r)
+		serverOf(t).Handler().ServeHTTP(rec, r)
 		var out struct {
 			Data []struct {
 				ID    string `json:"id"`

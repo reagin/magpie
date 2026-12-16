@@ -69,7 +69,7 @@ func TestServeCursorMaxModeRequired(t *testing.T) {
 		body := `{"model":"x","messages":[{"role":"user","content":"hi"}]}`
 		w := httptest.NewRecorder()
 		var u ir.Usage
-		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, model, []byte(body), &u)
+		serverOf(t).serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, model, []byte(body), &u)
 		return w
 	}
 	if w := serve("gpt-5.6-luna-low"); w.Code != 200 || !strings.Contains(w.Body.String(), "Hello") ||

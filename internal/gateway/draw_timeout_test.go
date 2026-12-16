@@ -47,7 +47,7 @@ func slowDrawer(t *testing.T, minutes int, wait time.Duration) *Server {
 			t.Fatal(err)
 		}
 	}
-	return New()
+	return serverOf(t)
 }
 
 // deadlines records the deadline each request to a vendor goes out with,

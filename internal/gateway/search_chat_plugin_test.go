@@ -160,7 +160,7 @@ func TestChatOnlyPluginSearchesWhenSaid(t *testing.T) {
 		mu.Unlock()
 		tavilyAsked.Store(0)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Go 1.27.1 is out.") {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
 		}
@@ -270,7 +270,7 @@ func TestChatPluginWithoutSearchesAndCustomRelayUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"`+pid+`/fake-1","stream":true,"web_search_options":{},"messages":[{"role":"user","content":"latest go?"}]}`)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"`+pid+`/fake-1","stream":true,"web_search_options":{},"messages":[{"role":"user","content":"latest go?"}]}`)))
 	if rec.Code != 200 || !strings.Contains(got, `"name":"web_search"`) {
 		t.Fatalf("plain chat plugin: %d body=%s", rec.Code, got)
 	}

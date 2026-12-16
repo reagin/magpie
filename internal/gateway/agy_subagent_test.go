@@ -99,7 +99,7 @@ func agySubagentAsk(t *testing.T, s *Server, agent string, f agySubagentFixture)
 // magpie's model, stays where it was.
 func TestAgySubagentMoved(t *testing.T) {
 	u := agySubagentSetup(t)
-	s := New()
+	s := serverOf(t)
 	cases := []struct{ name, asked, thinking string }{
 		{"flash", "gemini-3.8-flash", `"thinkingLevel":"MEDIUM"`},
 		{"pro", "gemini-4-argon", `"thinkingLevel":"HIGH"`},
@@ -169,7 +169,7 @@ func TestAgySubagentKept(t *testing.T) {
 			if err := provider.SetAgySubagentModel(tc.target); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := agySubagentAsk(t, s, "agy", agySubagentRead(t, "flash")); code != 200 {
 				t.Fatalf("%d %s", code, body)
 			}

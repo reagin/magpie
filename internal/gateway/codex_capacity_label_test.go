@@ -113,7 +113,7 @@ func TestToldOverloadIsNotQuota(t *testing.T) {
 	retryPause = time.Millisecond
 	t.Cleanup(func() { retryPause = pause })
 
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(oneAccountTurn))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")

@@ -100,7 +100,7 @@ func TestSenseNovaU1Draws(t *testing.T) {
 	if !slices.Equal(drawers, []string{"sensenova-u1.5-lite"}) {
 		t.Fatalf("drawers %v, want sensenova-u1.5-lite alone", drawers)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"sensenova/sensenova-u1.5-lite","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
@@ -147,7 +147,7 @@ func TestSenseNovaPluginDraws(t *testing.T) {
 	if !slices.Equal(drawers, []string{"sensenova-u1.5-lite"}) {
 		t.Fatalf("drawers %v, want sensenova-u1.5-lite alone", drawers)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"`+pid+`/sensenova-u1.5-lite","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
@@ -191,7 +191,7 @@ func TestPluginDeclaredDrawerDraws(t *testing.T) {
 	if !slices.Equal(drawers, []string{"jimeng-4.0"}) {
 		t.Fatalf("drawers %v, want jimeng-4.0 alone", drawers)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"`+pid+`/jimeng-4.0","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
@@ -221,7 +221,7 @@ func senseNovaKeyed(t *testing.T, v *senseNova) *Server {
 	if err := provider.Save(provider.Provider{ID: "sensenova", Name: "SenseNova", Chat: base, Key: "key"}); err != nil {
 		t.Fatal(err)
 	}
-	return New()
+	return serverOf(t)
 }
 
 // sentJSON is the last body v was sent at path, as JSON.
@@ -314,7 +314,7 @@ func TestDallEKeepsAskedURL(t *testing.T) {
 	if err := catalog.SaveLive("art", up.URL+"/v1", []catalog.Model{{ID: "text"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"art/dall-e-3","prompt":"a magpie","response_format":"url"}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)

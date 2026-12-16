@@ -35,7 +35,7 @@ func TestUsageSummaryIsGatewayOnlyAndRequestsIncludeSessions(t *testing.T) {
 	}
 	t.Cleanup(func() { usage.LogCalls = oldCalls })
 
-	handler := lanGuard(New().Handler())
+	handler := lanGuard(serverOf(t).Handler())
 	get := func(path string, into any) {
 		t.Helper()
 		request := httptest.NewRequest(http.MethodGet, path, nil)

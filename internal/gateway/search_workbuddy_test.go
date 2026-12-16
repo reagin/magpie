@@ -102,7 +102,7 @@ func TestWorkBuddyPluginSearches(t *testing.T) {
 	if !searchesOwn(*p) {
 		t.Fatal("the WorkBuddy plugin doesn't search for its models")
 	}
-	said, hits, err := New().ownSearch(websearch.SearchingOn(context.Background(), *p), *p, "Go 1.26 release notes")
+	said, hits, err := serverOf(t).ownSearch(websearch.SearchingOn(context.Background(), *p), *p, "Go 1.26 release notes")
 	if err != nil || len(hits) != 2 || hits[0].URL != "https://go.dev/doc/go1.26" || !strings.Contains(said, "go.dev/doc/go1.26") {
 		t.Fatalf("%v %v %q", err, hits, said)
 	}

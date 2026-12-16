@@ -92,7 +92,7 @@ func TestOverloadedPoolNotHammered(t *testing.T) {
 	pause := retryPause
 	retryPause = 100 * time.Millisecond // an overload rests 2.4s to 3.6s
 	t.Cleanup(func() { retryPause = pause })
-	s := New()
+	s := serverOf(t)
 	for i := range 3 {
 		start := time.Now()
 		rec := codexAskTold(s)
@@ -133,7 +133,7 @@ func TestOverloadedPoolHonoursRetryAfter(t *testing.T) {
 	pause := retryPause
 	retryPause = 10 * time.Millisecond // an overload rests 240ms to 360ms
 	t.Cleanup(func() { retryPause = pause })
-	s := New()
+	s := serverOf(t)
 	if rec := codexAskTold(s); rec.Code != 529 && (rec.Code != 200 || !strings.Contains(rec.Body.String(), "overloaded")) {
 		t.Fatalf("told %d %s, want B's overload", rec.Code, rec.Body)
 	}
@@ -157,7 +157,7 @@ func TestOverloadedAccountPassedOver(t *testing.T) {
 	if err := provider.SetRouting("codex", provider.Ordered); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 3 {
 		if rec := codexAskTold(s); rec.Code != 200 {
 			t.Fatalf("request %d: told %d %s, want C's answer", i+1, rec.Code, rec.Body)
@@ -179,7 +179,7 @@ func TestOverloadedPoolLongRunBacksOff(t *testing.T) {
 	pause := retryPause
 	retryPause = 10 * time.Millisecond // rests of 300ms, 600ms, 1.2s, 2.4s, 4.8s, then 6s, a fifth either way
 	t.Cleanup(func() { retryPause = pause })
-	s := New()
+	s := serverOf(t)
 	start := time.Now()
 	requests := 0
 	for time.Since(start) < 8*time.Second {
@@ -223,7 +223,7 @@ func TestOverloadedRequestsEndWithinPatience(t *testing.T) {
 			pause, was := retryPause, singlePatience
 			retryPause, singlePatience = 10*time.Millisecond, x.patience
 			t.Cleanup(func() { retryPause, singlePatience = pause, was })
-			s := New()
+			s := serverOf(t)
 			bound := min(x.patience, 3*time.Second) + 1500*time.Millisecond
 			start := time.Now()
 			for i := range 5 {

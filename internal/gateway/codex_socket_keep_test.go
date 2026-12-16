@@ -56,7 +56,7 @@ func keptPost(t *testing.T, acct, body string) {
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer chatgpt-token-"+acct)
 	req.Header.Set("chatgpt-account-id", acct)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") ||
 		!strings.Contains(rec.Body.String(), "event: response.completed\n") {
 		t.Errorf("%d, a reply without its end: %s", rec.Code, rec.Body.String())
@@ -143,7 +143,7 @@ func TestCodexKeptSocketDeltaAfterTranslatedFinalReasoning(t *testing.T) {
 		return append(withReasoning, frames[1:]...)
 	}
 	relaySocket(t, f, provider.SocketAuto)
-	s := New()
+	s := serverOf(t)
 	post := func(body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

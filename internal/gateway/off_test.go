@@ -62,7 +62,7 @@ func TestProviderOff(t *testing.T) {
 		t.Fatal("b's models served with b off")
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"b/vendor/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 404 || !strings.Contains(body, "switched off in Magpie") || len(b.tried) != 0 {
 		t.Fatalf("b/vendor/m with b off: %d %s, b tried %v", code, body, b.tried)

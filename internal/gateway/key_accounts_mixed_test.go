@@ -66,7 +66,7 @@ func TestGatewayKeyAccountBesideAnotherProvidersModel(t *testing.T) {
 	set("accounts-key", access.Change{Accounts: []string{"acme/" + provider.KeyID("k1")}})
 	set("models-key", access.Change{Models: []string{"swe/swe-2-1"}})
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])

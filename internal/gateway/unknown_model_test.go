@@ -17,7 +17,7 @@ func TestUnknownModelSaysWhatToAsk(t *testing.T) {
 	if err := provider.SetModelName("opencode-zen-free/space-bunny-free", "Space Bunny Free"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"Zen-Space-Bunny","messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusNotFound {
 		t.Fatalf("%d %s", code, body)

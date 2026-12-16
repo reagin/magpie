@@ -43,7 +43,7 @@ func TestMemberTooSmallIsNotAsked(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"free/m", "paid/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	past := strings.Repeat("word ", 1760) // about 2200 tokens as estimated
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"`+past+`"}]}`)
 	r := lastRoute(s)
@@ -86,7 +86,7 @@ func TestMemberTooSmallIsTheLastResort(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"paid/m", "free/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	past := strings.Repeat("word ", 1760) // about 2200 tokens as estimated
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"`+past+`"}]}`)
 	if code != 401 || free.n != 0 || paid.n != 1 {
@@ -141,7 +141,7 @@ func TestMemberTooSmallIsTheLastResortOnOutage(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"wide/m", "narrow/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	past := strings.Repeat("word ", 7000) // about 8800 tokens as estimated: wide holds it, narrow doesn't
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"`+past+`"}]}`)
 	r := lastRoute(s)
@@ -210,7 +210,7 @@ func TestMemberTooSmallIsTheLastResortAfterEveryOutage(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"first/m", "second/m", "narrow/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	past := strings.Repeat("word ", 7000)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"`+past+`"}]}`)
 	if code != 400 || !strings.Contains(body, "context_length_exceeded") || first.n == 0 || second.n == 0 || narrow.n != 1 {
@@ -236,7 +236,7 @@ func TestConversationOutgrowingItsMemberMoves(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"free/m", "paid/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "conv", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || free.n != 1 {
 		t.Fatalf("first turn: %d %s (free %d)", code, body, free.n)
 	}
@@ -267,7 +267,7 @@ func TestRoomyLeavesWhatItCantJudge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	big := strings.Repeat("word ", 2400)
 	code, body := postAs(t, s, "", `{"model":"group/unknown","messages":[{"role":"user","content":"`+big+`"}]}`)
 	if code != 200 || unknown.n != 1 || small.n != 0 {

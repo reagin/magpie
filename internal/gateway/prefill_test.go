@@ -121,7 +121,7 @@ func prefillServer(t *testing.T, f *noPrefill) func(path, body string) (int, str
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	return func(path, body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))

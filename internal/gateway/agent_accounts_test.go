@@ -103,7 +103,7 @@ func TestAgentAccountsHoldEachAgentToItsKey(t *testing.T) {
 	if err := provider.SetAgentAccount("relay", "codex", provider.KeyID("sk-B")); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, rt := range agentRoutes {
 		for agent, key := range map[string]string{"claude": "sk-A", "codex": "sk-B", "opencode": "sk-0"} {
 			for range 3 {
@@ -136,7 +136,7 @@ func TestAgentAccountsRestingKeyFallsBack(t *testing.T) {
 	if err := provider.SetAgentAccount("relay", "claude", provider.KeyID("sk-A")); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	body := agentRoutes[0].body
 	limited["sk-A"] = true
 	w := agentAsk(t, h, "claude", "/v1/chat/completions", body)
@@ -204,7 +204,7 @@ func TestAgentAccountsWithAGatewayKey(t *testing.T) {
 	}
 	t.Cleanup(func() { usage.PluginAgents = was })
 	keys, secrets := newCaller(t, "Held")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func() *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(agentRoutes[0].body))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -274,7 +274,7 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 	if err := provider.SetAgentAccount("relay", "claude", provider.KeyID("sk-A")); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	own := func() *httptest.ResponseRecorder {
 		return agentAsk(t, h, OwnAgent, "/v1/messages", agentRoutes[2].body)
@@ -333,7 +333,7 @@ func TestOwnRequestsRestingKeyFallsBack(t *testing.T) {
 	if err := provider.SetAgentAccount("relay", OwnAgent, provider.KeyID("sk-B")); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	body := agentRoutes[2].body
 	limited["sk-B"] = true
 	w := agentAsk(t, h, OwnAgent, "/v1/messages", body)
@@ -418,7 +418,7 @@ func TestAgentAccountsDoNotHoldGatewayKey(t *testing.T) {
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[1].ID, Accounts: []string{"relay/" + provider.KeyID("sk-A")}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const claudeUA = "claude-cli/2.1.0 (external, cli)"
 	routes := []string{"/v1/magpie/quotas", "/v1/magpie/quotas/history", "/v1/magpie/usage", StatuslinePath,
 		AccountsPath, provider.RemoteCardsPath, "/v1/magpie/concurrency"}

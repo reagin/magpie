@@ -89,7 +89,7 @@ func TestGroupFailsOverAnUnservedModel(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 1 || b.n != 1 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -131,7 +131,7 @@ func TestStreamErrorBeforeContentFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func() (int, string) {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages",
@@ -206,7 +206,7 @@ func TestFinishReasonErrorFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, `"error"`) {
 		t.Fatalf("%d %s %+v", code, body, s.trace.routes[len(s.trace.routes)-1])
@@ -243,7 +243,7 @@ func TestEmptyCompletedFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
 		strings.NewReader(`{"model":"group/g","stream":true,"input":"hi"}`)))
@@ -271,7 +271,7 @@ func TestEmptyCompletedLeavesAWholeReplyAlone(t *testing.T) {
 		`event: response.completed`+"\n"+`data: {"type":"response.completed","response":{"id":"r","status":"completed","output":[{"type":"message","role":"assistant","id":"m1","content":[{"type":"output_text","text":"hi there"}]}],"usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7}}}`)
 	a := &scripted{replies: []reply{{200, "text/event-stream", whole}}}
 	scriptedOn(t, "a", provider.Responses, a)
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
 		strings.NewReader(`{"model":"a/m","stream":true,"input":"hi"}`)))
@@ -415,7 +415,7 @@ func TestRateLimitIsWaitedOut(t *testing.T) {
 		a.replies = append(a.replies, reply{200, "", chatOK})
 		scriptedOn(t, "a", provider.Chat, a)
 		start := time.Now()
-		code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+		code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 		if code != x.code || a.n != x.n {
 			t.Errorf("%s: %d after %d tries: %s", x.name, code, a.n, body)
 		}
@@ -434,7 +434,7 @@ func TestCanceledRequestRestsNobody(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Chat, b)
 	provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered})
-	s := New()
+	s := serverOf(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan struct{})
 	// the agent goes away while a is asked (not a moment after the request

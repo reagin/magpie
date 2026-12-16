@@ -95,7 +95,7 @@ func TestTokenWallFailsFast(t *testing.T) {
 	a := &scripted{replies: []reply{{429, "", raccoonWall}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	start := time.Now()
-	code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 429 || a.n != 1 || !strings.Contains(body, "user_model_rate_limited") && !strings.Contains(body, "频率超限") {
 		t.Fatalf("%d after %d tries: %s", code, a.n, body)
 	}
@@ -111,7 +111,7 @@ func TestTokenWallFailsFast(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 2 {
 		code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 		if code != 200 || !strings.Contains(body, "hello") || a.n != 1 || b.n != i+1 {

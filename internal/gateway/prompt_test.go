@@ -340,7 +340,7 @@ func TestRouteTellsItsPrompt(t *testing.T) {
 	json.Unmarshal(b, &q)
 	q["model"], q["stream"] = "cw/m1", false
 	b, _ = json.Marshal(q)
-	s := New()
+	s := serverOf(t)
 	s.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/messages", strings.NewReader(string(b))))
 	rs := s.Trace(context.Background(), 0, 0).Routes
 	if len(rs) != 1 || rs[0].Status != 200 {

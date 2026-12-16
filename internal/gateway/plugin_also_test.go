@@ -76,7 +76,7 @@ func TestPluginModelServedOnMoreAPIsKeepsTheClientAPI(t *testing.T) {
 		if c.path == "/v1/messages" {
 			req.Header.Set("anthropic-version", "2023-06-01")
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s %s: %d %s", c.path, c.body, rec.Code, rec.Body)
 		}
@@ -89,7 +89,7 @@ func TestPluginModelServedOnMoreAPIsKeepsTheClientAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	// translated, it goes to the model's own API first
-	if to := New().usable(*p, "fake-also"); len(to) != 3 || to[0] != provider.Chat {
+	if to := serverOf(t).usable(*p, "fake-also"); len(to) != 3 || to[0] != provider.Chat {
 		t.Errorf("usable %v, want chat completions first of the three", to)
 	}
 	if apis := p.ListedAPIs("fake-also"); len(apis) != 3 || apis[0] != provider.Chat {

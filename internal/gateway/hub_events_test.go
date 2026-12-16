@@ -70,7 +70,7 @@ func TestHubEventsSayToolsChanged(t *testing.T) {
 	t.Cleanup(func() { mcpserver.HubWatchEvery = was })
 	f := &fakeHub{on: true, version: "1"}
 	withHub(t, f)
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	events := hubStream(t, srv)
 
@@ -102,7 +102,7 @@ func TestHubEventsGuarded(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	f := &fakeHub{on: true, version: "1"}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	get := func(addr string, hdr ...string) int {
 		// a stream let through ends here, to be told apart by its code
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)

@@ -95,7 +95,7 @@ func TestCodexWebRunGoesToRelayThatSearches(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	// off: magpie's search, as before; the relay is asked nothing
 	save(false)
@@ -160,7 +160,7 @@ func TestCodexWebRunInGroupFollowsLeadingMember(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	group := func(members ...string) {
 		t.Helper()
 		if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: members, Routing: provider.Ordered}); err != nil {
@@ -204,7 +204,7 @@ func TestResponsesWebSearchToolToRelayThatSearches(t *testing.T) {
 		relay.reset(200)
 		apis.asked = nil
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

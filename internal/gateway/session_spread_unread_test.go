@@ -98,7 +98,7 @@ func newUnreadRelayGroup(t *testing.T, routing, mode string, week float64) *unre
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"codex/gpt-6.1-sol", "h-api-2/gpt-6.1-sol"}, Routing: routing, Affinity: mode}); err != nil {
 		t.Fatal(err)
 	}
-	return &unreadRelayGroup{s: New()}
+	return &unreadRelayGroup{s: serverOf(t)}
 }
 
 // ask sends turn n of session sess, and says who answered: "codex" or

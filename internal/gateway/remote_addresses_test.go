@@ -43,7 +43,7 @@ func TestRemoteMagpieAskedAtItsOtherAddress(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"office/m", "home/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	// the group first, before a turn of its own has shown office answers
 	if got := askLANGroup(t, h); !strings.Contains(got, "from office") {
 		t.Fatalf("group: %s; want office, at its other address, asked first as its place says", got)

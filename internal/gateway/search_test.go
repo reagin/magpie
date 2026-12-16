@@ -114,7 +114,7 @@ func TestWebSearchForAModelThatCannot(t *testing.T) {
 		"tools":[{"name":"Read","description":"read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	out := rec.Body.String()
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, out)
@@ -175,7 +175,7 @@ func TestWebSearchForAModelThatCannot(t *testing.T) {
 	body = `{"model":"deep/deep-chat","messages":[{"role":"user","content":"What is the latest Go?"}],"tools":[{"type":"function","function":{"name":"Read","parameters":{"type":"object"}}}],"web_search_options":{}}`
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var res struct {
 		Choices []struct {
 			Message struct {
@@ -207,7 +207,7 @@ func TestWebSearchForAModelThatCannot(t *testing.T) {
 			body := `{"model":"deep/deep-chat","input":"What is the latest Go?","stream":` + map[bool]string{false: "false", true: "true"}[stream] + `,
 				"tools":[{"type":"function","name":"Read","parameters":{"type":"object"}},{"type":"web_search"}],"include":["web_search_call.action.sources"]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}
@@ -279,7 +279,7 @@ func TestSearchZeroCacheSplitKeepsWrites(t *testing.T) {
 	r.Header.Set("x-api-key", Token)
 	r.RemoteAddr = "127.0.0.1:12345"
 	w := httptest.NewRecorder()
-	lanGuard(New().Handler()).ServeHTTP(w, r)
+	lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 	if w.Code != 200 || textOf(w.Body.String()) != "Go 1.27.1 is out." {
 		t.Fatalf("search reply = %d %s", w.Code, w.Body)
 	}
@@ -546,7 +546,7 @@ func TestWebSearchOfARelayThatSearches(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body))
 		req.Header.Set("User-Agent", "claude-cli/2.1.285 (external, cli)")
 		req.Header.Set("x-app", "cli")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec
 	}
 
@@ -647,7 +647,7 @@ func TestPluginSaidToSearch(t *testing.T) {
 				"messages":[{"role":"user","content":"Perform a web search for the query: latest go"}],
 				"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Go 1.27.1 is out.") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -739,7 +739,7 @@ func TestPluginModelSaidToSearch(t *testing.T) {
 				"messages":[{"role":"user","content":"Perform a web search for the query: latest go"}],
 				"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Go 1.27.1 is out.") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

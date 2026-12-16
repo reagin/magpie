@@ -86,7 +86,7 @@ func TestRefusalFailsOverToTheNextMember(t *testing.T) {
 		}
 	}
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexAsk))
 	req.Header.Set(SessionHeader, "override-session")
@@ -190,7 +190,7 @@ func TestContentFilterFailsOver(t *testing.T) {
 			x.setup(t, a)
 			scriptedOn(t, "b", provider.Anthropic, b)
 			refusalGroup(t, "a/m", "b/m")
-			s := New()
+			s := serverOf(t)
 			code, body := sendTo(s, x.path, x.ask)
 			if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, "content_filter") || a.n != 1 || b.n != 1 {
 				t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -234,7 +234,7 @@ func TestCannedRefusalFinishFailsOver(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Chat, b)
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || a.n != 1 || b.n != 1 || !strings.Contains(body, "a pool is a container") || strings.Contains(body, "content_filter") {
 		t.Fatalf("chat: %d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -263,7 +263,7 @@ func TestFilterFinishAfterACallStays(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Chat, b)
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || a.n != 1 || b.n != 0 || !strings.Contains(body, "call_1") || strings.Contains(body, "a pool is a container") {
 		t.Fatalf("chat: %d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -279,7 +279,7 @@ func TestRefusalWithNobodyLeftIsAnError(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "text/event-stream", anthropicRefusal}}}
 	scriptedOn(t, "a", provider.Anthropic, a)
 	refusalGroup(t, "a/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/responses", codexAsk)
 	if code != 400 || !strings.Contains(body, "m refused this request (safety filter") || strings.Contains(body, "response.incomplete") || a.n != 1 {
 		t.Fatalf("%d %s (a %d)", code, body, a.n)
@@ -327,7 +327,7 @@ func TestRefusalAfterContentPassesThrough(t *testing.T) {
 	scriptedOn(t, "a", provider.Anthropic, a)
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/m", "b/m")
-	code, body := sendTo(New(), "/v1/messages", `{"model":"group/g","max_tokens":10,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body := sendTo(serverOf(t), "/v1/messages", `{"model":"group/g","max_tokens":10,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || body != namedAs(late, "group/g") || b.n != 0 {
 		t.Fatalf("messages: %d %s (b %d)", code, body, b.n)
 	}
@@ -371,7 +371,7 @@ func TestRefusalMidReplyRestsNobody(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Chat, b)
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "half") || !strings.Contains(body, "content_filter") || b.n != 0 {
 		t.Fatalf("chat: %d %s (b %d)", code, body, b.n)

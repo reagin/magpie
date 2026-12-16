@@ -43,7 +43,7 @@ func TestMediaBillingSpeechInUsageAndExport(t *testing.T) {
 		RateWindows:        []provider.RateWindow{{Start: "00:00", End: "24:00", Rate: 2}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, _, got := postSpeech(t, s, "/v1/audio/speech", `{"model":"voice/tts-1","input":"你好😀é","voice":"nova"}`)
 	if code != 200 || !bytes.Equal(got, mp3) {
 		t.Fatalf("speech: %d %d bytes", code, len(got))
@@ -98,7 +98,7 @@ func TestMediaBillingCountsReturnedImages(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "art", Name: "Art", Chat: up.URL + "/v1", Key: "key", Catalog: "art", Models: []string{"gpt-image-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	installMediaPrices(t, `{"art":{"models":{"gpt-image-1":{"type":"image","cost":{"image":{"output":{"unit":"image","price":0.02}}}}}}}`)
 	code, answer, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"art/gpt-image-1","prompt":"a magpie","n":2}`)
 	if code != 200 || len(answer.Data) != 1 {
@@ -168,7 +168,7 @@ func TestMediaBillingUsesVideoResolutionAtCreation(t *testing.T) {
 	saveFetched(t, provider.Provider{ID: "studio", Name: "Studio", Chat: up.URL + "/v1", Key: "sk-studio", Catalog: "studio", PriceRate: 3,
 		KeyPriceRates: map[string]float64{provider.KeyID("sk-studio"): 2}})
 	installMediaPrices(t, `{"studio":{"models":{"vid-1":{"type":"video","cost":{"video":{"output":{"unit":"second","price":0.05,"overrides":[{"when":{"resolution":{"equals":"720p"}},"price":0.07}]}}}}}}}`)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/vid-1","prompt":"a cat on a fence","seconds":4,"size":"1280x720"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {
@@ -226,7 +226,7 @@ func TestMediaBillingUsesTranscriptionDuration(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ears", Name: "Ears", Chat: up.URL + "/v1", Key: "key", Models: []string{"whisper-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body, ctype := audioFormBody(t, "model", "ears/whisper-1")
 	code, _, raw := postAudio(t, s, "/v1/audio/transcriptions", ctype, body)
 	if code != 200 || !strings.Contains(raw, `"seconds":90.5`) {

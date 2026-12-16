@@ -62,7 +62,7 @@ func TestHangUpAfterStreamEndIsNotCanceled(t *testing.T) {
 			// the agent hangs up the moment its last event arrives, before
 			// the try is over
 			agent := &hangUpAt{ResponseRecorder: httptest.NewRecorder(), cancel: cancel}
-			New().Handler().ServeHTTP(agent, req)
+			serverOf(t).Handler().ServeHTTP(agent, req)
 			if !agent.hungUp {
 				t.Fatalf("the stream's end never reached the agent:\n%s", agent.Body.String())
 			}

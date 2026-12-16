@@ -292,7 +292,7 @@ func TestNativeCompactionWriterAtItsCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	wroteCheckpoint("gAAAAB-sealed-by-me", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "me@example.com"}}})
-	srv := New()
+	srv := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
@@ -341,7 +341,7 @@ func TestNativeCompactionWriterWhoseListLacksTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	wroteCheckpoint("gAAAAB-sealed-by-me", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "me@example.com"}}})
-	srv := New()
+	srv := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
@@ -388,7 +388,7 @@ func TestNativeCompactionWriterThroughAGroupWhoseListLacksTheModel(t *testing.T)
 		t.Fatal(err)
 	}
 	wroteCheckpoint("gAAAAB-sealed-by-me", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "me@example.com"}}})
-	srv := New()
+	srv := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[{"type":"compaction","encrypted_content":"gAAAAB-sealed-by-me"},{"type":"message","role":"user","content":[{"type":"input_text","text":"go on"}]}]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
@@ -610,7 +610,7 @@ func TestNativeCompactionRouteNamesItsWriter(t *testing.T) {
 	}
 	wroteCheckpoint("gAAAAB-sealed-by-biz", candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{User: "biz@example.com"}}, model: "gpt-5.5"})
 
-	s := New()
+	s := serverOf(t)
 	ask := func(session, body string) Route {
 		t.Helper()
 		tried = nil
@@ -679,7 +679,7 @@ func sealedCompactAsked(t *testing.T, enc, auth, acct string) (int, string, stri
 		req.Header.Set("chatgpt-account-id", acct)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	mu.Lock()
 	defer mu.Unlock()
 	return rec.Code, rec.Body.String(), strings.Join(seen, ",")
@@ -926,7 +926,7 @@ func TestNativeCompactionDecisionLeavesTheTurnsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	nativeOn(t, "fake")
-	s := New()
+	s := serverOf(t)
 	first := func() string {
 		q, _, _ := provider.Resolve("fake/m1")
 		cs, _ := s.plan(q, "m1", provider.Responses)
@@ -1011,7 +1011,7 @@ func TestForeignCompactionLeftOutOfAutoReview(t *testing.T) {
 		if kind != "" {
 			req.Header.Set("x-openai-subagent", kind)
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
 	kept := func(t *testing.T, got string) {

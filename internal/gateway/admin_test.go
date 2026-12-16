@@ -47,7 +47,7 @@ func TestAdminAPIGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	plain, local, anyKey, reader := secrets[0], secrets[1], secrets[2], secrets[3]
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const path = AdminPath + "providers"
 	const loop, lan = "127.0.0.1:50000", "192.0.2.7:50000"
 

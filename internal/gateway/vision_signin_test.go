@@ -51,7 +51,7 @@ func TestAutoVisionPassesOverASignedOutAccount(t *testing.T) {
 
 	// Anthropic refuses the sign-in: the account is marked to sign in again
 	claudeRefuses(t, filepath.Join(t.TempDir(), "calls"))
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	askClaudeModel(s, "first")
 	if rec := askClaudeModel(s, "second"); rec.Code == 200 || !strings.Contains(rec.Body.String(), "sign in again") {

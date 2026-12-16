@@ -90,7 +90,7 @@ func TestCodexOverloadedAccountFailsOverToOther(t *testing.T) {
 					pause := retryPause
 					retryPause = time.Millisecond
 					t.Cleanup(func() { retryPause = pause })
-					code, body := post(New(), door[0], door[1])
+					code, body := post(serverOf(t), door[0], door[1])
 					mu.Lock()
 					defer mu.Unlock()
 					if code != 200 || seen["acct-2"] == 0 {
@@ -145,7 +145,7 @@ func TestCodexKeptConversationMovesOffOverloadedAccount(t *testing.T) {
 			pause := retryPause
 			retryPause = time.Millisecond
 			t.Cleanup(func() { retryPause = pause })
-			s := New()
+			s := serverOf(t)
 			post := func() (int, string) {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", door[0], strings.NewReader(door[1]))

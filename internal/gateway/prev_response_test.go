@@ -76,7 +76,7 @@ func prevSandbox(t *testing.T, p provider.Provider) *Server {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New()
+	return serverOf(t)
 }
 
 // chatSSEReply is a Chat stream that says text.

@@ -46,7 +46,7 @@ func TestRemoteMagpieAgent(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	id, err := provider.Add(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Chat: strings.TrimPrefix(remote.URL, "http://")})
 	if err != nil {
@@ -83,7 +83,7 @@ func TestRemoteMagpieAgent(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
 		}

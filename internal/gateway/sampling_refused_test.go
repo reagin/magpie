@@ -127,7 +127,7 @@ func TestCopilotAutoTemperatureRefused(t *testing.T) {
 			} else if _, err := p.Fetch(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func(path, body string) (int, string) {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
@@ -218,7 +218,7 @@ func TestPluginModelTurnsTemperatureAwayByName(t *testing.T) {
 			`data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
 			`data: [DONE]`))
 	}))
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(path, body string) (int, string) {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer magpie")

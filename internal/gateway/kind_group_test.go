@@ -85,7 +85,7 @@ func TestKindGroupsServeEachAPIByRoute(t *testing.T) {
 	// both have their chat model picked, as most providers do
 	saveFetched(t, provider.Provider{ID: "busy", Name: "Busy", Chat: busy.URL + "/v1", Key: "k", Models: []string{"chat-model"}})
 	saveFetched(t, provider.Provider{ID: "free", Name: "Free", Chat: free.URL + "/v1", Key: "k", Models: []string{"chat-model"}})
-	s := New()
+	s := serverOf(t)
 
 	if code, raw := postRetrieval(t, s, "/v1/embeddings", `{"model":"embed-1","input":"hi"}`); code != 200 || !strings.Contains(raw, `[0.5,0.25]`) {
 		t.Fatalf("embeddings by the model's id: %d %s", code, raw)
@@ -150,7 +150,7 @@ func TestVideoKindGroupByTheModelsID(t *testing.T) {
 	a.lacks = "sk-a"
 	saveFetched(t, provider.Provider{ID: "a", Name: "A", Chat: a.URL + "/v1", Key: "sk-a", Models: []string{"gpt-5.5"}})
 	saveFetched(t, provider.Provider{ID: "b", Name: "B", Chat: b.URL + "/v1", Key: "sk-b", Models: []string{"gpt-5.5"}})
-	code, obj, raw := asKey(t, New().Handler(), "", "POST", "/v1/videos", `{"model":"vid-1","prompt":"a cat on a fence"}`)
+	code, obj, raw := asKey(t, serverOf(t).Handler(), "", "POST", "/v1/videos", `{"model":"vid-1","prompt":"a cat on a fence"}`)
 	if code != 200 || obj["model"] != "b/vid-1" {
 		t.Fatalf("video: %d %s", code, raw)
 	}

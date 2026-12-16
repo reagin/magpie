@@ -74,7 +74,7 @@ func lastWhy(t *testing.T, srv *Server) string {
 // the next account, as it did. A new conversation goes to the next.
 func TestStrictAffinityPassesTheErrorOn(t *testing.T) {
 	b := strictSetup(t)
-	srv := New()
+	srv := serverOf(t)
 	if code, body, tried := strictPost(t, srv, b, "s1"); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
 		t.Fatalf("first turn: %d %s tried %s", code, body, tried)
 	}
@@ -115,7 +115,7 @@ func TestStrictAffinityGoesPastTheCap(t *testing.T) {
 	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	if code, _, tried := strictPost(t, srv, b, "s1"); code != 200 || tried != "acct-1" {
 		t.Fatalf("below the cap: %d tried %s", code, tried)
 	}
@@ -137,7 +137,7 @@ func TestStrictAffinityGoesPastTheCap(t *testing.T) {
 func TestStrictAffinityHeldForCreditsIsRefused(t *testing.T) {
 	b := strictSetup(t)
 	capUsage(t, map[string]float64{"me@example.com": 50, "spare@example.com": 20})
-	srv := New()
+	srv := serverOf(t)
 	if code, _, tried := strictPost(t, srv, b, "s1"); code != 200 || tried != "acct-1" {
 		t.Fatalf("first turn: %d tried %s", code, tried)
 	}
@@ -196,7 +196,7 @@ func TestStrictGroupKeepsItsMemberPastABrokenReply(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"qoder-like/m", "workbuddy-like/m"}, Routing: provider.Ordered, Affinity: "strict"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	post := func(session string) (string, string) {
 		mu.Lock()
 		tried = nil

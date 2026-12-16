@@ -58,7 +58,7 @@ func TestCopilotGeminiFoldsCodexUnions(t *testing.T) {
 	}, "invalid request body", http.StatusBadRequest, &sent)
 
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(copilotUnionsRequest)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(copilotUnionsRequest)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -131,7 +131,7 @@ func TestCopilotGeminiReporterSchemas(t *testing.T) {
 			req := `{"model":"copilot/gemini-3.8-flash","stream":false,"messages":[{"role":"user","content":"hi"}],
 			"tools":[{"type":"function","function":{"name":"t","parameters":` + c.schema + `}}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
 			if rec.Code != 200 || len(sent) != 1 {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}
@@ -183,7 +183,7 @@ func TestCopilotGeminiKeepsUnprovenUnions(t *testing.T) {
 	}, "invalid request body", http.StatusBadRequest, &sent)
 
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(strings.Replace(copilotOverlappingRequest,
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(strings.Replace(copilotOverlappingRequest,
 		`{"type":"object","properties":{"square":{"type":"boolean"}}}`, `{"type":"array","items":{"type":"string"}}`, 1))))
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid request body") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -225,7 +225,7 @@ func TestCopilotGrokTakesCustomToolsAsFunctions(t *testing.T) {
 		           {"type":"function","name":"shell","description":"Run a command.","strict":false,
 		            "parameters":{"type":"object","properties":{"cmd":{"type":"string"}},"required":["cmd"]}}]}`
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 		return rec.Code, rec.Body.String()
 	}
 	code, got := turn("copilot/grok-4.7")
@@ -413,7 +413,7 @@ func TestCopilotGeminiKeepsNullableUnionsUntyped(t *testing.T) {
 	}, "invalid request body", http.StatusBadRequest, &sent)
 
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(copilotNullableRequest)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(copilotNullableRequest)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -471,7 +471,7 @@ func TestCopilotGrokTakesNamespacesFlat(t *testing.T) {
 	}, nil, "", 0, &sent)
 	turn := func(model string) {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(copilotNamespaceRequest, model))))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(copilotNamespaceRequest, model))))
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body.String())
 		}

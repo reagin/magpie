@@ -52,7 +52,7 @@ func TestLateStreamErrorNotKept(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"flaky/m", "steady/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			post := func() string {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", c.path, strings.NewReader(c.body))

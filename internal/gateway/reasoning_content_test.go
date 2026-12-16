@@ -141,7 +141,7 @@ func TestTranslatedChatReasoningCarriesNoContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"model":"dsh/deepseek-v4.1-flash","stream":true,"store":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]}]}`
-	rec := codexPostTo(New(), body)
+	rec := codexPostTo(serverOf(t), body)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "42 lines") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -166,7 +166,7 @@ func TestForeignSealedReasoningGivenCodexCarriesNoContent(t *testing.T) {
 	fresh(t)
 	saveDSK(t, &dskRelay{})
 	body := `{"model":"dsk/deepseek-flash","stream":true,"store":false,"tools":[{"type":"web_search"}],"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]}]}`
-	rec := codexPostTo(New(), body)
+	rec := codexPostTo(serverOf(t), body)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "42 lines") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -190,7 +190,7 @@ func TestForeignSealedReasoningRelayedCarriesNoContent(t *testing.T) {
 	fresh(t)
 	saveDSK(t, &dskRelay{})
 	body := `{"model":"dsk/deepseek-flash","stream":true,"store":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]}]}`
-	rec := codexPostTo(New(), body)
+	rec := codexPostTo(serverOf(t), body)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "42 lines") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -227,7 +227,7 @@ func TestForeignSealedReasoningWholeReplyCarriesNoContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := `{"model":"dsk/` + model + `","stream":false,"store":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"count the lines"}]}]}`
-			rec := codexPostTo(New(), body)
+			rec := codexPostTo(serverOf(t), body)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "42 lines") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

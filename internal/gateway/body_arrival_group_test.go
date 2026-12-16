@@ -22,7 +22,7 @@ func TestGroupFailsOverPersistentBodyArrivalTimeoutWithoutResting(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusOK || next.n != 1 || !strings.Contains(body, "from b") {
 		t.Fatalf("status %d, calls first=%d next=%d: %s", code, first.n, next.n, body)

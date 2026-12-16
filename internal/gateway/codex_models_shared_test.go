@@ -77,7 +77,7 @@ func TestCodexModelListSharedWhenSlow(t *testing.T) {
 	was := codex.ModelsWait
 	codex.ModelsWait = 200 * time.Millisecond
 	t.Cleanup(func() { codex.ModelsWait = was })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	// the backend held: every one answered from Codex's last list, the
 	// backend asked once
@@ -152,7 +152,7 @@ func TestCodexModelListStaleAnsweredAtOnce(t *testing.T) {
 	was, wasFor := codex.ModelsWait, codex.ListFor
 	codex.ModelsWait, codex.ListFor = 3*time.Second, time.Nanosecond
 	t.Cleanup(func() { codex.ModelsWait, codex.ListFor = was, wasFor })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if _, has := codexListAsk(h); !has["gpt-old"] {
 		t.Fatalf("first list %v", has)
 	}
@@ -193,7 +193,7 @@ func TestCodexModelListRefusedSignInPassed(t *testing.T) {
 	was := codex.ListFor
 	codex.ListFor = time.Nanosecond
 	t.Cleanup(func() { codex.ListFor = was })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if code, has := codexListAsk(h); code != 200 || !has["gpt-old"] {
 		t.Fatalf("first list %d %v", code, has)
 	}
@@ -223,7 +223,7 @@ func TestCodexModelListBackendAlwaysSlow(t *testing.T) {
 	was := codex.ModelsWait
 	codex.ModelsWait = 200 * time.Millisecond
 	t.Cleanup(func() { codex.ModelsWait = was })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for deadline := time.Now().Add(10 * time.Second); ; {
 		if _, has := codexListAsk(h); has["gpt-live"] && has["fake/m1"] {
 			return

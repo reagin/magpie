@@ -82,7 +82,7 @@ func TestPluginMakesVideos(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, secrets[0], "POST", "/v1/videos", `{"model":"`+pid+`/veo-3.1-generate-preview","prompt":"a magpie"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {

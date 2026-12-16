@@ -46,7 +46,7 @@ func TestRelayAgyQuotaRestsTheModelOnTheKey(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: up.URL + "/v1", Models: []string{opus, gemini}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"relay/`+opus+`","messages":[{"role":"user","content":"hi"}]}`); code != http.StatusTooManyRequests {
 		t.Fatalf("Opus answered %d %s", code, body)
 	}

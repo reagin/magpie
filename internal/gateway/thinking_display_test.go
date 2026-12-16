@@ -135,7 +135,7 @@ func TestTranslatedDisplayLeftOutWhereRefused(t *testing.T) {
 		Models: []string{"claude-opus-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	for i := range 2 {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
@@ -213,7 +213,7 @@ func TestBudgetTurnedAdaptiveIsShown(t *testing.T) {
 		Models: []string{"claude-opus-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	for i := range 2 {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(

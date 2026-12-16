@@ -40,7 +40,7 @@ func TestOrderedAccountsGiveTheConversationToTheFirst(t *testing.T) {
 				forgetRouting()
 			}
 			save("k1", "k2")
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			conv := `{"role":"user","content":"fix the bug"}`
 			var got []string

@@ -134,7 +134,7 @@ func TestZhipuRestsUntilItsReset(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	post := func() *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"mockzai/glm-5.2","messages":[{"role":"user","content":"hi"}]}`))

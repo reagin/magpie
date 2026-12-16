@@ -157,7 +157,7 @@ func TestCompactionBrokeOffKeepsTheStick(t *testing.T) {
 		Rules: []provider.Rule{{Use: "flaky/m", Compact: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	post := func(body string) string {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))

@@ -337,7 +337,7 @@ func TestLANModelsWithKeyBesideAnotherToken(t *testing.T) {
 	var who string
 	h := lanGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		who = access.Caller(r.Context()).KeyID
-		New().Handler().ServeHTTP(w, r)
+		serverOf(t).Handler().ServeHTTP(w, r)
 	}))
 	list := func(from, path string, hdr ...string) (int, string) {
 		who = ""
@@ -396,7 +396,7 @@ func TestLANModelsAsText(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
 	t.Setenv("MAGPIE_ADDR", "")
 	_, secrets := newCaller(t, "PC")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	get := func(path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "http://192.168.0.200:3425"+path, nil)
 		r.RemoteAddr = "192.168.0.9:50123"
@@ -444,7 +444,7 @@ func TestNetworkGatewayGuardsEveryRoute(t *testing.T) {
 	if err := settings.Save(settings.Settings{LAN: false}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	// a Claude subscription run is live: its callback token lets in its
 	// own callback alone (TestOnlyALiveRunsCallbackSkipsTheKey)
 	live := backend.RandomToken()

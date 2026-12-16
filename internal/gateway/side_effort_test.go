@@ -52,7 +52,7 @@ func TestVisionEffortPicked(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	if got := VisionEfforts(); !slices.Equal(got, []string{"low", "medium", "high"}) {
 		t.Fatalf("the row is offered %q", got)
@@ -138,7 +138,7 @@ func TestVisionEffortOnAnthropic(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if _, err := s.askVision(context.Background(), "ant/claude-sonnet-4-5", "data:image/png;base64,aGVsbG8="); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestSearcherEffortPicked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	search := func(named, effort string) {
 		t.Helper()
 		st := settings.Load()

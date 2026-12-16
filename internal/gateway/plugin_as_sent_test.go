@@ -60,7 +60,7 @@ func asSentFake(t *testing.T, passthrough bool, ctype, reply string) (string, fu
 
 func askAsClaudeCode(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	rec, _ := askAsClaudeCodeOn(t, New(), body)
+	rec, _ := askAsClaudeCodeOn(t, serverOf(t), body)
 	return rec
 }
 
@@ -110,7 +110,7 @@ func TestPluginPassthroughSendsTheAgentsRequest(t *testing.T) {
 			`event: message_stop`+"\n"+`data: {"type":"message_stop"}`,
 		)
 		pid, seen := asSentFake(t, true, "text/event-stream", stream)
-		rec, s := askAsClaudeCodeOn(t, New(), claudeCodeBody(pid+"/fake-claude", true))
+		rec, s := askAsClaudeCodeOn(t, serverOf(t), claudeCodeBody(pid+"/fake-claude", true))
 		// the model named as the agent asked for it, as on every reply
 		if rec.Code != 200 || rec.Body.String() != strings.Replace(stream, `"model":"fake-claude"`, `"model":"`+pid+`/fake-claude"`, 1) {
 			t.Fatalf("%d %q", rec.Code, rec.Body)

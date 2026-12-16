@@ -62,7 +62,7 @@ func wbBusyFilming(t *testing.T, left int, after string) (*wbBusy, *Server) {
 	was := videoBusyFirst
 	videoBusyFirst = 50 * time.Millisecond
 	t.Cleanup(func() { videoBusyFirst = was })
-	return b, New()
+	return b, serverOf(t)
 }
 
 // A 429 on a video's status check is not the video failing: the answer says

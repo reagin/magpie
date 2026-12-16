@@ -65,7 +65,7 @@ func TestCodexModelsKeepOAuthBesideGatewayKey(t *testing.T) {
 			} else if tc.keyAt != "" {
 				headers = append(headers, tc.keyAt, secrets[0], "x-openai-actor-authorization", "Bearer "+secrets[0])
 			}
-			w := keysCall(lanGuard(New().Handler()), "GET", path, tc.from, "client-oauth", "", headers...)
+			w := keysCall(lanGuard(serverOf(t).Handler()), "GET", path, tc.from, "client-oauth", "", headers...)
 			if w.Code != http.StatusOK {
 				t.Fatalf("model list: %d %s", w.Code, w.Body.String())
 			}
@@ -114,7 +114,7 @@ func TestCodexModelsGatewayKeyIsNotOAuth(t *testing.T) {
 			if bearer == "managed" {
 				bearer = secrets[0]
 			}
-			w := keysCall(lanGuard(New().Handler()), "GET", codexAuthList, fromHere, bearer, "", "x-api-key", secrets[0])
+			w := keysCall(lanGuard(serverOf(t).Handler()), "GET", codexAuthList, fromHere, bearer, "", "x-api-key", secrets[0])
 			if w.Code != http.StatusUnauthorized || asks.Load() != 0 {
 				t.Fatalf("without client OAuth: status %d, upstream requests %d; want a local 401", w.Code, asks.Load())
 			}
@@ -144,7 +144,7 @@ func TestCodexModelsOAuthStillNeedsAnEnabledGatewayKey(t *testing.T) {
 	was := access.Now
 	t.Cleanup(func() { access.Now = was })
 	access.Now = func() time.Time { return was().Add(61 * time.Minute) }
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, tc := range []struct{ name, from, key string }{
 		{"LAN without key", fromThere, ""},
 		{"local disabled key", fromHere, secrets[0]},
@@ -189,7 +189,7 @@ func TestCodexModelsCacheUsesClientOAuth(t *testing.T) {
 		io.WriteString(w, `{"models":[{"slug":"`+slug+`","priority":1}]}`)
 	})
 	_, secrets := newCaller(t, "Shared gateway key")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, tc := range []struct{ token, slug string }{
 		{"oauth-a", "gpt-client-a"},
 		{"oauth-a", "gpt-client-a"},

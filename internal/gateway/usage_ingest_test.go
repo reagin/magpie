@@ -42,7 +42,7 @@ func ingestServer(t *testing.T) func(from, body string, hdr ...string) (int, ing
 	os.WriteFile(catalog.CachePath(), []byte(`{"anthropic":{"id":"anthropic","models":{"claude-opus-5-5":{"id":"claude-opus-5-5","cost":{"input":4,"output":20,"cache_read":0.2,"cache_write":5}}}}}`), 0o644)
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	return func(from, body string, hdr ...string) (int, ingestReply, string) {
 		r := httptest.NewRequest("POST", "/v1/magpie/usage/requests", strings.NewReader(body))
 		r.RemoteAddr = from
@@ -92,7 +92,7 @@ func TestUsageIngest(t *testing.T) {
 		t.Fatal("lines:", n)
 	}
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	get := func(q string) usageapi.Ledger {
 		r := httptest.NewRequest("GET", "/v1/magpie/usage/requests?period=all"+q, nil)
 		r.RemoteAddr = "127.0.0.1:5000"
@@ -371,7 +371,7 @@ func TestUsageIngestTellsSpeed(t *testing.T) {
 		t.Fatal(c, b)
 	}
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	r := httptest.NewRequest("GET", "/v1/magpie/usage/requests?period=all&via=reported", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	w := httptest.NewRecorder()
@@ -449,7 +449,7 @@ func TestUsageIngestRequestedAndServed(t *testing.T) {
 	if c, out, b := do("127.0.0.1:5000", "["+both+","+none+"]"); c != 200 || out.Accepted != 2 {
 		t.Fatal(c, b)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	r := httptest.NewRequest("GET", "/v1/magpie/usage/requests?period=all&via=reported", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	w := httptest.NewRecorder()

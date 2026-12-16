@@ -33,7 +33,7 @@ func TestRemoteMagpieMaskedNamesTheAgent(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	logged := func(h map[string]string) maskrec.Record {
 		t.Helper()
 		before, _ := maskrec.List(0, 1, maskrec.Filter{})
@@ -64,7 +64,7 @@ func TestRemoteMagpieMaskedNamesTheAgent(t *testing.T) {
 // The requests in flight (/v1/magpie/concurrency) name another magpie's
 // request by its agent too: they are counted before withCaller runs.
 func TestRemoteMagpieActiveNamesTheAgent(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	req := httptest.NewRequest("POST", "/v1/chat/completions", nil)
 	req.Header.Set("User-Agent", "magpie/0.1.0")
 	req.Header.Set(AgentHeader, "pi")

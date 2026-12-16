@@ -30,7 +30,7 @@ func TestWholeSessionSpreadsNewSessions(t *testing.T) {
 				t.Fatal(err)
 			}
 			routes.Forget("sp")
-			s := New()
+			s := serverOf(t)
 			post := func(session, sub, msgs string) string {
 				t.Helper()
 				n := len(up.tried)
@@ -85,7 +85,7 @@ func TestInOrderKeepsNewSessionsOnTheFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("so")
-	s := New()
+	s := serverOf(t)
 	for _, ses := range []string{"s1", "s2", "s3"} {
 		if code, out := postAs(t, s, ses, `{"model":"so/m1","messages":[{"role":"user","content":"start `+ses+`"}]}`); code != 200 {
 			t.Fatalf("%d %s", code, out)
@@ -201,7 +201,7 @@ func TestWholeSessionSpreadCountsAnAccountOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			routes.Forget("group/codex")
-			s := New()
+			s := serverOf(t)
 			went := func(ses string) string {
 				t.Helper()
 				if code, out := postAs(t, s, ses, `{"model":"group/codex","messages":[{"role":"user","content":"start `+ses+`"}]}`); code != 200 {
@@ -239,7 +239,7 @@ func TestWholeSessionSpreadKeepsOneAccountsFirstMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("group/codex")
-	s := New()
+	s := serverOf(t)
 	for _, ses := range []string{"s1", "s2", "s3"} {
 		if code, out := postAs(t, s, ses, `{"model":"group/codex","messages":[{"role":"user","content":"start `+ses+`"}]}`); code != 200 {
 			t.Fatalf("%s: %d %s", ses, code, out)
@@ -283,7 +283,7 @@ func TestWholeSessionSpreadsToAModelsOwnWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("group/codex")
-	s := New()
+	s := serverOf(t)
 	for _, ses := range []string{"s1", "s2", "s3"} {
 		if code, out := postAs(t, s, ses, `{"model":"group/codex","messages":[{"role":"user","content":"start `+ses+`"}]}`); code != 200 {
 			t.Fatalf("%s: %d %s", ses, code, out)

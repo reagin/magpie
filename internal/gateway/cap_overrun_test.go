@@ -153,7 +153,7 @@ func capOverrunFailing(t *testing.T, failRead, sessions int, start float64, cost
 		provider.LoginReadsDone(ctx)
 	})
 	nearCapAccounts(t, capAt, start, spares...)
-	srv := New()
+	srv := serverOf(t)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	codes := map[int]int{}
@@ -259,7 +259,7 @@ func jumpedAccount(t *testing.T, capAt, start, jump float64) (*Server, *accounts
 		provider.LoginReadsDone(ctx)
 	})
 	nearCapAccounts(t, capAt, start)
-	srv := New()
+	srv := serverOf(t)
 	if code, body := sendCodexTurn(srv); code != 200 {
 		t.Fatalf("first turn: %d %s", code, body)
 	}
@@ -450,7 +450,7 @@ func TestCompactStaleAheadAt98(t *testing.T) {
 		})
 	}
 	read(73)
-	srv := New()
+	srv := serverOf(t)
 	send := func(path, body string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", codex.Path+path, strings.NewReader(body))

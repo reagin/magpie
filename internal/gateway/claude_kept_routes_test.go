@@ -41,7 +41,7 @@ func TestClaudeKeptToClaudeCodeOnEveryRoute(t *testing.T) {
 	if err := provider.SetSwitchOnly("claude", true); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	ask := func(model string) (int, string) {
 		body := `{"model":"` + model + `","messages":[{"role":"user","content":"rename this package"}]}`

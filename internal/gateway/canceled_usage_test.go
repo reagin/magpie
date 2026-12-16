@@ -59,7 +59,7 @@ func TestCanceledRouteUsageKeepsAttemptedModel(t *testing.T) {
 				}
 				requested = "group/g"
 			}
-			s := New()
+			s := serverOf(t)
 			body := `{"model":"` + requested + `","messages":[{"role":"user","content":"hi"}]}`
 			s.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)).WithContext(ctx))
 			select {

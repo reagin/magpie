@@ -17,7 +17,7 @@ import (
 func TestQuotasOverLAN(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func(from string, hdr ...string) (int, string) {
 		r := httptest.NewRequest("GET", "/v1/magpie/quotas", nil)
 		r.RemoteAddr = from
@@ -84,7 +84,7 @@ func TestQuotasOverLAN(t *testing.T) {
 func TestLANRefusalSaysWhichKey(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	newCaller(t, "Codex box")
 	call := func(hdr ...string) (int, string) {
 		r := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{}`))

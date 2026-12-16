@@ -164,7 +164,7 @@ func TestCodexTurnsRoutedByIntent(t *testing.T) {
 		for _, path := range []string{"/v1/responses", codex.Path + "/responses"} {
 			t.Run(path+" "+level, func(t *testing.T) {
 				u := intentGroup(t, level)
-				s := New()
+				s := serverOf(t)
 				h, body, input := codexFixture(t)
 				for i, turn := range codexTurns {
 					rec := httptest.NewRecorder()
@@ -236,7 +236,7 @@ func TestPiTurnsRoutedByIntent(t *testing.T) {
 		for _, reasoning := range []string{"", `"reasoning_effort":"medium",`} {
 			t.Run(level+" "+reasoning, func(t *testing.T) {
 				u := intentGroup(t, level)
-				s := New()
+				s := serverOf(t)
 				msgs := []string{`{"role":"system","content":"You are pi."}`, `{"role":"user","content":"Write a haiku about autumn leaves"}`}
 				for i, turn := range []struct{ next, want string }{
 					{"", "flash"},

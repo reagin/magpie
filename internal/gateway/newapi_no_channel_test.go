@@ -103,7 +103,7 @@ func TestNoChannelOnOneAPIGoesToTheNext(t *testing.T) {
 		Chat: up.URL + "/v1", Responses: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	ask := func(model string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"relay/`+model+`","max_tokens":100,"stream":true,
@@ -139,7 +139,7 @@ func TestNoChannelWithNothingElseIsTheError(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Models: []string{"gpt-6.1-sol"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"relay/gpt-6.1-sol","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`)))
 	if rec.Code != 503 || !strings.Contains(rec.Body.String(), "No available channel") {
@@ -185,7 +185,7 @@ func TestNoChannelAs404FromAFork(t *testing.T) {
 				Chat: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			rec := httptest.NewRecorder()
 			srv.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"relay/gpt-6.1-sol","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 			if c.falls {
@@ -258,7 +258,7 @@ func noChannelForNow(t *testing.T, path, body string) {
 		Chat: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	handler := s.Handler()
 	ask := func(want string) {
 		t.Helper()
@@ -301,7 +301,7 @@ func noChannelTimeUp(s *Server) {
 // A model an API turned away for good (a wrong endpoint) stays off it when
 // a no-channel answer comes too: only the no-channel mark ends.
 func TestNoChannelLeavesAWrongEndpointMark(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	s.markUnfit("relay", "m", provider.Anthropic)
 	s.markNoChannel("relay", "m", provider.Anthropic)
 	s.markNoChannel("relay", "n", provider.Anthropic)

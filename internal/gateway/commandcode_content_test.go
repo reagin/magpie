@@ -47,7 +47,7 @@ func commandCodeAt(t *testing.T) (*commandCodeAPI, func(body string) (int, strin
 		Models: []string{"deepseek/deepseek-v4.1-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	return up, func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
@@ -200,7 +200,7 @@ func TestContentRefusalWithoutAReferencePassedOn(t *testing.T) {
 		Models: []string{"deepseek/deepseek-v4.1-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(first string) (int, string) {
 		body := strings.Replace(strings.Replace(commandCodeRefsRepro, "commandcode/", "anth/", 1), "stop the background task", first, 1)
 		rec := httptest.NewRecorder()

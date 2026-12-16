@@ -167,7 +167,7 @@ func creditLeavesFreeModels(t *testing.T, refusal string) {
 	restingUntil.m, restingUntil.note = map[string]time.Time{}, map[string]Rest{}
 	restingUntil.Unlock()
 
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",

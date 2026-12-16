@@ -78,7 +78,7 @@ data: {"type":"message_stop"}`))
 	if apis := p.APIs("deepseek/deepseek-v4-flash"); len(apis) != 2 || apis[0] != provider.Chat || apis[1] != provider.Responses {
 		t.Fatalf("apis = %v", apis)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	for _, c := range []struct{ path, body, want string }{
 		{"/v1/messages", `{"model":"cc/deepseek/deepseek-v4-flash","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`, "from chat"},

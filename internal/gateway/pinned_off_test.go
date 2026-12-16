@@ -35,7 +35,7 @@ func TestAccountPinnedOffKey(t *testing.T) {
 		Key: firstKey, Keys: []provider.KeyAccount{{Key: offKey, Name: "spare", Off: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	id := provider.KeyID(offKey)
 	for _, pin := range []string{"keyed/" + id, id, "spare"} {
 		v.asked = nil
@@ -132,7 +132,7 @@ func TestAccountPinnedOffLogin(t *testing.T) {
 	if err := provider.SetLoginOn("codex", "spare@example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, pin := range []string{"spare@example.com", "codex/" + provider.LoginID("codex", "spare@example.com")} {
 		*heads = nil
 		code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", pin)
@@ -207,7 +207,7 @@ func TestPluginAccountPinnedOff(t *testing.T) {
 	if !slices.ContainsFunc(p.TestPicks(), func(k provider.TestPick) bool { return k.ID == second && k.Off }) {
 		t.Fatalf("test picks %+v lack %s off", p.TestPicks(), second)
 	}
-	s := New()
+	s := serverOf(t)
 	// the pin the account list gives it, as a plugin reads it
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", AccountsPath+"?provider=fakeco", nil)
@@ -303,7 +303,7 @@ func TestPluginSendsWithAKeyOff(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 	}))
 	t.Cleanup(own.Close)
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)
 	t.Setenv("MAGPIE_ADDR", gw.Listener.Addr().String())

@@ -51,7 +51,7 @@ func TestCodexCatalogForAGatewayKey(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"plan/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "192.168.1.9:5000" // another computer
 		h.ServeHTTP(w, r)
@@ -140,7 +140,7 @@ func TestCodexCatalogFitsCodexsLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath, nil))
+	serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath, nil))
 	if w.Code != 200 || w.Body.Len() > codex.CatalogMost {
 		t.Fatalf("%d, %d bytes", w.Code, w.Body.Len())
 	}
@@ -160,14 +160,14 @@ func TestCodexCatalogFitsCodexsLimit(t *testing.T) {
 	}
 	for _, v := range []string{"0.165.0", "0.99.1", "", "x"} {
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version="+v, nil))
+		serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version="+v, nil))
 		if w.Body.Len() > codex.CatalogMost || w.Header().Get("X-Magpie-Left-Out") == "" {
 			t.Errorf("client_version %q: %d bytes, %q left out", v, w.Body.Len(), w.Header().Get("X-Magpie-Left-Out"))
 		}
 	}
 	for _, v := range []string{"0.166.0", "0.167.0-alpha.1", "1.0.0"} {
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version="+v, nil))
+		serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version="+v, nil))
 		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 			t.Fatal(err)
 		}

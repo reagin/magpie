@@ -68,7 +68,7 @@ func TestHighRiskErrorFallsBack(t *testing.T) {
 				scriptedOn(t, "b", provider.Anthropic, b)
 				refusalGroup(t, "a/m", "b/m")
 				path, ask := refusalErrorAsk(from)
-				s := New()
+				s := serverOf(t)
 				code, body := sendRefusalError(t, s, path, ask)
 				if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, highRiskMessage) || a.n != 1 || b.n != 1 {
 					t.Fatalf("status %d: %s (a %d, b %d)", code, body, a.n, b.n)
@@ -140,7 +140,7 @@ func TestRefusalErrorDoesNotWaitForEOF(t *testing.T) {
 			scriptedOn(t, "b", provider.Anthropic, b)
 			refusalGroup(t, "a/m", "b/m")
 			path, ask := refusalErrorAsk(from)
-			s := New()
+			s := serverOf(t)
 			code, body := sendRefusalError(t, s, path, ask)
 			select {
 			case <-canceled:
@@ -176,7 +176,7 @@ func TestHighRiskQuotationIsAnAnswer(t *testing.T) {
 		scriptedOn(t, "a", provider.Chat, a)
 		scriptedOn(t, "b", provider.Chat, b)
 		refusalGroup(t, "a/m", "b/m")
-		s := New()
+		s := serverOf(t)
 		path, ask := refusalErrorAsk(provider.Chat)
 		code, got := sendRefusalError(t, s, path, ask)
 		if code != 200 || strings.TrimSpace(got) != strings.TrimSpace(body) || a.n != 1 || b.n != 0 {
@@ -204,7 +204,7 @@ func TestHighRiskErrorWhenRetryStops(t *testing.T) {
 				members = members[:1]
 			}
 			refusalGroup(t, members...)
-			s := New()
+			s := serverOf(t)
 			path, ask := refusalErrorAsk(provider.Responses)
 			code, body := sendRefusalError(t, s, path, ask)
 			wantB := 0
@@ -239,7 +239,7 @@ func TestHighRiskTextAndStartedReplyAreNotReplayed(t *testing.T) {
 			scriptedOn(t, "a", provider.Chat, a)
 			scriptedOn(t, "b", provider.Chat, b)
 			refusalGroup(t, "a/m", "b/m")
-			s := New()
+			s := serverOf(t)
 			path, ask := refusalErrorAsk(provider.Chat)
 			code, got := sendRefusalError(t, s, path, ask)
 			if code != 200 || got != body || a.n != 1 || b.n != 0 {
@@ -261,7 +261,7 @@ func TestHighRiskNamedErrorAfterContentRestsNobody(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Chat, b)
 	refusalGroup(t, "a/m", "b/m")
-	s := New()
+	s := serverOf(t)
 	path, ask := refusalErrorAsk(provider.Chat)
 	code, got := sendRefusalError(t, s, path, ask)
 	if code != 200 || got != body || a.n != 1 || b.n != 0 {

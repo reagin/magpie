@@ -28,7 +28,7 @@ func TestRecentCallHeadersBothWays(t *testing.T) {
 		archiveVendor{}.ServeHTTP(w, r) // and its Set-Cookie
 	})
 	serveOn(t, "fake", upKey, []string{"m1"}, vendor)
-	s := New()
+	s := serverOf(t)
 	archivePost(t, s)
 	c := s.Recent()[0]
 	h := c.Headers()
@@ -77,7 +77,7 @@ func TestRecentCallHeadersEachTry(t *testing.T) {
 	fresh(t)
 	k := &keyed{fail: map[string]int{"ka-first-secret": 429}}
 	serveOn(t, "fake", "ka-first-secret", []string{"m1"}, k, "kb-second-secret")
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"fake/m1","messages":[{"role":"user","content":"hi"}]}`); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}

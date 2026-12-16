@@ -18,7 +18,7 @@ import (
 // A result for a call before the reply is not the run's next turn.
 func TestClaudeRunKeptAfterTheClientsOwnToolCall(t *testing.T) {
 	fakeClaude(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(msgs string) string {

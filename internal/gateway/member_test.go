@@ -141,7 +141,7 @@ func TestReplyNamesMember(t *testing.T) {
 						req.Header.Set("Authorization", "Bearer "+c.token)
 					}
 					rec := httptest.NewRecorder()
-					s := New()
+					s := serverOf(t)
 					s.Handler().ServeHTTP(rec, req)
 					if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 						t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -303,7 +303,7 @@ func TestReplyNamesAskedModel(t *testing.T) {
 						req.Header.Set(responseModelHeader, c.header)
 					}
 					rec := httptest.NewRecorder()
-					s := New()
+					s := serverOf(t)
 					s.Handler().ServeHTTP(rec, req)
 					if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 						t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -368,7 +368,7 @@ func TestReplyToMagpieAliasKeepsVendorName(t *testing.T) {
 					body += `,"stream":true`
 				}
 				rec := httptest.NewRecorder()
-				s := New()
+				s := serverOf(t)
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body+"}")))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 					t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -417,7 +417,7 @@ func TestGeminiReplyNamesAskedModel(t *testing.T) {
 					path = "/v1beta/models/deepseek-v4.1-flash:streamGenerateContent?alt=sse"
 				}
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)))
+				serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(`{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 					t.Fatalf("%d %s", rec.Code, rec.Body)
 				}

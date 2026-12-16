@@ -141,7 +141,7 @@ func TestWorkBuddyDrawsWithItsConfigsModels(t *testing.T) {
 		t.Fatalf("AutoDrawer picks %q", a)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"workbuddy/hunyuan-image-v3.0-art","prompt":"a magpie","size":"1024x1024","n":1,"quality":"high"}`)
 	if code != 200 || !strings.Contains(raw, `"url":"`+kept+`"`) {
 		t.Fatalf("%d %s", code, raw)
@@ -196,7 +196,7 @@ func TestWorkBuddyAIDrawsGPTImage(t *testing.T) {
 	if len(ds) != 1 || ds[0].ID != "gpt-image-2.5-sunburst" || ds[0].Name != "GPT-Image-2.5-Sunburst" || !ds[0].Images {
 		t.Fatalf("drawers %+v", ds)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"workbuddy-ai/gpt-image-2.5-sunburst","prompt":"a magpie","size":"1024x1024","quality":"low"}`)
 	if code != 200 || len(a.Data) != 1 || a.Data[0].B64 == "" || !strings.Contains(raw, "a magpie, painted") {
 		t.Fatalf("%d %s", code, raw)
@@ -258,7 +258,7 @@ func TestWorkBuddyPluginDraws(t *testing.T) {
 	if ds := Drawers(*p); len(ds) != 2 || ds[0].ID != "hunyuan-image-alpha" || ds[0].Provider != pid {
 		t.Fatalf("drawers %+v", ds)
 	}
-	code, a, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"`+pid+`/hunyuan-image-alpha","prompt":"a magpie"}`)
+	code, a, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"`+pid+`/hunyuan-image-alpha","prompt":"a magpie"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
 	}

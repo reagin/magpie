@@ -67,7 +67,7 @@ func TestRemoteMagpieListsThePicks(t *testing.T) {
 		req.Header.Set(h, "1")
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("remote /v1/models: %d %s", rec.Code, rec.Body)
 	}

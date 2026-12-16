@@ -67,7 +67,7 @@ func TestCodeArtsPromptLengthThroughThePlugin(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		io.WriteString(w, codeArtsTooLong)
 	}))
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct{ path, body, want string }{
 		{"/v1/chat/completions", `{"model":"` + pid + `/fake-1","messages":[{"role":"user","content":"hi"}]}`, "error.code"},
 		{"/v1/chat/completions", `{"model":"` + pid + `/fake-1","stream":true,"messages":[{"role":"user","content":"hi"}]}`, "error.code"},
@@ -121,7 +121,7 @@ func TestCodeArtsPromptLengthInAStreamBegun(t *testing.T) {
 				}
 				close(hang)
 			}()
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(gw.Close)
 			resp, err := http.Post(gw.URL+tc.path, "application/json", strings.NewReader(strings.Replace(tc.body, "MODEL", pid+"/fake-1", 1)))
 			if err != nil {

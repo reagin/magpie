@@ -47,7 +47,7 @@ func TestHubLeavesRemoteRouterToARouter(t *testing.T) {
 	old := mcpserver.MCPHub
 	mcpserver.MCPHub = f
 	t.Cleanup(func() { mcpserver.MCPHub = old })
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	names := func(m mcpReply) []string {
 		var out []string
@@ -90,7 +90,7 @@ func TestInfoSaysMCPHub(t *testing.T) {
 	fresh(t)
 	f := &fakeHub{on: true, servers: map[string][]mcpserver.HubServer{"": {{Name: "home", Bridge: true}}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	says := func() bool {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/v1", nil)

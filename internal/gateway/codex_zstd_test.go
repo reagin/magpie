@@ -104,7 +104,7 @@ func codexPostZstd(t *testing.T, path, body string) (int, string) {
 	req.Header.Set("Content-Encoding", "zstd")
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()
 }
 
@@ -231,7 +231,7 @@ func TestCodexCompactAndAPIKeyStayPlain(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"hi"}`))
 	req.Header.Set("Authorization", "Bearer sk-test")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if api.path != "/v1/responses" || api.head.Get("Content-Encoding") != "" || !json.Valid(api.got) {
 		t.Errorf("an API key's turn went %s %q: %.80q", api.path, api.head.Get("Content-Encoding"), api.got)
 	}

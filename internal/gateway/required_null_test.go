@@ -107,7 +107,7 @@ func TestRequiredNullFilledWhereRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			askWith := func(model string) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", ask.path, strings.NewReader(strings.Replace(ask.body, "%s", model, 1))))
@@ -200,7 +200,7 @@ func TestRequiredFilledReqAndGate(t *testing.T) {
 	if again, changed := requiredFilledReq(got); changed || string(again.Tools[0].Schema) != string(got.Tools[0].Schema) {
 		t.Fatalf("a filled request changed again: %s", again.Tools[0].Schema)
 	}
-	s := New()
+	s := serverOf(t)
 	relay := provider.Provider{ID: "relay", Chat: "https://relay.example.com/v1"}
 	if s.fillsRequired(relay, provider.Chat) {
 		t.Fatal("filled before any refusal")

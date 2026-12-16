@@ -61,7 +61,7 @@ func TestToolsMCPServesPluginTools(t *testing.T) {
 		}},
 		{Spec: "/Users/me/weather-tools", Tools: []plugin.Tool{{Name: "now", Description: "Mine."}}},
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	if m := readMCP(t, toolsPost(h, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}`)); m.Result.ServerInfo.Name != "magpie-tools" || m.Result.ProtocolVersion != "2025-03-26" {
 		t.Fatalf("initialize = %+v", m)
 	}
@@ -104,7 +104,7 @@ func TestToolsMCPHeldToKeyLimit(t *testing.T) {
 	keys, _ := newCaller(t, "Capped")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700})
 	capped := access.Identity{KeyID: keys[0].ID, KeyName: "Capped", Limit: &access.Limit{Period: "day", Tokens: 700}}
-	s := New()
+	s := serverOf(t)
 	r := httptest.NewRequest("POST", mcpserver.ToolsPath, nil).WithContext(access.WithIdentity(t.Context(), capped))
 	res, rpcErr := s.toolsMCPCall(r, mcpserver.Message{ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"x_y","arguments":{}}`)})
 	b, _ := json.Marshal(res)

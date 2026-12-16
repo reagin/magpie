@@ -36,7 +36,7 @@ func restedFor(r Rest, from time.Time) time.Duration { return r.Until.Sub(from) 
 func TestWorkBuddyRestrictedRestsHours(t *testing.T) {
 	fresh(t)
 	p := provider.Provider{ID: workbuddy.AIID, Name: "WorkBuddy AI", Account: &provider.Account{Agent: workbuddy.AIID, User: "u1"}}
-	s := New()
+	s := serverOf(t)
 
 	// the plugin's explained(), as it puts the same answer
 	// (@magpie-community/opencode-workbuddy-auth 0.1.17)
@@ -78,7 +78,7 @@ func TestWorkBuddyRestrictedRestsHours(t *testing.T) {
 // nobody, as the agent's prompt is at fault.
 func TestOnlyWorkBuddyRestrictedRestsAsRestricted(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	other := candidate{p: provider.Provider{ID: "acme", Name: "Acme"}, model: "m", rest: "acme"}
 	for _, body := range []string{
 		`{"code":11140,"msg":"request illegal"}`,
@@ -184,7 +184,7 @@ func TestPluginRestrictedAccountSkipped(t *testing.T) {
 			if err := provider.SwitchLogin("fakeco", "a@fake"); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", `{"model":"fakeco/fake-1","messages":[{"role":"user","content":"hi"}]}`)
 			r := s.trace.routes[len(s.trace.routes)-1]
 			mu.Lock()

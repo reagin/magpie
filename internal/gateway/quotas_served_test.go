@@ -32,7 +32,7 @@ func TestQuotasLastServedAt(t *testing.T) {
 		}
 	}
 	provider.ForgetBalances()
-	s := New()
+	s := serverOf(t)
 	before := time.Now().Add(-time.Second)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"qa/sol","messages":[{"role":"user","content":"hi"}]}`)))

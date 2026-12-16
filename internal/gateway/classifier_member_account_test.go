@@ -134,7 +134,7 @@ func TestClassifierGroupKeepsItsMembersAccount(t *testing.T) {
 			if !ok || len(ms) == 0 || ms[0].Account == "" && len(g.Accounts) == 0 {
 				t.Fatalf("saved as %v %+v", g.Members, ms)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := range 4 {
 				noRests()
 				v, err := s.askClassifier(ref, []string{"feature", "bug"}, classify.Before{}, true, "fix this")
@@ -169,7 +169,7 @@ func TestClassifierGroupPinnedAccountRefusing(t *testing.T) {
 			if err := provider.SaveGroup(g); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := range 3 {
 				v, err := s.askClassifier("group/luna", []string{"feature", "bug"}, classify.Before{}, true, "fix this")
 				t.Logf("held=%v ask %d: %+v %v", held, i, v, err)
@@ -208,7 +208,7 @@ func TestClassifierGroupPinnedThroughATurn(t *testing.T) {
 				Classifier: "group/luna", Effort: provider.EffortAuto, Rules: []provider.Rule{{Use: "b/big", Intent: "feature"}}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := range 4 {
 				noRests()
 				code, out := postAs(t, s, fmt.Sprint("s", i), `{"model":"group/r","reasoning_effort":"high","messages":[{"role":"user","content":"add feature `+fmt.Sprint(i)+`"}]}`)
@@ -267,7 +267,7 @@ func TestClassifierGroupManualPickedAccount(t *testing.T) {
 			}
 			g, ms, _ := provider.FindGroup(ref)
 			t.Logf("%s pick %s members %v resolved %d", g.ID, g.Pick, g.Members, len(ms))
-			s := New()
+			s := serverOf(t)
 			for i := range 4 {
 				noRests()
 				v, err := s.askClassifier(ref, []string{"feature", "bug"}, classify.Before{}, true, fmt.Sprint("fix this ", i))
@@ -308,7 +308,7 @@ func TestClassifierGroupPinnedEveryRouting(t *testing.T) {
 				if err := provider.SaveGroup(g); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				for i := range 6 {
 					v, err := s.askClassifier("group/"+id, []string{"feature", "bug"}, classify.Before{}, true, fmt.Sprint("fix this ", i))
 					if err != nil || v.Intent != "feature" {

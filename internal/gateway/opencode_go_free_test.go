@@ -46,7 +46,7 @@ func goFreeServer(t *testing.T, models, serves []string, zenStatus int, zenRefus
 	}
 	var mu sync.Mutex
 	var asked []goAsk
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()

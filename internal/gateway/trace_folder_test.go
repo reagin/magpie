@@ -50,7 +50,7 @@ func TestRouteKeepsItsFolderShort(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "plan", Name: "Plan", Chat: srv.URL + "/v1", Models: []string{"m1"}, Key: "k"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func(body, session string) Route {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

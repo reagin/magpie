@@ -38,7 +38,7 @@ func TestRiskRefusalNotSentToTheProvidersOtherAccounts(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"codex/gpt-5.5", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || other.n != 1 {
 		t.Fatalf("%d %s; the other provider asked %d times; accounts asked %v", code, body, other.n, tried)
@@ -78,7 +78,7 @@ func TestRiskRefusalAloneIsToldAndRests(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, riskBlocked)
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 			if code != http.StatusForbidden || !strings.Contains(body, workbuddy.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {
 				t.Fatalf("%d %s; asked %v", code, body, tried)
@@ -100,7 +100,7 @@ func TestRiskRefusalAloneIsToldAndRests(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 			io.WriteString(w, `{"error":{"message":"Forbidden"}}`)
 		})
-		if code, body := postAs(t, New(), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`); code != 200 || strings.Join(tried, ",") != "acct-1,acct-2" {
+		if code, body := postAs(t, serverOf(t), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`); code != 200 || strings.Join(tried, ",") != "acct-1,acct-2" {
 			t.Fatalf("%d %s; asked %v", code, body, tried)
 		}
 	})

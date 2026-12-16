@@ -57,7 +57,7 @@ func slowEyed(t *testing.T, think time.Duration) (*Server, *slowEye) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), u
+	return serverOf(t), u
 }
 
 func visionLimits(t *testing.T, try, most time.Duration) {

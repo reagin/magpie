@@ -51,7 +51,7 @@ func TestRemoteMagpieQuotaRestsTheModel(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"office/kimi/kimi-k3", "other/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"office/codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`); code != 429 {
 		t.Fatalf("codex on the remote: %d %s", code, body)
 	}
@@ -119,7 +119,7 @@ func TestRemoteMagpieRateLimitSinksTheModel(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "R", Members: []string{"office/glm/glm-5", "office/kimi/kimi-k3"}, Routing: provider.Ordered, Sink: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"group/r","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from kimi/kimi-k3") {
 		t.Fatalf("glm on the remote: %d %s", code, body)
 	}
@@ -172,7 +172,7 @@ func TestMagpieAddedByHandRateLimitSinksTheModel(t *testing.T) {
 	}
 	other := &keyed{}
 	serveOn(t, "other", "ko", []string{"m"}, other)
-	s := New()
+	s := serverOf(t)
 	group := func(name string, members ...string) string {
 		t.Helper()
 		if err := provider.SaveGroup(provider.Group{Name: name, Members: members, Routing: provider.Ordered, Sink: true}); err != nil {
@@ -214,7 +214,7 @@ func TestUnrestAllUnsinksTheModels(t *testing.T) {
 	sink("office/glm/glm-5", now)
 	sink("office", now)
 	sink("officer/glm/glm-5", now)
-	New().UnrestAll("office")
+	serverOf(t).UnrestAll("office")
 	for _, k := range []string{"office/glm/glm-5", "office"} {
 		if _, ok := sunk.m[k]; ok {
 			t.Errorf("%s still sunk after UnrestAll", k)

@@ -29,7 +29,7 @@ func TestMiniMaxPluginGetsTheNativeEffort(t *testing.T) {
 						{"/v1/responses", `{"model":"` + pid + `/` + model + `","input":"Reply exactly OK.","reasoning":{"effort":"` + c.effort + `"},"max_output_tokens":8192,"stream":false}`},
 						{"/v1/chat/completions", `{"model":"` + pid + `/` + model + `","messages":[{"role":"user","content":"Reply exactly OK."}],"reasoning_effort":"` + c.effort + `","max_tokens":8192,"stream":false}`},
 					} {
-						postProto(t, New(), ask.path, ask.body)
+						postProto(t, serverOf(t), ask.path, ask.body)
 						got := up.last()
 						oc, _ := got["output_config"].(map[string]any)
 						th, _ := got["thinking"].(map[string]any)
@@ -43,13 +43,13 @@ func TestMiniMaxPluginGetsTheNativeEffort(t *testing.T) {
 				}
 			}
 			// an Anthropic client's budget, as Claude Code sends medium
-			postProto(t, New(), "/v1/messages", `{"model":"`+pid+`/MiniMax-M3.1-Flash","max_tokens":32000,"thinking":{"type":"enabled","budget_tokens":10000},"messages":[{"role":"user","content":"Reply exactly OK."}]}`)
+			postProto(t, serverOf(t), "/v1/messages", `{"model":"`+pid+`/MiniMax-M3.1-Flash","max_tokens":32000,"thinking":{"type":"enabled","budget_tokens":10000},"messages":[{"role":"user","content":"Reply exactly OK."}]}`)
 			if oc, _ := up.last()["output_config"].(map[string]any); oc["effort"] != "medium" {
 				t.Errorf("/v1/messages budget 10000: output_config %v", up.last()["output_config"])
 			}
 			// M3, which thinks or doesn't and has no levels of its own,
 			// keeps the budget alone
-			postProto(t, New(), "/v1/responses", `{"model":"`+pid+`/MiniMax-M3","input":"Reply exactly OK.","reasoning":{"effort":"high"},"max_output_tokens":8192,"stream":false}`)
+			postProto(t, serverOf(t), "/v1/responses", `{"model":"`+pid+`/MiniMax-M3","input":"Reply exactly OK.","reasoning":{"effort":"high"},"max_output_tokens":8192,"stream":false}`)
 			if got := up.last(); got["output_config"] != nil {
 				t.Errorf("MiniMax-M3 asked output_config %v", got["output_config"])
 			}
@@ -73,7 +73,7 @@ func TestNativeEffortLeavesOthersAlone(t *testing.T) {
 			{"/v1/responses", `{"model":"relay/` + model + `","input":"Reply exactly OK.","reasoning":{"effort":"high"},"max_output_tokens":8192,"stream":false}`},
 			{"/v1/chat/completions", `{"model":"relay/` + model + `","messages":[{"role":"user","content":"Reply exactly OK."}],"reasoning_effort":"high","max_tokens":8192,"stream":false}`},
 		} {
-			postProto(t, New(), ask.path, ask.body)
+			postProto(t, serverOf(t), ask.path, ask.body)
 			got := up.last()
 			b, _ := json.Marshal(map[string]any{"thinking": got["thinking"], "output_config": got["output_config"]})
 			if want := `{"output_config":null,"thinking":{"budget_tokens":7168,"type":"enabled"}}`; string(b) != want {

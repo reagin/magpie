@@ -76,7 +76,7 @@ export function onRequest(body, ctx) {
 		for k, v := range h {
 			req.Header.Set(k, v)
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
 	for _, tc := range []struct {

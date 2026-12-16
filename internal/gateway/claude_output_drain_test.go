@@ -38,7 +38,7 @@ echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for i := 0; i < 5; i++ {
-		s := New()
+		s := serverOf(t)
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"say a lot"}]}`
 		rec := httptest.NewRecorder()
@@ -63,7 +63,7 @@ func TestClaudeEndedBeforeItsInputSaysWhy(t *testing.T) {
 	}
 	dir := t.TempDir()
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	req := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}}
 	write := func(script string, end func(*subscriptionRun)) error {

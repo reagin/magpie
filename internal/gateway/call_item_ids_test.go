@@ -117,7 +117,7 @@ func TestMagpieModelOpenAICallIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	refusalGroup(t, "openai/gpt-5.5")
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"openai/gpt-5.5", "group/g"} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"store":false,"input":`+otherVendorsCalls+`}`))
@@ -146,7 +146,7 @@ func TestResponsesRelayCallIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	refusalGroup(t, "relay/m1")
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"relay/m1", "group/g"} {
 		for _, tc := range []struct {
 			name    string
@@ -208,7 +208,7 @@ func TestCodexOwnModelCustomCallIDs(t *testing.T) {
 		req := httptest.NewRequest("POST", codex.Path+path, strings.NewReader(`{"model":"gpt-5.5","stream":true,"store":false,"input":`+otherVendorsCalls+`}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
 		}

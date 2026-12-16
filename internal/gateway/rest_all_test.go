@@ -68,7 +68,7 @@ func deadChain(t *testing.T, keys ...string) (*deadKeys, *Server) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return d, New()
+	return d, serverOf(t)
 }
 
 func postDead(t *testing.T, srv *Server) *httptest.ResponseRecorder {
@@ -168,7 +168,7 @@ func TestOwnQuotaRest(t *testing.T) {
 // and so is a subscription account, whose resets may be spent for it.
 func TestQuotaHeldOnlyForKeysOutOfAllowance(t *testing.T) {
 	deadChain(t, "dead-a")
-	srv := New()
+	srv := serverOf(t)
 	body := []byte(`{"error":{"message":"you have reached your weekly usage limit"}}`)
 	key := candidate{p: provider.Provider{ID: "k1"}, rest: "k1"}
 	srv.restAfter(key, 429, nil, body)

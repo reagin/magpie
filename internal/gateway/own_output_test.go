@@ -102,7 +102,7 @@ func TestShortDefaultAsksTheModelsOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -166,7 +166,7 @@ func TestTranslatedAsksTheModelsOutput(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "v", Name: "V", Key: "k", Catalog: "kimi", Models: []string{"k-big"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	codex := `{"model":"v/k-big","input":"hi"}`
 	ask := func() []map[string]any {
 		t.Helper()

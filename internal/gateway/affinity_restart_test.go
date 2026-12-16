@@ -17,7 +17,7 @@ func TestAffinitySurvivesRestart(t *testing.T) {
 	fresh(t)
 	v := &keyed{fail: map[string]int{"ka": 429}}
 	serveOn(t, "a", "ka", []string{"m"}, v, "kb")
-	s := New()
+	s := serverOf(t)
 	turn1 := `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`
 	if code, body := postAs(t, s, "sess-1", turn1); code != 200 || !strings.Contains(body, "from kb") {
 		t.Fatalf("first turn: %d %s", code, body)

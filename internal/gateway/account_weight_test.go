@@ -23,7 +23,7 @@ func TestAccountWeightSharesRequests(t *testing.T) {
 	if err := provider.SetAccountWeight("codex", "Me@Example.com", 3); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	for range 8 {
 		if code, body := resetPost(t, srv); code != 200 || !strings.Contains(body, "pong") {
 			t.Fatalf("%d %s", code, body)

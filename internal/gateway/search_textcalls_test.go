@@ -69,7 +69,7 @@ func TestTextWrittenCallSearchRouted(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, c.path, strings.NewReader(c.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, c.path, strings.NewReader(c.body)))
 			raw := rec.Body.String()
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, raw)

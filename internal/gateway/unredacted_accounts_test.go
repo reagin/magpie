@@ -58,7 +58,7 @@ func TestPluginProviderUnmaskedSwitch(t *testing.T) {
 	if err := provider.Save(vendor); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct {
 		name     string
 		on       bool

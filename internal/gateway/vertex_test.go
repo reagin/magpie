@@ -865,7 +865,7 @@ func TestVertexMinimalRetryOnlyForVertex(t *testing.T) {
 	if err := catalog.SaveLive("fake", up.URL+"/v1", []catalog.Model{{ID: "m1", Context: 128000, Efforts: []string{"none", "low", "high"}}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	for turn := range 2 {
 		sent = nil
 		if code, body := postTo(t, srv, "/v1/messages", autoModeAsk("m1")); code != 400 {
@@ -898,7 +898,7 @@ func TestVertexRetriesOnlyForVertex(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: up.URL + "/v1", Key: "key", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct{ name, refusal, path, body string }{
 		{"signature", vertexBadSig, "/v1/messages", `{"model":"relay/m1","max_tokens":100,"messages":[
 			{"role":"user","content":"weather?"},

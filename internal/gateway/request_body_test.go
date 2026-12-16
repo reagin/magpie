@@ -63,7 +63,7 @@ func TestCodexBodyReadsPastOldLimit(t *testing.T) {
 				// Hide the reader's length, as with a chunked request.
 				r := httptest.NewRequest("POST", codex.Path+"/responses", struct{ io.Reader }{bytes.NewReader(encodedBody(t, body, encoding))})
 				r.Header.Set("Content-Encoding", encoding)
-				got, ok := New().readRequestBody(httptest.NewRecorder(), r, provider.Responses, 0)
+				got, ok := serverOf(t).readRequestBody(httptest.NewRecorder(), r, provider.Responses, 0)
 				if !ok {
 					t.Fatal("body rejected")
 				}
@@ -100,7 +100,7 @@ func TestLargeRequestEndpoints(t *testing.T) {
 				f.reply = sse(`data: {"choices":[{"delta":{"content":"ok"},"finish_reason":null}]}`, `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, `data: [DONE]`)
 			}
 			setup(t, tc.proto, f)
-			s := New()
+			s := serverOf(t)
 			// The same prompt without transport padding provides the count control.
 			control := httptest.NewRecorder()
 			s.Handler().ServeHTTP(control, httptest.NewRequest("POST", tc.path, strings.NewReader(payload)))
@@ -152,7 +152,7 @@ func TestRequestTailAfterOldLimit(t *testing.T) {
 					f.reply = sse(`data: {"choices":[{"delta":{"content":"ok"},"finish_reason":null}]}`, `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, `data: [DONE]`)
 				}
 				setup(t, proto, f)
-				s := New()
+				s := serverOf(t)
 				var suffix io.Reader = strings.NewReader(" \n")
 				if tail == "second-object" {
 					suffix = strings.NewReader(`{"extra":true}`)
@@ -196,7 +196,7 @@ func TestCodexCompressedTailError(t *testing.T) {
 				r := httptest.NewRequest("POST", codex.Path+"/responses", bytes.NewReader(wire))
 				r.Header.Set("Content-Encoding", encoding)
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, r)
+				serverOf(t).Handler().ServeHTTP(rec, r)
 				if rec.Code != 400 || f.calls != 0 {
 					t.Fatalf("status=%d, upstream calls=%d", rec.Code, f.calls)
 				}

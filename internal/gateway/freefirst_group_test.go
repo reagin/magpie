@@ -49,7 +49,7 @@ func TestFreeFirstGroupSpendsTheFreeMemberFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"x"}]}`)
 	if code != 200 {
 		t.Fatalf("code %d: %s", code, body)
@@ -90,7 +90,7 @@ func TestInOrderStillGoesByTheListOverTheFreeOne(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"x"}]}`)
 	if code != 200 {
 		t.Fatalf("code %d: %s", code, body)
@@ -128,7 +128,7 @@ func TestFreeFirstReachesAGroupInItLeftOnTheDefault(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Outer", Members: []string{"group/inner"}, Routing: provider.FreeFirst}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	last := func() *Route {
 		code, body := postAs(t, s, "", `{"model":"group/outer","messages":[{"role":"user","content":"x"}]}`)
 		if code != 200 {

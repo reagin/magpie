@@ -94,7 +94,7 @@ func TestPolicyRefusalMovesToNextAccount(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, x.refuse)
-			s := New()
+			s := serverOf(t)
 			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 			if code != 200 || !strings.Contains(body, "pong") || strings.Contains(body, "bio_policy") {
 				t.Fatalf("status %d: %s", code, body)
@@ -126,7 +126,7 @@ func TestPolicyRefusalNobodyLeft(t *testing.T) {
 	}
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400, "acct-2")
-	s := New()
+	s := serverOf(t)
 	code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 400 || !strings.Contains(body, "refused this request") || !strings.Contains(body, "bio_policy") || strings.Join(tried, ",") != "acct-1,acct-2" {
 		t.Fatalf("status %d: %s (tried %v)", code, body, tried)
@@ -151,7 +151,7 @@ func TestPolicyRefusalOneAccountRelayed(t *testing.T) {
 	codexSignedIn(t)
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
-	code, body := codexAskOn(New(), `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+	code, body := codexAskOn(serverOf(t), `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 400 || !strings.Contains(body, "bio_policy") || len(tried) != 1 {
 		t.Fatalf("status %d: %s (tried %v)", code, body, tried)
 	}
@@ -170,7 +170,7 @@ func TestPolicyRefusalMovesToNextGroupMember(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "codex/gpt-5.5", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := codexAskOn(s, `{"model":"group/g","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
 	if code != 200 || !strings.Contains(body, "from b") || len(tried) != 1 || b.n != 1 {
 		t.Fatalf("status %d: %s (codex %v, b %d)", code, body, tried, b.n)
@@ -203,7 +203,7 @@ func TestClaudeRefusalMovesToNextKey(t *testing.T) {
 		Key: "k1", Keys: []provider.KeyAccount{{Key: "k2"}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/responses", `{"model":"a/m","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
 	if code != 200 || !strings.Contains(body, "from b") || len(keys) != 2 {
 		t.Fatalf("status %d: %s (keys %v)", code, body, keys)
@@ -301,7 +301,7 @@ done
 // streamed to Codex and to an Anthropic client, and not streamed.
 func TestClaudeSubscriptionRefusalMovesToNextAccount(t *testing.T) {
 	log := claudeSubscriptionRefusing(t)
-	s := New()
+	s := serverOf(t)
 	for _, ask := range []struct{ path, body string }{
 		{"/v1/responses", `{"model":"claude/claude-sonnet-5","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`},
 		{"/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`},
@@ -333,7 +333,7 @@ func TestClaudeSubscriptionRefusalMovesToNextAccount(t *testing.T) {
 // agent's, the one try on the Routing page.
 func TestClaudeSubscriptionBigRefusalNotToldAgain(t *testing.T) {
 	log := claudeSubscriptionRefusing(t)
-	s := New()
+	s := serverOf(t)
 	big := strings.Repeat("the conversation so far ", 440_000/24)
 	for _, stream := range []bool{true, false} {
 		os.Remove(log)

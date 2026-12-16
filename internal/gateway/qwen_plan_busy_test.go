@@ -96,7 +96,7 @@ func TestQwenPlanConcurrencyInAGroup(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"qwen/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
-		return b, New()
+		return b, serverOf(t)
 	}
 
 	fresh(t)
@@ -138,7 +138,7 @@ func TestOtherVendorsAllocatedQuotaUnchanged(t *testing.T) {
 		fresh(t)
 		a := qwenBusyTimes(2, said)
 		scriptedAs(t, "a", x.name, x.preset, a)
-		if code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`); code != 429 || a.n != 1 {
+		if code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`); code != 429 || a.n != 1 {
 			t.Errorf("%s alone: %d after %d tries: %s", x.name, code, a.n, body)
 		}
 
@@ -150,7 +150,7 @@ func TestOtherVendorsAllocatedQuotaUnchanged(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
-		if code, body := postAs(t, New(), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || a.n != 1 || b.n != 1 {
+		if code, body := postAs(t, serverOf(t), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || a.n != 1 || b.n != 1 {
 			t.Errorf("%s in a group: %d (a %d, b %d): %s", x.name, code, a.n, b.n, body)
 		}
 	}
@@ -205,7 +205,7 @@ func TestQwenPlanConcurrencyOnAnthropic(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "qwen", Name: "Qwen Token Plan", Preset: "qwen-token-plan", Key: "k", Models: []string{"m"}, Anthropic: up.URL + "/apps/anthropic"}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postTo(t, New(), "/v1/messages", `{"model":"qwen/m","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postTo(t, serverOf(t), "/v1/messages", `{"model":"qwen/m","max_tokens":64,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || a.n != 2 {
 		t.Fatalf("%d after %d tries: %s", code, a.n, body)
 	}

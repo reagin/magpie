@@ -288,7 +288,7 @@ func alivePost(t *testing.T, acct, body string, within time.Duration) (int, stri
 	req.Header.Set("Authorization", "Bearer chatgpt-token-"+acct)
 	req.Header.Set("chatgpt-account-id", acct)
 	start := time.Now()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	took := time.Since(start)
 	if ctx.Err() != nil {
 		t.Errorf("the turn waited %s, until its client gave up: %s", took.Round(time.Millisecond), rec.Body.String())

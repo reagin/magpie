@@ -93,7 +93,7 @@ func TestHeldThinkingKeepsTheAgentAlive(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/claude-opus-5-5", "b/m")
-	s := New()
+	s := serverOf(t)
 	code, body := ask(t, s, heard)
 	alive := strings.Index(body, ": keepalive")
 	if code != 200 || alive < 0 || !strings.Contains(body[alive:], "from b") || strings.Contains(body, "user wants") || strings.Contains(body, `"refusal"`) || b.n != 1 {
@@ -113,7 +113,7 @@ func TestHeldThinkingKeepsTheAgentAlive(t *testing.T) {
 	thinkingOn(t, "a", anthropicThoughtThenAnswered, heard)
 	scriptedOn(t, "b", provider.Anthropic, &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}})
 	refusalGroup(t, "a/claude-opus-5-5", "b/m")
-	code, body = ask(t, New(), heard)
+	code, body = ask(t, serverOf(t), heard)
 	alive = strings.Index(body, ": keepalive")
 	if code != 200 || alive < 0 || !strings.Contains(body[alive:], `"thinking":"hm"`) || !strings.Contains(body, "from a") || strings.Contains(body, "from b") {
 		t.Fatalf("answered: %d %q", code, body)
@@ -126,7 +126,7 @@ func TestHeldThinkingKeepsTheAgentAlive(t *testing.T) {
 	heard = make(chan struct{})
 	thinkingOn(t, "a", anthropicThoughtThenRefused, heard)
 	refusalGroup(t, "a/claude-opus-5-5")
-	code, body = ask(t, New(), heard)
+	code, body = ask(t, serverOf(t), heard)
 	if code != 200 || !strings.Contains(body, "user wants") || !strings.Contains(body, `"stop_reason":"refusal"`) || strings.Count(body, "event: message_start") != 1 {
 		t.Fatalf("refused, nobody left: %d %q", code, body)
 	}
@@ -154,7 +154,7 @@ func TestClientGoneRecordedAsCanceled(t *testing.T) {
 	// first, its reply unended, and it ends with an error event (#4822).
 	// Neither is the reply made whole.
 	fakeClaudeCalling(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()

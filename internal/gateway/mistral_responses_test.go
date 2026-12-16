@@ -46,7 +46,7 @@ func TestMistralResponsesRelayed(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := &fake{t: t, reply: c.reply, ctype: c.ctype}
 			mistralUp(t, f, c.key)
-			code, body := postTo(t, New(), c.path, c.body)
+			code, body := postTo(t, serverOf(t), c.path, c.body)
 			if code != 200 || f.calls != 1 {
 				t.Fatalf("%d after %d calls: %s", code, f.calls, body)
 			}
@@ -167,7 +167,7 @@ func TestMistralResponsesFallBack(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := &fake{t: t, reply: c.reply, ctype: c.ctype}
 			mistralUp(t, f, "studio-key")
-			code, body := postTo(t, New(), "/v1/responses", c.body)
+			code, body := postTo(t, serverOf(t), "/v1/responses", c.body)
 			if code != 200 || f.calls != 1 {
 				t.Fatalf("%d after %d calls: %s", code, f.calls, body)
 			}

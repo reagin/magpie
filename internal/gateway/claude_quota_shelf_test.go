@@ -112,7 +112,7 @@ FAKE_TUI=interactive exec "$claude" "$@"
 		claude.TUIHelper = helper
 		t.Cleanup(func() { claude.TUIHelper = "" })
 	}
-	h := &quotaHarness{busyRetryHarness: &busyRetryHarness{rewindHarness: &rewindHarness{t: t, s: New(),
+	h := &quotaHarness{busyRetryHarness: &busyRetryHarness{rewindHarness: &rewindHarness{t: t, s: serverOf(t),
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u@example.com"}}}, logs: logs},
 		limited: limited, config: config}
 	t.Cleanup(func() { h.s.subscription.abortAll() })

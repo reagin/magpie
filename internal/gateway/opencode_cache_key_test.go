@@ -31,7 +31,7 @@ func TestOpenCodeCamelCacheKey(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+Token)
 		req.Header.Set("User-Agent", "opencode/1.19.5 ai-sdk/provider-utils/3.0.20 runtime/bun/1.3.5")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", c.keys, rec.Code, rec.Body.String())
 		}

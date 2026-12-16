@@ -143,7 +143,7 @@ func TestCopilotGeminiImageCopiesFirst(t *testing.T) {
 	var refused atomic.Int32
 	copilotTurnFake(t, map[string]string{"gemini-4-carbon": `["/chat/completions"]`}, nil,
 		overTen(&refused), copilotImageCap, http.StatusBadRequest, &sent)
-	s := New()
+	s := serverOf(t)
 	rec := postCapChat(t, s, shotsChat("copilot/gemini-4-carbon", []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 5, 5}, []int{90}))
 	if rec.Code != 200 || len(sent) != 1 || refused.Load() != 1 {
 		t.Fatalf("%d, %d answered, %d refused: %s", rec.Code, len(sent), refused.Load(), rec.Body.String())

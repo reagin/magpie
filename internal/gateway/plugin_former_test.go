@@ -47,7 +47,7 @@ func TestPluginFormerIDsServed(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	var listed struct {
 		Data []struct {
 			ID string `json:"id"`
@@ -82,7 +82,7 @@ func TestPluginFormerIDsServed(t *testing.T) {
 			mu.Lock()
 			sent = nil
 			mu.Unlock()
-			postProto(t, New(), "/v1/chat/completions", tt.body)
+			postProto(t, serverOf(t), "/v1/chat/completions", tt.body)
 			mu.Lock()
 			defer mu.Unlock()
 			if len(sent) != 1 || sent[0]["model"] != tt.model || sent[0]["reasoning_effort"] != tt.effort {

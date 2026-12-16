@@ -116,7 +116,7 @@ func TestTranslatedWholeRefusedAsksStreamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := wholeClients[0]
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for i := range 2 {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))

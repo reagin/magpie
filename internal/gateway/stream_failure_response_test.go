@@ -78,7 +78,7 @@ func TestResponsesStreamFailureIsAWholeResponse(t *testing.T) {
 		`data: {"type":"response.output_text.delta","sequence_number":2,"item_id":"msg_1","output_index":0,"content_index":0,"delta":"pong"}`,
 	)}}}
 	scriptedOn(t, "a", provider.Responses, up)
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	req, _ := http.NewRequest("POST", gw.URL+"/v1/responses", strings.NewReader(`{"model":"a/m","stream":true,"input":"hi"}`))
 	req.Header.Set("Content-Type", "application/json")

@@ -42,7 +42,7 @@ func TestProxyDownDoesNotRest(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "Grok", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := 0; i < 2; i++ {
 				code, body := postAs(t, s, "", `{"model":"group/grok","messages":[{"role":"user","content":"hi"}]}`)
 				if code != 200 || !strings.Contains(body, "from b") {

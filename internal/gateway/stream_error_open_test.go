@@ -81,7 +81,7 @@ func TestStreamErrorKeptOpenFailsOverAtOnce(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				srv := httptest.NewServer(New().Handler())
+				srv := httptest.NewServer(serverOf(t).Handler())
 				defer srv.Close()
 				began := time.Now()
 				res, err := (&http.Client{Timeout: 10 * time.Second}).Post(srv.URL+path, "application/json", strings.NewReader(body))

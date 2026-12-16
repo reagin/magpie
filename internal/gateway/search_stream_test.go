@@ -108,7 +108,7 @@ func TestSearcherAskedStreamed(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			said, found, err := New().modelSearch(context.Background(), "latest go")
+			said, found, err := serverOf(t).modelSearch(context.Background(), "latest go")
 			if err != nil {
 				t.Fatalf("search: %v", err)
 			}

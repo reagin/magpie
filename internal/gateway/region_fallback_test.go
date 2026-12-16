@@ -68,7 +68,7 @@ func TestGroupFailsOverARegionRefusal(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		code, got := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 		if code != 200 || !strings.Contains(got, "hello") || a.n != 1 || b.n != 1 {
 			t.Fatalf("%d %s (a %d, b %d)", code, got, a.n, b.n)

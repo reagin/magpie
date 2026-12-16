@@ -104,7 +104,7 @@ func TestPluginToldWhereTheAgentWorks(t *testing.T) {
 		mu.Lock()
 		got = nil
 		mu.Unlock()
-		rt := postProto(t, New(), tc.path, tc.body)
+		rt := postProto(t, serverOf(t), tc.path, tc.body)
 		mu.Lock()
 		sent := slices.Clone(got)
 		mu.Unlock()

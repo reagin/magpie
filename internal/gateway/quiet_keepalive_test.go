@@ -133,7 +133,7 @@ func TestSilentHeldStreamKeptAlive(t *testing.T) {
 	quietFast(t)
 	heard := make(chan struct{})
 	timedOut := quietOn(t, "fixture", quietCreated, quietDelta("hello")+quietDone, heard)
-	code, body, headers := askChat(t, New(), "fixture/gpt-test", heard)
+	code, body, headers := askChat(t, serverOf(t), "fixture/gpt-test", heard)
 	if timedOut.Load() || headers > 2*time.Second {
 		t.Fatalf("the agent heard nothing while the vendor was quiet: headers after %v, body %q", headers, body)
 	}
@@ -153,7 +153,7 @@ func TestQuietStreamMidReplyKeptAlive(t *testing.T) {
 	quietFast(t)
 	heard := make(chan struct{})
 	timedOut := quietOn(t, "fixture", quietCreated+quietDelta("hel"), quietDelta("lo")+quietDone, heard)
-	code, body, _ := askChatAfter(t, New(), "fixture/gpt-test", heard, "hel")
+	code, body, _ := askChatAfter(t, serverOf(t), "fixture/gpt-test", heard, "hel")
 	alive := aliveAfter(body, "hel")
 	if timedOut.Load() || code != 200 || alive < 0 || !strings.Contains(body[alive:], `"lo"`) || !strings.Contains(body, "[DONE]") {
 		t.Fatalf("timed out %v: %d %q", timedOut.Load(), code, body)
@@ -175,7 +175,7 @@ func TestSilentHeldStreamStillFailsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	refusalGroup(t, "a/gpt-test", "b/gpt-test")
-	code, body, _ := askChat(t, New(), "G", heard)
+	code, body, _ := askChat(t, serverOf(t), "G", heard)
 	alive := strings.Index(body, ": keepalive")
 	if code != 200 || alive < 0 || !strings.Contains(body[alive:], "from b") || strings.Contains(body, "overloaded") || b.n != 1 {
 		t.Fatalf("%d %q (b %d)", code, body, b.n)
@@ -199,7 +199,7 @@ func TestQuietKeptAliveOnlySoLong(t *testing.T) {
 	t.Cleanup(func() { translatedQuietLongest = was })
 	never := make(chan struct{})
 	quietOn(t, "fixture", quietCreated+quietDelta("hel"), quietDelta("lo")+quietDone, never)
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	began := time.Now()
 	resp, err := http.Post(gw.URL+"/v1/chat/completions", "application/json",
@@ -305,7 +305,7 @@ func TestQuietStreamsKeptAliveEveryProtocol(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				gw := httptest.NewServer(New().Handler())
+				gw := httptest.NewServer(serverOf(t).Handler())
 				t.Cleanup(gw.Close)
 				resp, err := http.Post(gw.URL+c.path, "application/json", strings.NewReader(c.body))
 				if err != nil {

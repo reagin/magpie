@@ -24,7 +24,7 @@ func TestQuotasHistory(t *testing.T) {
 	if err := provider.MergeQuotaHistory([]byte(seed), now); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	get := func(from, q string) (int, []provider.QuotaHistory) {
 		r := httptest.NewRequest("GET", "/v1/magpie/quotas/history"+q, nil)
 		r.RemoteAddr = from

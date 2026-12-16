@@ -131,7 +131,7 @@ func TestHeldSearchRoundsAnswerFromWhatWasFound(t *testing.T) {
 				},
 			}
 			rec := httptest.NewRecorder()
-			New().searchReply(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", nil),
+			serverOf(t).searchReply(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", nil),
 				provider.Responses, provider.PluginForTest("local-test", tc.plugin), req, &ir.Usage{}, ask, true)
 			if want := min(tc.asks+1, limit+2); rec.Code != 200 || n != want {
 				t.Fatalf("status %d after %d rounds, want %d: %s", rec.Code, n, want, rec.Body)

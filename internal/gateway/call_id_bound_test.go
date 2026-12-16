@@ -150,7 +150,7 @@ func TestCopilotTakesClaudeCodesOverlongCallID(t *testing.T) {
 		{"role":"user","content":"list the files"},
 		{"role":"assistant","content":[{"type":"text","text":"Listing."},{"type":"tool_use","id":"` + cursorStyleCallID + `","name":"Bash","input":{"command":"ls"}}]},
 		{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + cursorStyleCallID + `","content":"main.go"},{"type":"text","text":"now again"}]}]}`
-	s := New()
+	s := serverOf(t)
 	for turn := range 2 {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(ask)))
@@ -190,7 +190,7 @@ func TestTranslatedResponsesLearnsCallIDLimit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			gateway := New()
+			gateway := serverOf(t)
 			for _, model := range []string{"relay/gpt-6.1", "relay/gpt-6.1", "relay/gpt-6.2", "other/gpt-6.1", "relay/gpt-6.1"} {
 				recorder := httptest.NewRecorder()
 				body := strings.Replace(client.body, "relay/gpt-6.1", model, 1)
@@ -240,7 +240,7 @@ func TestTranslatedResponsesKnownCallIDLimits(t *testing.T) {
 				{"role":"assistant","content":null,"tool_calls":[{"id":"` + cursorStyleCallID + `","type":"function","function":{"name":"shell","arguments":"{}"}}]},
 				{"role":"tool","tool_call_id":"` + cursorStyleCallID + `","content":"main.go"}]}`
 			recorder := httptest.NewRecorder()
-			New().Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
 			if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "DONE") {
 				t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
 			}
@@ -282,7 +282,7 @@ func TestTranslatedResponsesCallIDRefusalBoundaries(t *testing.T) {
 				{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
 				{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"shell","arguments":"{}"},
 				{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"main.go"}]}`
-			gateway := New()
+			gateway := serverOf(t)
 			for range 2 {
 				recorder := httptest.NewRecorder()
 				gateway.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body)))
@@ -321,7 +321,7 @@ func TestResponsesOverlongCallIDToChatBound(t *testing.T) {
 		{"type":"function_call","call_id":"` + cursorStyleCallID + `","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
 		{"type":"function_call_output","call_id":"` + cursorStyleCallID + `","output":"main.go"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(ask)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(ask)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

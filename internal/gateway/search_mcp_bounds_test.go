@@ -70,7 +70,7 @@ func TestMCPProxyRejectsOversizedBody(t *testing.T) {
 	fresh(t)
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	const limit = 32 << 20
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call"}`

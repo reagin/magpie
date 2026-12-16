@@ -36,7 +36,7 @@ func TestCodexPathCappedLeavingModelCompactsLocally(t *testing.T) {
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"build the parser"}]},` +
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"the parser is built"}]},` +
 		`{"type":"compaction_trigger"}]}`
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	// the next turns ask it again: each is answered (no guard holds it)
 	for i := range 4 {
@@ -91,7 +91,7 @@ func TestCodexPathCappedLeavingModelCompactsLocally(t *testing.T) {
 // Routing page, as in the usage log, with the status and why. Before, it
 // was in the usage log alone.
 func TestTurnedAwayRequestHasARoute(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"nobody-serves-this","messages":[{"role":"user","content":"hi"}]}`))
 	s.Handler().ServeHTTP(rec, req)

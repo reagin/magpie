@@ -61,7 +61,7 @@ func thinkingGateway(t *testing.T, whole bool) (*thinkingAPI, func(string) (int,
 		Models: []string{"claude-sonnet-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	return up, func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
@@ -116,7 +116,7 @@ func TestCommandCodeThinkingRefusalNamesOnlyTheWholeField(t *testing.T) {
 		"Invalid input at thinking[0]",
 		"Invalid input at thinking_extra",
 	} {
-		s := New()
+		s := serverOf(t)
 		if s.refuseShapes(p, []byte(message), body) {
 			t.Errorf("nested or unrelated refusal %q learned as a whole-field refusal", message)
 		}
@@ -214,7 +214,7 @@ func TestCommandCodeSystemThenThinkingRefusedEndsFixed(t *testing.T) {
 		Models: []string{"claude-sonnet-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))

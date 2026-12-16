@@ -44,7 +44,7 @@ func TestSummaryAfterEndpointFallbackStaysHidden(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Chat: up.URL + "/v1", Responses: up.URL + "/v1", Key: "k", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"fake/m1","stream":true,"max_tokens":300,"messages":[{"role":"user","content":"hi"}]}`)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "check") {

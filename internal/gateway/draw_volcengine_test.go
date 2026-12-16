@@ -76,7 +76,7 @@ func arked(t *testing.T) (*Server, *arkImages) {
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: up.URL + "/api/v3", Key: "key", Models: []string{"doubao-seedream-4-5-251128"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), a
+	return serverOf(t), a
 }
 
 // Ark watermarks every image unless told not to, takes no n, and takes a

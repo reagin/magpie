@@ -26,7 +26,7 @@ func TestAgentCanceledIsNoError(t *testing.T) {
 	fresh(t)
 	a := &scripted{replies: []reply{{200, "", chatOK}}, hang: make(chan struct{}), hanging: make(chan struct{})}
 	scriptedOn(t, "a", provider.Chat, a)
-	s := New()
+	s := serverOf(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan struct{})
 	// the agent leaves while a is asked, and a answers only once the
@@ -94,7 +94,7 @@ func TestCodexGoneMidReplyIsNoFailure(t *testing.T) {
 		case <-time.After(30 * time.Second):
 		}
 	})
-	s := New()
+	s := serverOf(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	req := httptest.NewRequestWithContext(ctx, "POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))

@@ -26,7 +26,7 @@ func TestCodexSealedAgentHandoffGuidesBeforeRouting(t *testing.T) {
 			req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(string(encodedBody(t, []byte(body), encoding))))
 			req.Header.Set("Content-Encoding", encoding)
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			var response struct {
 				Error struct {
 					Type    string `json:"type"`
@@ -61,7 +61,7 @@ func TestCodexSealedAgentHandoffDoesNotAffectOtherMessages(t *testing.T) {
 			f := &fake{t: t, reply: sse(`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`)}
 			setup(t, provider.Responses, f)
 			body := `{"model":"fake/m1","stream":true,"input":` + tc.input + `}`
-			s := New()
+			s := serverOf(t)
 			code, response := postTo(t, s, codex.Path+"/responses", body)
 			if code != 200 || f.calls != 1 || strings.Contains(response, "sealed subagent task") {
 				t.Fatalf("normal request: status=%d upstream=%d response=%s", code, f.calls, response)
@@ -111,7 +111,7 @@ func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
 	grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}}}
 	scriptedOn(t, "xai", provider.Chat, grok)
 	refusalGroup(t, "xai/m", "codex/gpt-5.5")
-	s := New()
+	s := serverOf(t)
 	ask := func(session, parent, pin, input string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"group/g","stream":true,"input":[`+input+`]}`))

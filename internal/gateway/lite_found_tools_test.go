@@ -45,7 +45,7 @@ func TestLiteFoundToolsReachNonLiteProvider(t *testing.T) {
 			req := liteSent(string(body))
 			req.Host, req.RemoteAddr = "127.0.0.1", "127.0.0.1:12345"
 			rec := httptest.NewRecorder()
-			New().Front().ServeHTTP(rec, req)
+			serverOf(t).Front().ServeHTTP(rec, req)
 			if rec.Code != 200 {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 			}
@@ -177,7 +177,7 @@ func TestLiteFoundCurrentToolsCanBeCalled(t *testing.T) {
 			req := liteSent(body)
 			req.Host, req.RemoteAddr = "127.0.0.1", "127.0.0.1:12345"
 			rec := httptest.NewRecorder()
-			New().Front().ServeHTTP(rec, req)
+			serverOf(t).Front().ServeHTTP(rec, req)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"type":"function_call"`) || !strings.Contains(rec.Body.String(), `"call_id":"call_run"`) {
 				t.Fatalf("the found current tool was not callable: %d %s", rec.Code, rec.Body.String())
 			}

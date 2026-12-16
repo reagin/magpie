@@ -62,7 +62,7 @@ func TestCompactionRecordedAsCompaction(t *testing.T) {
 			req.Header.Set("User-Agent", "claude-cli/2.1.316 (external, cli)")
 			req.Header.Set("X-Claude-Code-Session-Id", "cc-session")
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

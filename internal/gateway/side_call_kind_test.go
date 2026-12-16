@@ -90,7 +90,7 @@ func TestWebSearchCallSaysWhose(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"deep/deep-chat","messages":[{"role":"user","content":"长沙最近天气"}],"web_search_options":{}}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))

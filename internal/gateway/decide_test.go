@@ -53,7 +53,7 @@ func TestMixedDecisionGateway(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "mixed", Name: "Mixed", Key: "k", Chat: up.URL + "/v1", Decide: up.URL + "/v1", Models: []string{"deepseek-v4.1-flash", "typesafe/jev"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"mixed/deepseek-v4.1-flash","messages":[{"role":"user","content":"hello"}]}`); code != 200 || !strings.Contains(body, `"content":"2"`) {
 		t.Fatalf("conversation: %d %s", code, body)
 	}
@@ -187,7 +187,7 @@ func TestSystemOneRoutesByPrefix(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	call := func(path, body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
@@ -284,7 +284,7 @@ func TestSystemOneDecideURLErrorOnce(t *testing.T) {
 	}))
 	defer up.Close()
 	p := provider.Provider{ID: "cf", Name: "CF", Key: "k", Decide: up.URL + "/client/v4"}
-	_, err := New().systemOne(context.Background(), p, "typesafe/jev", []byte(`{}`))
+	_, err := serverOf(t).systemOne(context.Background(), p, "typesafe/jev", []byte(`{}`))
 	if err == nil || strings.Count(err.Error(), "CF:") != 1 {
 		t.Fatal(err)
 	}

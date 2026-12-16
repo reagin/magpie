@@ -98,7 +98,7 @@ func TestInternLMRefusalHonorsZeroRetries(t *testing.T) {
 				Key: "k1", Keys: []provider.KeyAccount{{Key: "k2"}, {Key: "k3"}}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			status, got := sendTo(s, "/v1/chat/completions", `{"model":"internlm/m","messages":[{"role":"user","content":"hi"}]}`)
 			if status != replyread.RefusedStatus || !strings.Contains(got, "safety filter") || calls.Load() != 1 {
 				t.Fatalf("status %d, calls %d: %s", status, calls.Load(), got)

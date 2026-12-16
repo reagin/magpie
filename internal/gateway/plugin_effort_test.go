@@ -48,7 +48,7 @@ func TestPluginToldTheEffort(t *testing.T) {
 		rec := httptest.NewRecorder()
 		// Chat Completions to a model on Anthropic Messages: translated
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+pid+`/fake-claude","stream":false,"messages":[{"role":"user","content":"hi"}]`+tc.field+`}`))
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", tc.name, rec.Code, rec.Body)
 		}

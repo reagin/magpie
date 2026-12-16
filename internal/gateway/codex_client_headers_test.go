@@ -75,7 +75,7 @@ func TestCodexHeadersReachKeyedRelay(t *testing.T) {
 			for k, v := range h {
 				req.Header[k] = v
 			}
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 || f.calls == 0 {
 				t.Fatalf("%s %s: %d %s", c.proto, c.body, rec.Code, rec.Body.String())
 			}

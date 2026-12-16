@@ -66,7 +66,7 @@ func TestKeyModelLimitHoldsItsModelsAlone(t *testing.T) {
 	}
 	keys, secrets := newCaller(t, "Capped", "Other")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700, Models: []string{"plan/*"}})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	chat := func(secret, model string) *httptest.ResponseRecorder {
 		return keyCall(h, secret, "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 	}
@@ -139,7 +139,7 @@ func TestKeyModelLimitHoldsAFallback(t *testing.T) {
 	twoProviders(t, plan, spare)
 	keys, secrets := newCaller(t, "Capped")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 350, Models: []string{"spare/*"}})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if w := keyCall(h, secrets[0], "/v1/chat/completions", `{"model":"spare/m2","messages":[{"role":"user","content":"hi"}]}`); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -170,7 +170,7 @@ func TestKeyModelLimitHoldsSystemOne(t *testing.T) {
 	}
 	keys, secrets := newCaller(t, "Capped")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 300, Models: []string{"jev/*"}})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	const ask = `{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`
 	if w := keyCall(h, secrets[0], "/v1/systemone", ask); w.Code != 200 || decided != 1 {
 		t.Fatal("within the limit", w.Code, w.Body.String())
@@ -236,7 +236,7 @@ func TestKeyModelLimitBesideTheWholeKey(t *testing.T) {
 	if _, err := access.Update("limit-key", access.Change{Key: keys[0].ID, Index: new(1), Limit: &access.Limit{Period: "day", Tokens: 10000, Models: []string{"plan/*"}}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, model := range []string{"spare/m2", "spare/m2", "plan/m1"} {
 		if w := keyCall(h, secrets[0], "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`); w.Code != 200 {
 			t.Fatal(model, w.Code, w.Body.String())

@@ -68,7 +68,7 @@ type rewindHarness struct {
 
 func newRewindHarness(t *testing.T, mode string) *rewindHarness {
 	log := rewindClaude(t, mode)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	return &rewindHarness{t: t, s: s, log: log,
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}}

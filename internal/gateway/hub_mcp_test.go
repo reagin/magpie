@@ -129,7 +129,7 @@ func TestHubMCPListsAndRoutes(t *testing.T) {
 		"codex": {{Server: "fs", Tool: "read", Spec: hubSpec("read")}},
 	}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	init := readMCP(t, hubPost(h, "claude", here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`))
 	if init.Error != nil || init.Result.ServerInfo.Name != "magpie" || init.Result.ProtocolVersion != "2025-06-18" {
@@ -196,7 +196,7 @@ func TestHubMCPCallsAToolNoLongerListed(t *testing.T) {
 		},
 	}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, c := range []struct{ name, ran string }{
 		{"magpie-browser__browser_tabs", "ran magpie-browser browser_tabs"},
 		{"magpie-browser__browser", "ran magpie-browser browser"},
@@ -232,7 +232,7 @@ func TestHubMCPForAnyApp(t *testing.T) {
 		"claude": {{Server: "github", Tool: "create_issue", Spec: hubSpec("create_issue")}},
 	}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	w := hubPostAt(h, mcpserver.HubAll, here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
 	if init := readMCP(t, w); init.Error != nil || init.Result.ServerInfo.Name != "magpie" {
@@ -296,7 +296,7 @@ func TestHubMCPServerDown(t *testing.T) {
 	wait := mcpserver.HubCallWait
 	mcpserver.HubCallWait = 200 * time.Millisecond
 	t.Cleanup(func() { mcpserver.HubCallWait = wait })
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	m := readMCP(t, hubPost(h, "claude", here, toolsCall("db__query", `{}`)))
 	if !m.Result.IsError || m.Result.Content[0].Text != "The MCP server db couldn't run query: it exited (5): Error: lost the database" {
 		t.Errorf("a server down: %+v", m)
@@ -316,7 +316,7 @@ func TestHubMCPOff(t *testing.T) {
 	fresh(t)
 	f := &fakeHub{tools: map[string][]mcpserver.HubTool{"claude": {{Server: "fs", Tool: "read", Spec: hubSpec("read")}}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	if m := readMCP(t, hubPost(h, "claude", here, toolsList)); len(m.Result.Tools) != 0 || m.Error != nil {
 		t.Errorf("off, listed %+v", m)
 	}
@@ -343,7 +343,7 @@ func TestHubMCPGuarded(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"claude": {{Server: "fs", Tool: "read", Spec: hubSpec("read")}}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := toolsCall("fs__read", `{"q":"x"}`)
 	const there = "192.0.2.7:4000"
 	if w := hubPost(h, "claude", there, call); w.Code != http.StatusForbidden {
@@ -403,7 +403,7 @@ func TestHubMCPHeldToKeyLimit(t *testing.T) {
 	keys, _ := newCaller(t, "Capped")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700})
 	capped := access.Identity{KeyID: keys[0].ID, KeyName: "Capped", Limit: &access.Limit{Period: "day", Tokens: 700}}
-	s := New()
+	s := serverOf(t)
 	r := httptest.NewRequest("POST", mcpserver.HubPath+"claude", nil).WithContext(access.WithIdentity(t.Context(), capped))
 	res, rpcErr := s.hubMCPCall(r, "claude", mcpserver.Message{ID: json.RawMessage("1"), Method: "tools/call", Params: json.RawMessage(`{"name":"fs__read","arguments":{}}`)})
 	b, _ := json.Marshal(res)
@@ -439,7 +439,7 @@ func TestHubMCPNamesItsServers(t *testing.T) {
 	}
 	f := &fakeHub{on: true, servers: map[string][]mcpserver.HubServer{"claude": five}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	say, _, _ := whereReply(t, h, here)
 	first, rest, _ := strings.Cut(say, "\n")
@@ -529,7 +529,7 @@ func TestHubMCPSaysWhere(t *testing.T) {
 		{Server: "fs", Tool: "read", Spec: map[string]json.RawMessage{"name": json.RawMessage(`"read"`)}},
 	}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const there = "192.0.2.7:4000"
 	_, secrets := newCaller(t, "Laptop")
 	auth := []string{"Authorization", "Bearer " + secrets[0]}
@@ -593,7 +593,7 @@ func TestHubMCPTellsCallersApart(t *testing.T) {
 		return json.RawMessage(`{"content":[{"type":"text","text":"ok"}]}`), nil
 	}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
 	a := hubPost(h, "claude", here, initialize).Header().Get("Mcp-Session-Id")
@@ -631,7 +631,7 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": {{Server: "notes", Tool: "find", Spec: hubSpec("find")}}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := toolsCall("notes__find", `{"q":"x"}`)
 	const there = "192.0.2.7:4000"
 	refused := func(what string, w *httptest.ResponseRecorder, want ...int) {
@@ -706,7 +706,7 @@ func TestHubMCPMeetsAgentFromAnotherComputer(t *testing.T) {
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := &fakeHub{on: true}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	_, secrets := newCaller(t, "Remote client") // shares magpie
 	key := []string{"Authorization", "Bearer " + secrets[0]}
 	const there = "172.17.0.1:40000" // the host, as a container sees it
@@ -740,7 +740,7 @@ func TestHubMCPMetBeforeListing(t *testing.T) {
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	f := &meetingHub{fakeHub: fakeHub{on: true, tools: map[string][]mcpserver.HubTool{}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	_, secrets := newCaller(t, "Remote client")
 	m := readMCP(t, hubPost(h, "dsh", "172.17.0.1:40000", toolsList, "Authorization", "Bearer "+secrets[0]))
 	if len(m.Result.Tools) == 0 || m.Result.Tools[0].Name != "notes__find" {
@@ -784,7 +784,7 @@ func TestHubMCPServerOwnWait(t *testing.T) {
 		return json.RawMessage(fmt.Sprintf(`{"content":[{"type":"text","text":"%v %v"}]}`, ok, left > 50*time.Minute)), nil
 	}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	text := func(m mcpReply) string {
 		if len(m.Result.Content) == 0 {
 			return fmt.Sprintf("%+v", m)

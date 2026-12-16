@@ -135,7 +135,7 @@ func budgetServe(t *testing.T, u *budgetUp) *Server {
 			t.Fatal(err)
 		}
 	}
-	return New()
+	return serverOf(t)
 }
 
 // agyHydrogen is Antigravity CLI's own request on a custom model of

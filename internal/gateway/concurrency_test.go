@@ -107,7 +107,7 @@ func TestMaxConcurrency(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "slow", Name: "Slow", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1", MaxConcurrency: &two}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)
 	t.Cleanup(func() { close(v.quit) }) // runs first: a failed test leaves no handler waiting
@@ -258,7 +258,7 @@ func TestLanesCountWithNoLimit(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "slow", Name: "Slow", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)
 	t.Cleanup(func() { close(v.quit) })

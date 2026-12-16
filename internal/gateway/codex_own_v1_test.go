@@ -71,7 +71,7 @@ func codexOnMagpieRequest(from string) *http.Request {
 func TestCodexOwnModelOnMagpieThreadGoesOnSignIn(t *testing.T) {
 	got, models := codexOwnOffMagpieSetup(t, false)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, codexOnMagpieRequest("127.0.0.1:51000"))
+	serverOf(t).Handler().ServeHTTP(rec, codexOnMagpieRequest("127.0.0.1:51000"))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
 	}
@@ -97,7 +97,7 @@ func TestCodexOwnModelOnMagpieThreadStaysHere(t *testing.T) {
 	t.Run("another computer", func(t *testing.T) {
 		_, models := codexOwnOffMagpieSetup(t, false)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, codexOnMagpieRequest("192.0.2.7:51000"))
+		serverOf(t).Handler().ServeHTTP(rec, codexOnMagpieRequest("192.0.2.7:51000"))
 		if len(*models) != 0 {
 			t.Fatalf("a request from another computer went on Codex's sign-in: %d %s", rec.Code, rec.Body.String())
 		}
@@ -107,7 +107,7 @@ func TestCodexOwnModelOnMagpieThreadStaysHere(t *testing.T) {
 		req := codexOnMagpieRequest("127.0.0.1:51000")
 		req = req.WithContext(access.WithIdentity(req.Context(), access.Identity{KeyID: "k1", Models: []string{"fake/*"}}))
 		rec := httptest.NewRecorder()
-		New().handle(provider.Responses)(rec, req)
+		serverOf(t).handle(provider.Responses)(rec, req)
 		if len(*models) != 0 {
 			t.Fatalf("a held key went on Codex's sign-in: %d %s", rec.Code, rec.Body.String())
 		}
@@ -118,7 +118,7 @@ func TestCodexOwnModelOnMagpieThreadStaysHere(t *testing.T) {
 		req.RemoteAddr = "127.0.0.1:51000"
 		req.Header = codexOnMagpieRequest("127.0.0.1:51000").Header
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if len(*models) != 0 || rec.Code != 404 {
 			t.Fatalf("an unknown model: %d %s, sent %v", rec.Code, rec.Body.String(), *models)
 		}
@@ -131,7 +131,7 @@ func TestCodexOwnModelOnMagpieThreadStaysHere(t *testing.T) {
 func TestCodexOwnModelOnMagpieThreadSaysWhy(t *testing.T) {
 	_, models := codexOwnOffMagpieSetup(t, true)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, codexOnMagpieRequest("127.0.0.1:51000"))
+	serverOf(t).Handler().ServeHTTP(rec, codexOnMagpieRequest("127.0.0.1:51000"))
 	body := rec.Body.String()
 	if rec.Code != 404 || len(*models) != 0 {
 		t.Fatalf("got %d %s, sent %v", rec.Code, body, *models)
@@ -170,7 +170,7 @@ func codexOwnSideCall(t *testing.T, kind, model string) *httptest.ResponseRecord
 	req.Header.Set("Authorization", "Bearer "+Token)
 	req.Header.Set("session_id", kind+"-thread")
 	req.Header.Set("x-codex-turn-metadata", `{"thread_source":"`+kind+`","parent_thread_id":"main-chat"}`)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec
 }
 
@@ -263,7 +263,7 @@ func TestCodexSideCallOnOwnModelUnsetGoesOnSignIn(t *testing.T) {
 		req := codexOnMagpieRequest("127.0.0.1:51000")
 		req.Header.Set("x-codex-turn-metadata", `{"thread_source":"`+kind+`","parent_thread_id":"main-chat"}`)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if len(*models) != 1 || (*models)[0] != "gpt-6.1-sol" {
 			t.Errorf("%s with no setting: %d %s, backend asked for %v", kind, rec.Code, rec.Body.String(), *models)
 		}

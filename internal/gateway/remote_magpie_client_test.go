@@ -55,7 +55,7 @@ func TestRemoteMagpieClientHeaders(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			remote := httptest.NewServer(New().Handler())
+			remote := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(remote.Close)
 			if err := provider.Save(provider.Provider{ID: "office", Preset: provider.RemoteMagpiePreset, Chat: remote.URL, Key: "remote-key"}); err != nil {
 				t.Fatal(err)
@@ -70,7 +70,7 @@ func TestRemoteMagpieClientHeaders(t *testing.T) {
 			req.Header.Set("x-app", "cli")
 			req.Header.Set("session_id", "client-session")
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			select {
 			case h := <-headers:
 				if h.Get("User-Agent") != tc.agent || h.Get("originator") != tc.originator {

@@ -33,7 +33,7 @@ func TestLoopbackRemainsPermissive(t *testing.T) {
 				r.RemoteAddr = addr
 				r.Header.Set("Authorization", "Bearer "+token)
 				w := httptest.NewRecorder()
-				lanGuard(New().Handler()).ServeHTTP(w, r)
+				lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 				if w.Code != 200 {
 					t.Fatalf("shared=%v %s %q: %d", shared, addr, token, w.Code)
 				}
@@ -65,7 +65,7 @@ func TestNetworkGatewayNeedsAKey(t *testing.T) {
 				r.Header.Set(header, token)
 			}
 			w := httptest.NewRecorder()
-			lanGuard(New().Handler()).ServeHTTP(w, r)
+			lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 			if want := map[bool]int{true: 200, false: http.StatusUnauthorized}[token == secret]; w.Code != want {
 				t.Fatalf("gateway on the network, not shared, %s %q: %d, want %d", header, token, w.Code, want)
 			}
@@ -87,7 +87,7 @@ func TestMigrationFailureDoesNotStopGateway(t *testing.T) {
 		t.Skip("settings.json remains writable on this platform")
 	}
 	logs := keepLog(t)
-	s := New()
+	s := serverOf(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
@@ -146,7 +146,7 @@ func TestLegacyCallerWithReadOnlyConfiguration(t *testing.T) {
 	} else if !errors.Is(err, os.ErrPermission) {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func(secret, header string) int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.RemoteAddr = "192.168.1.9:5000"
@@ -222,7 +222,7 @@ func TestCallerUsageSystemOne(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(`{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{}}`))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	w := httptest.NewRecorder()
-	s := New()
+	s := serverOf(t)
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body)
@@ -245,7 +245,7 @@ func TestCallerUsageCodexOwnModel(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer chatgpt-token")
 	r = r.WithContext(access.WithIdentity(r.Context(), access.Identity{KeyID: "desk", KeyName: "Desk"}))
 	w := httptest.NewRecorder()
-	s := New()
+	s := serverOf(t)
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body)
@@ -272,7 +272,7 @@ func TestConcurrentCallerAttribution(t *testing.T) {
 	if err := settings.Save(settings.Settings{LAN: true}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	var wg sync.WaitGroup
 	for i := range 120 {
 		wg.Add(1)

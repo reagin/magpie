@@ -149,7 +149,7 @@ func TestClaudeRunEndsAfterStructuredOutput(t *testing.T) {
 	grace := claude.FinalGrace
 	claude.FinalGrace = 100 * time.Millisecond
 	t.Cleanup(func() { claude.FinalGrace = grace })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 
 	const fanOut = 8
@@ -203,7 +203,7 @@ func TestClaudeParkedRunsAreBounded(t *testing.T) {
 	longest := claude.ParkLongest
 	claude.ParkLongest = 0
 	t.Cleanup(func() { claude.ParkLongest = longest })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 
 	var pids []int
@@ -226,7 +226,7 @@ func TestClaudeParkedRunsAreBounded(t *testing.T) {
 // A client gone before its reply is whole stops its Claude Code at once.
 func TestClaudeRunEndsWhenTheClientLeaves(t *testing.T) {
 	dir := fakeClaudeCalling(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

@@ -150,7 +150,7 @@ func TestCopilotToolSchemasOnEveryClientRoute(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}

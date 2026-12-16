@@ -35,7 +35,7 @@ func TestBareSlugFollowsTheProvidersOrder(t *testing.T) {
 			goUp, a6 := &keyed{fail: map[string]int{}}, &keyed{fail: map[string]int{}}
 			serveOn(t, "opencode-go", "kg", []string{"glm-5.3"}, goUp)
 			serveOn(t, "a6api", "ka", []string{"glm-5.3"}, a6)
-			s := New()
+			s := serverOf(t)
 			for _, say := range []string{"a", "b", "c"} {
 				if code, from, body := bareGLM(t, s, say); code != http.StatusOK || from != "opencode-go" || !strings.Contains(body, "from kg") {
 					t.Fatalf("%d %q %s", code, from, body)

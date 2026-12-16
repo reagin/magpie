@@ -108,7 +108,7 @@ func TestGatewayKeyKeptOutAccountsKeyedRoutes(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -185,7 +185,7 @@ func TestGatewayKeyKeptOutCodexAccounts(t *testing.T) {
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/!me@example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	post := func(path, model string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

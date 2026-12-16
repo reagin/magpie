@@ -38,7 +38,7 @@ func TestKeyMCPOwnServer(t *testing.T) {
 	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	fetchOnly := keyHeldToMCP(t, "Fetch", "magpie-web-search/web_fetch")
 	other := keyHeldToMCP(t, "Other", "github")
@@ -127,7 +127,7 @@ func TestKeyMCPHub(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"claude": tools}, servers: map[string][]mcpserver.HubServer{"claude": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	held := keyHeldToMCP(t, "Held", "github/create_issue", "fs")
 	key := []string{"Authorization", "Bearer " + held}
 
@@ -153,7 +153,7 @@ func TestKeyMCPHub(t *testing.T) {
 	}
 
 	// on demand: find_tools and call_tool are held the same way
-	srv := New()
+	srv := serverOf(t)
 	r := httptest.NewRequest("POST", mcpserver.HubPath+"claude", nil)
 	who, _ := access.Authenticate(held)
 	r = r.WithContext(access.WithIdentity(t.Context(), who))
@@ -187,7 +187,7 @@ func TestKeyMCPProxy(t *testing.T) {
 	fresh(t)
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func(secret, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/mcp/neon", strings.NewReader(body))
 		r.RemoteAddr, r.Host = here, "127.0.0.1:3425"

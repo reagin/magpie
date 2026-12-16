@@ -93,7 +93,7 @@ func TestLivePromptHasItsWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"remote-magpie/claude/claude-opus-5-5","stream":true,"messages":[{"role":"user","content":"refactor the parser"}]}`))
-		live, done := inFlight(t, New(), req, let)
+		live, done := inFlight(t, serverOf(t), req, let)
 		if live == nil || live.Window != 1000000 {
 			t.Errorf("in flight: prompt %+v, want the window 1000000", live)
 		}
@@ -119,7 +119,7 @@ func TestLivePromptHasItsWindow(t *testing.T) {
 		  {"type":"message","role":"user","content":[{"type":"input_text","text":"refactor the parser"}]}]}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
-		live, done := inFlight(t, New(), req, let)
+		live, done := inFlight(t, serverOf(t), req, let)
 		if live == nil || live.Window != 272000 {
 			t.Errorf("in flight: prompt %+v, want Codex's window 272000", live)
 		}

@@ -118,7 +118,7 @@ func TestCodexPrefixSameOnEveryRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	first := post(t, s, turn1)
 	items := upItems(t, first)
 	// the developer message with the skills and the model catalog

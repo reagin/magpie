@@ -19,7 +19,7 @@ func TestPatternGroupRoutes(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Free", Members: []string{"*:free"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	const req = `{"model":"group/free","messages":[{"role":"user","content":"hi"}]}`
 	code, body := postAs(t, s, "", req)
 	if code != 200 || !strings.Contains(body, "from ka") || len(b.tried) != 0 {

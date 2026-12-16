@@ -112,7 +112,7 @@ func TestRelayRefusingClaudeCodesNewShapes(t *testing.T) {
 		}
 	}
 
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	post := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
@@ -256,7 +256,7 @@ func TestSystemMessageRefusedGoesOnTop(t *testing.T) {
 		Models: []string{"claude-sonnet-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	post := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
@@ -353,7 +353,7 @@ func TestSystemMessageKeptWhereTaken(t *testing.T) {
 		Models: []string{"claude-sonnet-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(body string) int {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
@@ -423,7 +423,7 @@ func emptyBlockGateway(t *testing.T) (*emptyBlockRelay, func(string) (int, strin
 		Models: []string{"claude-sonnet-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	return up, func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))

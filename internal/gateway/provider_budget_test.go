@@ -100,7 +100,7 @@ func TestBudgetPassesTheProviderOver(t *testing.T) {
 	usage.Append(usage.Record{Time: now.Add(-time.Second), Agent: "codex", Provider: "plan", Model: "m1", Input: 50e6, Status: 429, Rejected: true})
 	usage.Append(usage.Record{Time: now.Add(-time.Second), Agent: "codex", Provider: "plan", Model: "m1", Input: 50e6, Status: 200, Source: usage.SourceReported})
 	usage.Append(usage.Record{Time: now.Add(-time.Second), Agent: "codex", Provider: "spare", Model: "m2", Input: 50e6, Status: 200})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	// under its budget it serves
 	setBudget(t, "day", 7)
@@ -180,7 +180,7 @@ func TestBudgetRenews(t *testing.T) {
 	start, reset := p.Budgets[0].Window(time.Now())
 	// $5 a second before today began
 	usage.Append(usage.Record{Time: start.Add(-time.Second), Agent: "codex", Provider: "plan", Model: "m1", Input: 5e6, Status: 200})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if code, body, _ := postBody(t, h, chatReq); code != 200 || strings.Join(calls(), ",") != "plan" {
 		t.Fatalf("yesterday's spend held today: %d %s", code, body)
 	}
@@ -205,7 +205,7 @@ func TestBudgetHoldsParallelRequests(t *testing.T) {
 	calls := budgetHome(t, 300, 80*time.Millisecond)
 	const perCall, limit = 0.000301, 0.002
 	setBudget(t, "day", limit)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if code, body, _ := postBody(t, h, chatReq); code != 200 {
 		t.Fatalf("first call: %d %s", code, body)
 	}
@@ -255,7 +255,7 @@ func TestBudgetUnreadableLogHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(path, 0o600) })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, body, msg := postBody(t, h, chatReq)
 	if code != 429 || len(calls()) != 0 || !strings.Contains(msg, "budget unknown") || !strings.Contains(msg, "can't be read") {
 		t.Fatalf("an unreadable log: %d %s", code, body)

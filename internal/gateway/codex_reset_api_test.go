@@ -32,7 +32,7 @@ func TestCodexResetNeedsAFullKey(t *testing.T) {
 	if _, err := access.Update("limit-key", access.Change{Key: keys[2].ID, Limit: &access.Limit{Period: "day", Tokens: 1_000_000}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	path := provider.RemoteCodexResetPath + "?user=" + url.QueryEscape("me@example.com")
 	do := func(path, from, host, origin, secret string) (int, string) {
 		t.Helper()
@@ -123,7 +123,7 @@ func TestRemoteCodexResetThroughTheGateway(t *testing.T) {
 	if _, err := access.Update("access-key", access.Change{Key: keys[1].ID, ReadOnly: true}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(lanGuard(New().Handler()))
+	srv := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer srv.Close()
 	ctx := context.Background()
 	save := func(secret string) {

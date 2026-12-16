@@ -213,7 +213,7 @@ func TestVolcengineVideoIsStartedPolledAndFetched(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"ark-agent/doubao-seedance-2.0-mini","prompt":"a magpie","seconds":5,"size":"854x480"}`)
 	if code != 200 || obj["status"] != "queued" || obj["model"] != "ark-agent/doubao-seedance-2.0-mini" {
 		t.Fatalf("create: %d %s", code, raw)
@@ -323,7 +323,7 @@ func TestVideoResolutionAndAspect(t *testing.T) {
 func TestVideoIsStartedPolledAndFetched(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json",
 		`{"model":"grok/grok-imagine-video","prompt":"a kite sways","seconds":"6","size":"1280x720"}`)
 	if code != 200 || obj["object"] != "video" || obj["status"] != "queued" || obj["model"] != "grok/grok-imagine-video" || obj["seconds"] != "6" || obj["prompt"] != "a kite sways" {
@@ -367,7 +367,7 @@ func TestVideoIsStartedPolledAndFetched(t *testing.T) {
 func TestVideoContentWaitsForTheVideo(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	_, obj, _, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"prompt":"a kite"}`)
 	code, _, raw, _ := request(t, s, "GET", "/v1/videos/"+obj["id"].(string)+"/content", "", "")
 	if code != 409 || !strings.Contains(string(raw), "isn't ready") || !strings.Contains(string(raw), "queued") {
@@ -378,7 +378,7 @@ func TestVideoContentWaitsForTheVideo(t *testing.T) {
 func TestVideoThatFailsOrExpiresSaysWhy(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	for prompt, want := range map[string][2]string{
 		"FAILING":  {"invalid_argument", "image_url must either be a base64-encoded image or a URL."},
 		"EXPIRING": {"expired", "no longer keeps"},
@@ -399,7 +399,7 @@ func TestVideoThatFailsOrExpiresSaysWhy(t *testing.T) {
 func TestVideoStartsFromAnImage(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	img := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
 	code, _, raw, _ := request(t, s, "POST", "/v1/videos", "application/json",
 		`{"prompt":"it moves","input_reference":{"image_url":"`+img+`"},"reference_images":["https://example.com/a.png","`+img+`"]}`)
@@ -436,7 +436,7 @@ func TestVideoStartsFromAnImage(t *testing.T) {
 func TestVideoRequestsAreTurnedAway(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		name, method, path, body string
 		code                     int
@@ -463,7 +463,7 @@ func TestVideoRequestsAreTurnedAway(t *testing.T) {
 
 func TestVideoNeedsAMaker(t *testing.T) {
 	codexSignedIn(t) // a ChatGPT account makes no videos, and there is no Grok one
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"prompt":"a kite"}`)
 	if code != 400 || !strings.Contains(errorOf(obj), "no model to make videos with") {
 		t.Fatalf("%d %s", code, raw)
@@ -484,7 +484,7 @@ func mustFind(t *testing.T, id string) provider.Provider {
 func TestVideoIDCannotChangeTheUpstreamPath(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	by := videogen.Signer(mustFind(t, "grok"))
 	for _, vendor := range []string{"x%3Fa=1", "x%2Fy", "..%2F..%2Fother", "x%23y", "x%20y", "%2e%2e"} {
 		for _, suffix := range []string{"", "/content"} {
@@ -503,7 +503,7 @@ func TestVideoIDCannotChangeTheUpstreamPath(t *testing.T) {
 func TestVideoOfAnotherAccountSaysSo(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	other := mustFind(t, "grok")
 	acct := *other.Account
 	acct.User = "someone-else@x.ai"
@@ -525,7 +525,7 @@ func TestVideoOfAnotherAccountSaysSo(t *testing.T) {
 func TestVideoFollowsImageGenOff(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	st := settings.Load()
 	st.ImageGen = "off"
 	if err := settings.Save(st); err != nil {
@@ -559,7 +559,7 @@ func TestVideoFollowsImageGenOff(t *testing.T) {
 func TestVideoModelByItsBareName(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	// grok-imagine-video-2.0 isn't listed (grokVideoModels): any
 	// grok-imagine-video* goes to Grok by its bare name, as with the
 	// provider named (#1857)
@@ -588,7 +588,7 @@ func TestVideoModelByItsBareName(t *testing.T) {
 func TestVideoSecondsAndResolutionAsAsked(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	n := 0
 	ask := func(body string) map[string]any {
 		t.Helper()
@@ -647,7 +647,7 @@ func TestVideoContentAtPrivateAddressNotFetched(t *testing.T) {
 	was := grok.Base
 	grok.Base = up.URL + "/v1"
 	t.Cleanup(func() { grok.Base = was })
-	s := New()
+	s := serverOf(t)
 	_, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"model":"grok/grok-imagine-video","prompt":"a kite"}`)
 	id, _ := obj["id"].(string)
 	if id == "" {

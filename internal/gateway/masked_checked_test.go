@@ -57,7 +57,7 @@ func TestPiTurnsCountedAsChecked(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func(path, body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -140,7 +140,7 @@ func TestKeyAndGroupSetUnmaskedAreCounted(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	gw := lanServer(t, New())
+	gw := lanServer(t, serverOf(t))
 	send := func(secret, model string) {
 		t.Helper()
 		body := `{"model":"` + model + `","messages":[{"role":"user","content":"a note about acmecorp"}]}`

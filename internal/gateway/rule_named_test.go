@@ -24,7 +24,7 @@ func TestRuleNamesAModelAGroupInItHasToo(t *testing.T) {
 		Rules: []provider.Rule{{Use: "b/m", Tokens: 2000}, {Use: "group/mix", Tokens: 1}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "one", `{"model":"group/top","messages":[{"role":"user","content":`+quote(long(3000))+`}]}`)
 	r := lastRoute(s)
 	if code != 200 || !strings.Contains(body, "from kb") {

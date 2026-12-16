@@ -49,7 +49,7 @@ func TestCodexModelListRevokedSignIn(t *testing.T) {
 	was := codex.ListFor
 	codex.ListFor = time.Nanosecond
 	t.Cleanup(func() { codex.ListFor = was })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	if code, has := codexListAsk(h); code != 200 || !has["fake/m1"] || !has["gpt-5.5"] {
 		t.Fatalf("revoked sign-in: %d %v, want 200 with magpie's models and Codex's last list", code, has)

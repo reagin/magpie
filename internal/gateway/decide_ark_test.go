@@ -52,7 +52,7 @@ func TestArkSystemOneSendsBetaHeader(t *testing.T) {
 	old := http.DefaultClient.Transport
 	http.DefaultClient.Transport = up
 	t.Cleanup(func() { http.DefaultClient.Transport = old })
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 	code, out := sendTo(s, "/v1/systemone", `{"model":"volcengine-decision/`+provider.ArkDecision+`","state":{"message":"Refactor the auth module to use JWT and add tests"},"questions":{"intent":{"type":"choice","criteria":{"coding":null,"chat":null}}}}`)
 	if code != 200 || !strings.Contains(out, `"choice":"coding"`) {
@@ -90,7 +90,7 @@ func TestArkDecisionSkipsPlanKeys(t *testing.T) {
 	// the vendor's decision model, and one both plans serve (the Coding
 	// Plan's list has it, so PlanServing keeps its key)
 	for _, m := range []string{provider.ArkDecision, "doubao-seed-2.1-lite"} {
-		cs, _ := New().decideKeys(*p, m)
+		cs, _ := serverOf(t).decideKeys(*p, m)
 		var keys []string
 		for _, c := range cs {
 			keys = append(keys, c.p.Key+" "+c.p.Decide)
@@ -137,7 +137,7 @@ func TestArkDecisionModelServesChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	up := &arkChat{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 	for _, m := range []string{provider.ArkDecision, "volcengine/" + provider.ArkDecision} {
 		code, out := sendTo(s, "/v1/chat/completions", `{"model":"`+m+`","messages":[{"role":"system","content":"You are a professional translator."},{"role":"user","content":"Translate to Chinese: hello"}],"temperature":0}`)

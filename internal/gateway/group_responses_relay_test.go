@@ -47,7 +47,7 @@ func TestGroupOnResponsesRelaysArgumentDeltas(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
 		strings.NewReader(`{"model":"group/gpts","input":"hi","stream":true,"tools":[{"type":"function","name":"codemode","parameters":{"type":"object"}}]}`)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -95,7 +95,7 @@ func TestGroupOfResponsesServersRelaysOnResponses(t *testing.T) {
 	}
 	// the member best on Chat, first in the group, is asked on /responses
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"group/subs","input":"hi"}`)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"group/subs","input":"hi"}`)))
 	mu.Lock()
 	defer mu.Unlock()
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") || !slices.Equal(paths, []string{"/v1/responses"}) {

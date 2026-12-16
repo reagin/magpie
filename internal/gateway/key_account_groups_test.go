@@ -48,7 +48,7 @@ func TestGatewayKeyAccountGroupsKeyedRoutes(t *testing.T) {
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[1].ID, Accounts: []string{"!@Work"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(secret, method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

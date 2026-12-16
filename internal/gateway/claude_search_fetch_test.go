@@ -73,7 +73,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":""}'
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	runsEndWithTest(t, dir)
 
-	srv := New()
+	srv := serverOf(t)
 	t.Cleanup(srv.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 
@@ -192,7 +192,7 @@ func startFakeClaudeBridge(t *testing.T, script string) (*Server, *httptest.Serv
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)
 
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	t.Cleanup(s.subscription.abortAll)
@@ -713,7 +713,7 @@ func TestClaudeSearchFetchTimeoutReturnsToolErrorToModel(t *testing.T) {
 	resolveTo(t, map[string]string{"slow.example": "93.184.216.34"})
 	_ = tun(t, slowSrv)
 
-	s := New()
+	s := serverOf(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
 	_, err := s.runWebFetch(ctx, access.Identity{}, &CallFor{Agent: "Kelivo", Model: "claude-sonnet-5"}, fetchArgs{URL: "http://slow.example/hang"})

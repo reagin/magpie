@@ -119,7 +119,7 @@ func TestSearchAPIsMixedAskedTogether(t *testing.T) {
 	f.together = []string{"tavily", "exa"}
 	f.set(t, "tavily", "exa", "brave")
 	mixSet(t, "exa", "tavily")
-	said, hits, err := New().apiSearch(context.Background(), "latest go")
+	said, hits, err := serverOf(t).apiSearch(context.Background(), "latest go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestSearchAPIsMixedOneDown(t *testing.T) {
 	f.down["tavily"] = true
 	f.set(t, "tavily", "exa")
 	mixSet(t, "tavily", "exa")
-	_, hits, err := New().apiSearch(context.Background(), "latest go")
+	_, hits, err := serverOf(t).apiSearch(context.Background(), "latest go")
 	if err != nil || !slices.Equal(mixHitURLs(hits), []string{"https://b.example/1"}) {
 		t.Fatalf("%v %v", mixHitURLs(hits), err)
 	}
@@ -155,7 +155,7 @@ func TestSearchAPIsMixedAllDownAsksTheRest(t *testing.T) {
 	f.down["tavily"], f.down["exa"] = true, true
 	f.set(t, "tavily", "exa", "brave")
 	mixSet(t, "tavily", "exa")
-	_, hits, err := New().apiSearch(context.Background(), "latest go")
+	_, hits, err := serverOf(t).apiSearch(context.Background(), "latest go")
 	if err != nil || !slices.Equal(mixHitURLs(hits), []string{"https://c.example/1"}) {
 		t.Fatalf("%v %v", mixHitURLs(hits), err)
 	}
@@ -197,7 +197,7 @@ func TestSearchAPIsMixedCapped(t *testing.T) {
 		if c.named > 0 {
 			ctx = withSearchCount(ctx, c.named)
 		}
-		_, hits, err := New().apiSearch(ctx, "latest go")
+		_, hits, err := serverOf(t).apiSearch(ctx, "latest go")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +235,7 @@ func TestMixSearchAPIs(t *testing.T) {
 	if err := provider.SwitchSearchAPI("exa", false); err != nil {
 		t.Fatal(err)
 	}
-	_, hits, err := New().apiSearch(context.Background(), "latest go")
+	_, hits, err := serverOf(t).apiSearch(context.Background(), "latest go")
 	if err != nil || !slices.Equal(mixHitURLs(hits), []string{"https://a.example/1"}) || slices.Contains(f.askedOf(), "exa") {
 		t.Fatalf("exa off: %v %v, asked %v", mixHitURLs(hits), err, f.askedOf())
 	}

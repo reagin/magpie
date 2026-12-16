@@ -22,7 +22,7 @@ import (
 func TestClientPathCoversHandler(t *testing.T) {
 	// the patterns as routes() registers them, not as its source reads
 	n := 0
-	for _, pat := range New().routes().patterns {
+	for _, pat := range serverOf(t).routes().patterns {
 		if i := strings.IndexByte(pat, ' '); i >= 0 {
 			pat = pat[i+1:]
 		}
@@ -108,7 +108,7 @@ func TestPagePortMarkIsNeverLocal(t *testing.T) {
 func TestMountedPage(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
-	s := New()
+	s := serverOf(t)
 	s.Mount("/admin/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	h := s.Front()
 	get := func(path, from string) int {

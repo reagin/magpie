@@ -55,7 +55,7 @@ func voicesUp(t *testing.T) (*Server, *voices) {
 			t.Fatal(err)
 		}
 	}
-	return New(), v
+	return serverOf(t), v
 }
 
 func pickSpeech(t *testing.T, stt, tts string) {

@@ -45,7 +45,7 @@ func TestDshDiscoveryNamesModelsApart(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+TokenFor("dsh"))
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct {
 				ID      string `json:"id"`
@@ -103,7 +103,7 @@ func TestModelsListFollowsAgentSuffix(t *testing.T) {
 		req.Header.Set("User-Agent", dshUA)
 		req.Header.Set("Authorization", "Bearer "+TokenFor("dsh"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct{ ID, Name string } `json:"data"`
 		}

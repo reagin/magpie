@@ -120,7 +120,7 @@ func TestCursorToolStepReadsItsUsageEvent(t *testing.T) {
 			`"messages":[{"role":"system","content":"` + strings.Repeat("reference ", 2000) + `"},{"role":"user","content":"CALL"}]}`
 		w := httptest.NewRecorder()
 		var u ir.Usage
-		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, "auto", []byte(body), &u)
+		serverOf(t).serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, "auto", []byte(body), &u)
 		var out struct {
 			Choices []struct {
 				Finish string `json:"finish_reason"`

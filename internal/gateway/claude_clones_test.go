@@ -82,7 +82,7 @@ func TestOmpInClaudeCodeHeadersIsOmp(t *testing.T) {
 		claude.CloneSessions.M = map[string]string{}
 		claude.CloneSessions.Unlock()
 	})
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	send := func(c capturedRequest) *httptest.ResponseRecorder {
 		t.Helper()

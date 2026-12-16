@@ -34,7 +34,7 @@ func TestClaudeHelperRequestsAreLabelled(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dshSetup(t)
-			s := New()
+			s := serverOf(t)
 			req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(tc.body))
 			req.Header.Set("User-Agent", tc.ua)
 			if tc.forwarded != "" {

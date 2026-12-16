@@ -152,7 +152,7 @@ func TestAllowanceUsedUpRestsTillItsReset(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "Flash", Members: []string{"th/deepseek-v4.1-flash:free"}}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		postTo := func(model string) (int, string) {
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)))
@@ -210,7 +210,7 @@ func TestPassedErrorIsMarked(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "Flash", Members: []string{"th/deepseek-v4.1-flash:free"}}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"group/flash","messages":[{"role":"user","content":"hi"}]}`)))
 		routes := s.trace.routes

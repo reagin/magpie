@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -125,11 +126,29 @@ func noRests() {
 	noticesDropped.Store(false)
 }
 
+// testServers is each test's gateway: what a request leaves (a rest, a
+// conversation kept, a provider's turn) is there for the test's next one,
+// as it is in the one gateway a process serves, and gone with the test.
+var testServers sync.Map // testing.TB → *Server
+
+// serverOf is t's gateway, made at its first request.
+func serverOf(t testing.TB) *Server {
+	if s, ok := testServers.Load(t); ok {
+		return s.(*Server)
+	}
+	s := New()
+	if old, loaded := testServers.LoadOrStore(t, s); loaded {
+		return old.(*Server)
+	}
+	t.Cleanup(func() { testServers.Delete(t) })
+	return s
+}
+
 func post(t *testing.T, path, body string) (int, string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()
 }
 
@@ -191,7 +210,7 @@ func TestAnthropicClientFallsBackFromChatToResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	call := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
@@ -248,7 +267,7 @@ func TestChatClientFallsBackToResponses(t *testing.T) {
 		Chat: up.URL + "/v1", Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	call := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
@@ -300,7 +319,7 @@ func TestChineseRefusalFallsBackToResponses(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "fallback ok") {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
@@ -340,7 +359,7 @@ func TestResponsesClientFallsBackToChat(t *testing.T) {
 		Chat: up.URL + "/v1", Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	for i, want := range []int{1, 2} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"claude-x","input":"hi","stream":true}`)))
@@ -384,7 +403,7 @@ func TestAnthropicClientFallsBackPastOpenCodeFormats(t *testing.T) {
 		Chat: up.URL + "/v1", Responses: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	for i, want := range []int{1, 2} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"grok-x","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`)))
@@ -429,7 +448,7 @@ func TestAnthropicClientFallsBackPastCopilotNoEndpoints(t *testing.T) {
 		Chat: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	for i, want := range []int{1, 2} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"gpt-4o","max_tokens":5,"messages":[{"role":"user","content":"."}]}`)))
@@ -947,7 +966,7 @@ func TestPassthroughEffortNoneRefused(t *testing.T) {
 		return 0, ""
 	}
 	setup(t, provider.Chat, f)
-	srv := New()
+	srv := serverOf(t)
 	for turn, calls := range []int{2, 1} {
 		f.calls = 0
 		code, body := postTo(t, srv, "/v1/chat/completions", `{"model":"m1","messages":[{"role":"user","content":"ok?"}],"reasoning_effort":"none"}`)
@@ -989,7 +1008,7 @@ func TestPassthroughMinimalRefusedNoneTaken(t *testing.T) {
 			return 0, ""
 		}
 		setup(t, c.proto, f)
-		srv := New()
+		srv := serverOf(t)
 		for i, turn := range []struct {
 			effort, sent string
 			calls        int
@@ -1055,7 +1074,7 @@ func TestErrorsAndUnknownModel(t *testing.T) {
 func TestModelsList(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	if !strings.Contains(rec.Body.String(), `"id":"fake/m1"`) || !strings.Contains(rec.Body.String(), `"display_name"`) {
 		t.Errorf("%s", rec.Body.String())
 	}
@@ -1069,7 +1088,7 @@ func TestModelsListContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	var out struct {
 		Data []map[string]any `json:"data"`
 	}
@@ -1109,7 +1128,7 @@ func TestModelsListContextCap(t *testing.T) {
 	t.Cleanup(catalog.Reset)
 	windows := func() map[string]float64 {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 		var out struct {
 			Data []map[string]any `json:"data"`
 		}
@@ -1170,7 +1189,7 @@ func TestModelsListReasoning(t *testing.T) {
 		}
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -1223,7 +1242,7 @@ func TestModelsListReasoning(t *testing.T) {
 	}
 	// one model asked for by its id says them too
 	rec = httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/b/sol", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/b/sol", nil))
 	if one := rec.Body.String(); !strings.Contains(one, `"reasoning_levels":["medium","high"]`) {
 		t.Errorf("/v1/models/b/sol: %s; want reasoning_levels [medium high]", one)
 	}
@@ -1299,7 +1318,7 @@ func TestGeminiClientChatUpstream(t *testing.T) {
 		t.Errorf("countTokens: %d %s", code, body)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1beta/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1beta/models", nil))
 	if !strings.Contains(rec.Body.String(), `"name":"models/fake/m1"`) {
 		t.Errorf("models: %s", rec.Body.String())
 	}
@@ -1508,7 +1527,7 @@ func TestOpenCodeGetsConversationSession(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Chat: "http://opencode.ai/zen/go/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -1539,7 +1558,7 @@ func TestOpenCodeGetsConversationSession(t *testing.T) {
 // OpenAI's or Copilot's API goes to Responses first; either falls back.
 func TestUsableOrder(t *testing.T) {
 	fresh(t) // not this machine's cached model lists, which say where each model is served
-	s := New()
+	s := serverOf(t)
 	openai := provider.Provider{ID: "openai", Chat: "https://api.openai.com/v1", Responses: "https://api.openai.com/v1"}
 	copilot := provider.Provider{ID: "copilot", Chat: "https://api.githubcopilot.com", Responses: "https://api.githubcopilot.com"}
 	other := provider.Provider{ID: "groq", Chat: "https://api.groq.com/openai/v1", Responses: "https://api.groq.com/openai/v1"}
@@ -1606,7 +1625,7 @@ func TestModelListSaysWhichAPI(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	for _, tc := range []struct{ path, body, want string }{
 		// an Anthropic client, and the model on Responses alone
 		{"/v1/messages", `{"model":"gpt-x","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`, "/v1/responses"},

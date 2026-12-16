@@ -100,7 +100,7 @@ func minimaxDrawing(t *testing.T, preset string) (*Server, *minimaxImages, provi
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New(), f, p
+	return serverOf(t), f, p
 }
 
 // rocbomb123 on X: minimax-cn/image-01 went to chat completions, which

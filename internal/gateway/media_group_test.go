@@ -72,7 +72,7 @@ func TestMediaGroupOfProvidersWithChatPicks(t *testing.T) {
 	if err := catalog.SaveLive("lib", lib.URL+"/v1", []catalog.Model{{ID: "chat-model"}, {ID: "chat-model-old"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, raw := postRetrieval(t, s, "/v1/embeddings", `{"model":"group/emb","input":"hi"}`); code != 200 || !strings.Contains(raw, `"embedding":[0.1,-0.2]`) {
 		t.Fatalf("embeddings: %d %s", code, raw)
 	}
@@ -110,7 +110,7 @@ func TestVideoGroupOfProvidersWithChatPicks(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "vid", Name: "vid", Members: []string{"a/vid-1", "b/vid-1"}, Routing: "order"}); err != nil {
 		t.Fatal(err)
 	}
-	code, obj, raw := asKey(t, New().Handler(), "", "POST", "/v1/videos", `{"model":"group/vid","prompt":"a cat on a fence"}`)
+	code, obj, raw := asKey(t, serverOf(t).Handler(), "", "POST", "/v1/videos", `{"model":"group/vid","prompt":"a cat on a fence"}`)
 	if code != 200 || obj["model"] != "b/vid-1" {
 		t.Fatalf("video: %d %s", code, raw)
 	}
@@ -129,7 +129,7 @@ func TestMixedGroupMakesVideoOnItsVideoMemberOnly(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "mixed", Name: "mixed", Members: []string{"a/gpt-5.5", "a/vid-1"}, Routing: "order"}); err != nil {
 		t.Fatal(err)
 	}
-	code, obj, raw := asKey(t, New().Handler(), "", "POST", "/v1/videos", `{"model":"group/mixed","prompt":"a cat on a fence"}`)
+	code, obj, raw := asKey(t, serverOf(t).Handler(), "", "POST", "/v1/videos", `{"model":"group/mixed","prompt":"a cat on a fence"}`)
 	if code != 200 || obj["model"] != "a/vid-1" {
 		t.Fatalf("video: %d %s", code, raw)
 	}

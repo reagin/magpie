@@ -125,7 +125,7 @@ func TestClaudeCacheTTLReachesTheRemoteMagpie(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	there := New().Handler()
+	there := serverOf(t).Handler()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/messages" {
 			mu.Lock()
@@ -159,7 +159,7 @@ func TestClaudeCacheTTLReachesTheRemoteMagpie(t *testing.T) {
 		req.RemoteAddr = addr
 		req.Header.Set("User-Agent", ua)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hello") {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

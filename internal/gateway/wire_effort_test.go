@@ -63,7 +63,7 @@ func TestTranslatedEffortLoggedAsSent(t *testing.T) {
 			f.reply = responsesHi
 		}
 		setup(t, c.up, f)
-		s := New()
+		s := serverOf(t)
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 		if rec.Code != 200 {
@@ -136,7 +136,7 @@ func translatedThinkingOffRefused(t *testing.T, refusal string) {
 		return 0, ""
 	}
 	setup(t, provider.Anthropic, f)
-	s := New()
+	s := serverOf(t)
 	for turn, want := range []string{"disabled,enabled", "enabled"} {
 		sent = nil
 		rec := httptest.NewRecorder()
@@ -184,7 +184,7 @@ func TestKimiChatThinkingOffRefused(t *testing.T) {
 			if err := provider.SetModelEfforts("fake/m1", []string{"none", "low", "high"}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for turn, want := range []string{"none,low", "low"} {
 				sent = nil
 				rec := httptest.NewRecorder()

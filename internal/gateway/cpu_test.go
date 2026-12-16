@@ -35,7 +35,7 @@ func TestCPUProfileOnlyToThisComputer(t *testing.T) {
 	old := cpuSecond
 	cpuSecond = time.Millisecond
 	t.Cleanup(func() { cpuSecond = old })
-	srv := New()
+	srv := serverOf(t)
 	call := func(guarded bool, remote, host string, hdr ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest("GET", CPUPath+"?seconds=5", nil)
@@ -98,7 +98,7 @@ func TestCPUProfileOnlyToThisComputer(t *testing.T) {
 // seconds out of 5..120, or not a number, is refused before anything is
 // recorded.
 func TestCPUProfileSecondsBounded(t *testing.T) {
-	srv := New()
+	srv := serverOf(t)
 	for _, v := range []string{"4", "121", "0", "-5", "x", "30s", "1e2"} {
 		r := httptest.NewRequest("GET", CPUPath+"?seconds="+v, nil)
 		r.RemoteAddr = "127.0.0.1:50123"
@@ -118,7 +118,7 @@ func TestCPUProfileSecondsBounded(t *testing.T) {
 func TestCPUProfileOneAtATime(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "")
-	srv := New()
+	srv := serverOf(t)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 

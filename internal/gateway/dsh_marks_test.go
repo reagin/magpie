@@ -38,7 +38,7 @@ func TestDshMarksSessionAndCompaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	var arrived []http.Header
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		arrived = append(arrived, r.Header.Clone())
@@ -84,7 +84,7 @@ func TestDshMarksSessionAndCompaction(t *testing.T) {
 			req.Header.Set("x-deepseek-harness-compact", tc.compact)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d: %d %s", i, rec.Code, rec.Body.String())
 		}
@@ -167,7 +167,7 @@ func TestDshMarksOnEveryRoute(t *testing.T) {
 		t.Fatalf("%s: fewer than %d records", id, n)
 		return usage.Record{}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	seen := map[string]int{}
 	for _, tc := range []struct {
 		path, prov, body, compact, kind string

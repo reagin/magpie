@@ -111,7 +111,7 @@ func TestReadOnlyKeyEveryRoute(t *testing.T) {
 	}
 	display, full := secrets[0], secrets[1]
 
-	mux := New().routes()
+	mux := serverOf(t).routes()
 	for _, p := range mux.patterns {
 		if readOnlyRoutes[p] == slices.Contains(readOnlyRefused, p) {
 			t.Errorf("route %q is in neither readOnlyRoutes nor readOnlyRefused, or in both: say whether a read-only key may reach it", p)
@@ -123,7 +123,7 @@ func TestReadOnlyKeyEveryRoute(t *testing.T) {
 		}
 	}
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, from, secret string, hdr ...string) (int, string) {
 		var body io.Reader
 		if method == "POST" || method == "PUT" {

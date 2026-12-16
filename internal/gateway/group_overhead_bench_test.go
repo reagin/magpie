@@ -143,7 +143,7 @@ func groupBenchServer(b *testing.B, c groupBenchCase) func() {
 		body = bytes.Replace(body, []byte(`"stream":false`), []byte(`"stream":true`), 1)
 	}
 	b.SetBytes(int64(len(body)))
-	h := New().Handler()
+	h := serverOf(b).Handler()
 	do := func() {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", bytes.NewReader(body)))

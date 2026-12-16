@@ -75,7 +75,7 @@ func TestEveryAccountCappedEndsCodexTurn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	srv := New()
+	srv := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")

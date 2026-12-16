@@ -35,7 +35,7 @@ func TestCallerUsageVideos(t *testing.T) {
 					r.Header.Set(header, secrets[0])
 				}
 				w := httptest.NewRecorder()
-				lanGuard(New().Handler()).ServeHTTP(w, r)
+				lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 				if w.Code != tc.status {
 					t.Fatal(w.Code, w.Body)
 				}

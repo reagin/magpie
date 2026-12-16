@@ -104,7 +104,7 @@ func TestCodexByteCapInStreamCompacts(t *testing.T) {
 		}
 		close(hang)
 	}()
-	s := New()
+	s := serverOf(t)
 	code, _, body := askCodexStream(t, s, "dp/m", codexUA, heard)
 	if code != 200 || !strings.Contains(body, ": keepalive") {
 		t.Fatalf("the stream's headers never went out ahead of the 413: %d %q", code, body)
@@ -142,7 +142,7 @@ func TestCodexByteCapBeforeStreamCompacts(t *testing.T) {
 			fresh(t)
 			up := &scripted{replies: []reply{c.reply}}
 			scriptedOn(t, "dp", provider.Chat, up)
-			s := New()
+			s := serverOf(t)
 			code, ctype, body := askCodexStream(t, s, "dp/m", codexUA, nil)
 			if code != 200 || !strings.HasPrefix(ctype, "text/event-stream") || failedCode(body) != "context_length_exceeded" {
 				t.Fatalf("Codex wasn't told in its stream to compact: %d %s %s", code, ctype, body)
@@ -160,7 +160,7 @@ func TestCodexByteCapBeforeStreamCompacts(t *testing.T) {
 func TestByteCapBeforeStreamStaysStatusForOthers(t *testing.T) {
 	fresh(t)
 	scriptedOn(t, "dp", provider.Chat, &scripted{replies: []reply{{413, "text/html", nginx413}}})
-	code, _, body := askCodexStream(t, New(), "dp/m", "opencode/1.4.0 ai-sdk/openai", nil)
+	code, _, body := askCodexStream(t, serverOf(t), "dp/m", "opencode/1.4.0 ai-sdk/openai", nil)
 	if code != 413 || !strings.Contains(body, "request_too_large") {
 		t.Fatalf("another client's 413: %d %s", code, body)
 	}

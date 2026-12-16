@@ -88,7 +88,7 @@ func TestAccountsListsEveryAccountAndKey(t *testing.T) {
 		Key: firstKey, Keys: []provider.KeyAccount{{Key: secondKey, Name: "work"}, {Key: offKey, Off: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	get := func(path, from string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", path, nil)
@@ -158,7 +158,7 @@ func TestAccountPinnedByListedID(t *testing.T) {
 		Key: firstKey, Keys: []provider.KeyAccount{{Key: secondKey, Name: "work"}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	// unpinned, the first answers
 	if code, body := keyedPost(t, s, "keyed/m", ""); code != 200 || !strings.Contains(body, "from "+firstKey) {
 		t.Fatalf("unpinned: %d %s", code, body)
@@ -208,7 +208,7 @@ func TestAccountPinnedByListedID(t *testing.T) {
 // A signed-in account is pinned by its listed pin as well, as by its user.
 func TestAccountPinnedByLoginID(t *testing.T) {
 	heads := twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	pin := "codex/" + provider.LoginID("codex", "spare@example.com")
 	code, body := pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", pin)
 	if code != 200 || !strings.Contains(body, "from acct-2") {
@@ -247,7 +247,7 @@ func TestAccountsListTellsEveryModel(t *testing.T) {
 	if got, err := provider.Find("wide"); err != nil || len(got.Exposed()) != 24 {
 		t.Fatalf("the list agents are offered is not the first 24: %v", err)
 	}
-	s := New()
+	s := serverOf(t)
 	get := func(path string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", path, nil)
@@ -325,7 +325,7 @@ func TestAccountsListModelsOfAHeldKey(t *testing.T) {
 	r.RemoteAddr = "192.168.1.9:5000"
 	r.Header.Set("Authorization", "Bearer "+secrets[1])
 	w := httptest.NewRecorder()
-	lanGuard(New().Handler()).ServeHTTP(w, r)
+	lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 	var out struct {
 		Data []idsListed `json:"data"`
 	}
@@ -372,7 +372,7 @@ func TestAccountsListTellsEveryModelInFull(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	get := func(path string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()

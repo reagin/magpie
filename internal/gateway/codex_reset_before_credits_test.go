@@ -78,7 +78,7 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseExpiring, true); err != nil {
 			t.Fatal(err)
 		}
-		code, _ := resetPost(t, New())
+		code, _ := resetPost(t, serverOf(t))
 		if tried, spent := b.seen(); code != 200 || tried != "acct-1" || spent != "" {
 			t.Fatalf("%d tried %q spent %q", code, tried, spent)
 		}
@@ -91,7 +91,7 @@ func TestCodexResetBeforeCredits(t *testing.T) {
 		if err := codex.SetAutoResetCase("me@example.com", codex.ResetCaseWeek, true); err != nil {
 			t.Fatal(err)
 		}
-		code, _ := resetPost(t, New())
+		code, _ := resetPost(t, serverOf(t))
 		if tried, spent := b.seen(); code != 200 || tried != "acct-1" || spent != "" {
 			t.Fatalf("%d tried %q spent %q", code, tried, spent)
 		}

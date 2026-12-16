@@ -76,7 +76,7 @@ func TestSpeedFirstGroupSendsTheFastestLately(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func() *Route {
 		t.Helper()
 		code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"x"}]}`)
@@ -175,7 +175,7 @@ func speedGroupOf(t *testing.T, hs ...http.HandlerFunc) (ask func(body string) (
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"first/m", "second/m", "third/m"}, Routing: provider.Fastest}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	return func(body string) (string, string) {
 		t.Helper()
 		code, out := postAs(t, s, "", body)
@@ -346,7 +346,7 @@ func TestSpeedFirstProbesWithinOneSession(t *testing.T) {
 			// the first answers at once, the others a good deal later:
 			// once measured, routing puts the first first again
 			speedGroupOf(t, cachedStreamedIn(0), cachedStreamedIn(60*time.Millisecond), cachedStreamedIn(60*time.Millisecond))
-			s := New()
+			s := serverOf(t)
 			sid := "sess-" + strings.TrimPrefix(path, "/v1/")
 			got := map[string]int{}
 			var probes []int

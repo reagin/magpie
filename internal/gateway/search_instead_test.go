@@ -86,7 +86,7 @@ func TestPickedSearcherIsNotHandedOn(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			s := New()
+			s := serverOf(t)
 			searchForGLM(t, s)
 			if got := next.searches(); len(got) != 0 {
 				t.Fatalf("another provider searched in place of the picked one: %q", got)
@@ -115,7 +115,7 @@ func TestPickedSearcherIsNotHandedOn(t *testing.T) {
 			if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 				t.Fatal(err)
 			}
-			searchForGLM(t, New())
+			searchForGLM(t, serverOf(t))
 			if strings.Join(apis.asked, "|") != "tavily: 今天上海天气" || len(next.searches()) != 0 {
 				t.Fatalf("search APIs asked %q, ds2 %q", apis.asked, next.searches())
 			}
@@ -139,7 +139,7 @@ func TestPickedSearcherIsNotHandedOn(t *testing.T) {
 				ds.mu.Lock()
 				ds.blind = false
 				ds.mu.Unlock()
-				searchForGLM(t, New())
+				searchForGLM(t, serverOf(t))
 				if f, ok := SearcherFailed(); ok {
 					t.Fatalf("the picked searcher searched, SearcherFailed = %+v", f)
 				}
@@ -162,7 +162,7 @@ func TestSearchInPlaceOfAutoSaysWhy(t *testing.T) {
 			if p, m, ok := searcher(); !ok || p.ID != "ds" || m != "deepseek-flash" {
 				t.Fatalf("magpie's searcher is %s/%s", p.ID, m)
 			}
-			s := New()
+			s := serverOf(t)
 			searchForGLM(t, s)
 			if len(next.searches()) != 1 {
 				t.Fatalf("the next searcher asked %q", next.searches())

@@ -73,7 +73,7 @@ func TestPluginProxyDownDoesNotRest(t *testing.T) {
 			if err := provider.Save(*p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := 0; i < 2; i++ {
 				code, body := postAs(t, s, "", `{"model":"fakeco/fake-1","messages":[{"role":"user","content":"hi"}]}`)
 				if code != 200 || !strings.Contains(body, "from b") {

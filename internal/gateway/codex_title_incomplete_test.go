@@ -50,7 +50,7 @@ func TestCodexTitleIncompleteStaysIncomplete(t *testing.T) {
 		`data: {"type":"response.completed","response":{"id":"resp_ok","object":"response","status":"completed","output":[],"usage":{"input_tokens":60,"output_tokens":40,"total_tokens":100}}}`)
 	f := &fake{t: t, ctype: "text/event-stream"}
 	setup(t, provider.Responses, f)
-	s := New()
+	s := serverOf(t)
 
 	f.reply = cut
 	rec := codexTitleTwoFields(t, s)
@@ -86,7 +86,7 @@ func TestCodexTitleIncompleteFromChat(t *testing.T) {
 		`data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":60,"completion_tokens":256}}`,
 		`data: [DONE]`)}
 	setup(t, provider.Chat, f)
-	rec := codexTitleTwoFields(t, New())
+	rec := codexTitleTwoFields(t, serverOf(t))
 	ends := terminals(rec.Body.String())
 	if rec.Code != 200 || len(ends) != 1 || ends[0]["type"] != "response.incomplete" {
 		t.Fatalf("%d, terminal events %v: %s", rec.Code, ends, rec.Body.String())

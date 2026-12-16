@@ -53,7 +53,7 @@ func toolLoopOn(t *testing.T, v *countingVendor) string {
 	if err := provider.Save(provider.Provider{ID: "wb", Name: "WorkBuddy", Key: "k", Chat: vendor.URL + "/v1", Models: []string{"deepseek-v4-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	return gw.URL
 }
@@ -206,7 +206,7 @@ func TestToolLoopStoppedOnCodexsOwnSignIn(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	body := strings.Replace(toolTurns(provider.Responses, toolLoopStops, codexRead, true), `"model":"wb/deepseek-v4-pro"`, `"model":"gpt-5.5"`, 1)
 	got := askAgent(t, gw.URL+codex.Path+"/responses", body)

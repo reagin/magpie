@@ -263,7 +263,7 @@ func TestLaterTryZeroCacheReadNotTold(t *testing.T) {
 		r.Header.Set("x-api-key", Token)
 		r.RemoteAddr = "127.0.0.1:12345"
 		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
+		lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 		if w.Code != 200 || calls != 2 {
 			t.Fatalf("search reply = %d after %d rounds: %s", w.Code, calls, w.Body)
 		}

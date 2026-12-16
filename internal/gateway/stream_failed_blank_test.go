@@ -97,7 +97,7 @@ func TestBlankThenStreamFailureFailsOver(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", c.path, strings.NewReader(c.body))
 		req.Header.Set("anthropic-version", "2023-06-01")
@@ -178,7 +178,7 @@ func TestBlankReplyStillAnswers(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 			if code != 200 || a.n != 1 || b.n != 0 || !strings.Contains(body, `"content":" "`) || !strings.Contains(body, `"finish_reason":"stop"`) {
 				t.Fatalf("%d (a %d, b %d): %s", code, a.n, b.n, body)

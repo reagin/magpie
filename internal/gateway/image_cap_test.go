@@ -67,7 +67,7 @@ func TestCopilotGeminiImagesOverCap(t *testing.T) {
 	var refused atomic.Int32
 	copilotTurnFake(t, map[string]string{"gemini-4-carbon": `["/chat/completions"]`}, nil,
 		overTen(&refused), copilotImageCap, http.StatusBadRequest, &sent)
-	s := New()
+	s := serverOf(t)
 	rec := postCapChat(t, s, imageChat("copilot/gemini-4-carbon", 11, 1))
 	if rec.Code != 200 {
 		t.Fatalf("the turn failed: %d %s", rec.Code, rec.Body.String())
@@ -113,7 +113,7 @@ func TestCopilotGeminiImagesUnderCapUntouched(t *testing.T) {
 	var refused atomic.Int32
 	copilotTurnFake(t, map[string]string{"gemini-4-carbon": `["/chat/completions"]`}, nil,
 		overTen(&refused), copilotImageCap, http.StatusBadRequest, &sent)
-	s := New()
+	s := serverOf(t)
 	if rec := postCapChat(t, s, imageChat("copilot/gemini-4-carbon", 11, 1)); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -166,7 +166,7 @@ func maxImagesFake(t *testing.T, name string, caps map[string]int) *[]string {
 // restart.
 func TestMaxImagesFitsBeforeSending(t *testing.T) {
 	sent := maxImagesFake(t, "eightmax", map[string]int{"*": 8})
-	s := New()
+	s := serverOf(t)
 	rec := postCapChat(t, s, imageChat("eightmax/m1", 11, 1))
 	if rec.Code != 200 {
 		t.Fatalf("the turn failed: %d %s", rec.Code, rec.Body.String())
@@ -208,7 +208,7 @@ func TestMaxImagesFitsBeforeSending(t *testing.T) {
 // named.
 func TestMaxImagesUnderCapUntouched(t *testing.T) {
 	sent := maxImagesFake(t, "eightmax", map[string]int{"*": 8})
-	s := New()
+	s := serverOf(t)
 	// same says got kept every image was kept: as many as was sent, none
 	// left out for the placeholder
 	same := func(got, was string) bool {
@@ -245,7 +245,7 @@ func TestMaxImagesStandsOverTheLearnedCap(t *testing.T) {
 	var refused atomic.Int32
 	copilotTurnFake(t, map[string]string{"gemini-4-carbon": `["/chat/completions"]`}, nil,
 		overTen(&refused), copilotImageCap, http.StatusBadRequest, &sent)
-	s := New()
+	s := serverOf(t)
 	// Copilot's own refusal teaches 10 first
 	if rec := postCapChat(t, s, imageChat("copilot/gemini-4-carbon", 11, 1)); rec.Code != 200 {
 		t.Fatalf("the turn failed: %d %s", rec.Code, rec.Body.String())
@@ -280,7 +280,7 @@ func TestImageCapOtherVendorUntouched(t *testing.T) {
 		body: `{"error":{"message":"` + copilotImageCap + `","code":"invalid_request_body"}}`}
 	cappedOn(t, up)
 	body := imageChat("fake/m1", 11, 1)
-	rec := postCapChat(t, New(), body)
+	rec := postCapChat(t, serverOf(t), body)
 	if rec.Code == 200 {
 		t.Fatalf("refused upstream, yet 200: %s", rec.Body.String())
 	}

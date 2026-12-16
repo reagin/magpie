@@ -56,7 +56,7 @@ func TestMessagesRootUnionFolded(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Anthropic: up.URL, Models: []string{"claude-sonnet-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	plainSchema := `{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}`
 	plain := `{"name":"read","description":"Read a file","input_schema":` + plainSchema + `}`
 	union := `{"name":"goanyapi_adsense","description":"AdSense reports","input_schema":{"oneOf":[` +

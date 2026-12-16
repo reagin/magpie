@@ -209,7 +209,7 @@ func TestGroupAccountsFallBackWithinTheGroup(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Outer", Members: []string{"group/alone"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	chat := func(model string) *httptest.ResponseRecorder {
 		return askGroup(h, "", "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 	}
@@ -273,7 +273,7 @@ func TestGroupAccountsAndAKeysAccounts(t *testing.T) {
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{mine}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	relay.reset()
 	w := askGroup(h, secrets[0], "/v1/chat/completions", `{"model":"group/work","messages":[{"role":"user","content":"hi"}]}`)
 	var e struct {

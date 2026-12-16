@@ -53,7 +53,7 @@ func TestInteractionsParallelToolResultsRoundTrip(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 	saveGem(t, up.URL, model)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	const firstRequest = `{"model":"` + model + `","store":false,"input":"read a and b","stream":true}`
 	first := ixPost(t, h, "", firstRequest)

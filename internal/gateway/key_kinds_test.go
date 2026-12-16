@@ -29,7 +29,7 @@ func TestGatewayKeyListsImageModelsWhenSet(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[2].ID, Models: []string{"grok/grok-imagine-video"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	listed := func(secret, query string) (chat, image, video []string) {
 		r := httptest.NewRequest("GET", "/v1/models"+query, nil)
 		r.Header.Set("Authorization", "Bearer "+secret)

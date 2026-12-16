@@ -63,7 +63,7 @@ func newDeepSeekTestServer(t *testing.T, f *fake, ps ...provider.Provider) *Serv
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -652,7 +652,7 @@ func TestDeepSeekWebToolsSearchTallyAndDecoder(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		addr := strings.TrimPrefix(srv.URL, "http://")
 		s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -1101,7 +1101,7 @@ func TestDeepSeekReplayedCardsOut(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		cs := New()
+		cs := serverOf(t)
 		addr := strings.TrimPrefix(srv.URL, "http://")
 		cs.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -1204,7 +1204,7 @@ func TestDeepSeekWebToolsRefusalFallback(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		addr := strings.TrimPrefix(srv.URL, "http://")
 		s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)

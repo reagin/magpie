@@ -83,7 +83,7 @@ func TestPartnerSaidToSearch(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body))
 		req.Header.Set("User-Agent", "claude-cli/2.1.285 (external, cli)")
 		req.Header.Set("x-app", "cli")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Go 1.27.1 is out.") {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

@@ -432,7 +432,7 @@ func (b *sseChunkBody) Close() error { return nil }
 func TestAnthropicMessagesSSEChunksKeepFraming(t *testing.T) {
 	setup(t, provider.Anthropic, &fake{t: t})
 	var chunks []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,

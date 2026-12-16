@@ -146,7 +146,7 @@ func TestInteractionsResultWithoutNameIsNamed(t *testing.T) {
 		Gemini: srv.URL + "/v1beta", Models: []string{"gemini-3.8-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	w := ixPost(t, h, "", `{"model":"gemini-3.8-flash","stream":true,"input":[`+
 		`{"type":"user_input","content":"weather in Paris?"},`+
 		`{"type":"function_call","id":"call_1","name":"get_weather","arguments":{"city":"Paris"}},`+

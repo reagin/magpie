@@ -31,7 +31,7 @@ func TestGroupOnMessagesAsksMemberAdaptively(t *testing.T) {
 	for _, effort := range []string{"max", "xhigh", "high"} {
 		for _, model := range []string{"group/h", "relay/gemini-4-hydrogen"} {
 			body := `{"model":"` + model + `","max_tokens":64000,"thinking":{"type":"adaptive"},"output_config":{"effort":"` + effort + `"},"stream":true,"messages":[{"role":"user","content":"hi"}]}`
-			rt := postProto(t, New(), "/v1/messages", body)
+			rt := postProto(t, serverOf(t), "/v1/messages", body)
 			got := up.last()
 			th, _ := got["thinking"].(map[string]any)
 			oc, _ := got["output_config"].(map[string]any)

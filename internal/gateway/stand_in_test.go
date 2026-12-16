@@ -69,7 +69,7 @@ func TestNoStandInTakesNoOtherModelsRequest(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "marked", Name: "Marked", Members: []string{"cloud/c", "cloud2/c2"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) (int, string) {
 		t.Helper()
 		return postAs(t, s, "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)

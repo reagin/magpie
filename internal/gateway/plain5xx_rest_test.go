@@ -67,7 +67,7 @@ func TestPlain5xxOnTwoMatesRestsNeither(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, unavailable, x.also...)
-			s := New()
+			s := serverOf(t)
 			if !x.cold {
 				// another request answered: the provider is up
 				if code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"hello"}`); code != 200 {

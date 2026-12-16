@@ -101,7 +101,7 @@ func TestUpstreamRecorded(t *testing.T) {
 				if stream {
 					body += `,"stream":true`
 				}
-				s := New()
+				s := serverOf(t)
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", pa.agent, strings.NewReader(body+"}")))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
@@ -214,7 +214,7 @@ func TestClinePassUpstreamRecorded(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := `{"model":"fake/sol","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 			if rec.Code != 200 {

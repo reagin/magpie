@@ -211,7 +211,7 @@ func TestClaudeToolResultsAfterTheImagesTakenOutGoOn(t *testing.T) {
 		{"the result changed", []string{piUser("看看截图"), piCalls("call_1"), piResult("call_1", "Read image file [image/jpeg]\n"+hanaImageGone)}, 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s := New()
+			s := serverOf(t)
 			b := s.subscription
 			calls := func(run *subscriptionRun, id string) chan claude.MCPToolResult {
 				waiter := make(chan claude.MCPToolResult, 1)

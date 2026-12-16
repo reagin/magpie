@@ -120,7 +120,7 @@ func TestTranslatedIdlessReasoningRefusedByChannel(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ch", Name: "Channel", Key: "k", Models: []string{"deepseek-v4-pro"}, Responses: srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	req := `{"model":"ch/deepseek-v4-pro","stream":false,"tools":[{"type":"function","function":{"name":"shell","parameters":{"type":"object"}}}],"messages":[
 	  {"role":"user","content":"fix the login bug"},
 	  {"role":"assistant","content":"","reasoning_content":"Look first.","tool_calls":[{"id":"c1","type":"function","function":{"name":"shell","arguments":"{}"}}]},
@@ -186,7 +186,7 @@ func TestGroupFailsOverIdlessReasoningRefusal(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 		if code != 200 || !strings.Contains(body, "hello") || a.n != 1 || b.n != 1 {
 			t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)

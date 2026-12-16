@@ -34,7 +34,7 @@ func TestNIMContentSafetyScreeningFailsOver(t *testing.T) {
 				if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: routing}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				code, body := sendTo(s, "/v1/chat/completions", ask.body)
 				if code != 200 || !strings.Contains(body, "hello") || strings.Contains(body, "screening") || b.n != 1 {
 					t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)

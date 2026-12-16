@@ -61,7 +61,7 @@ func TestGeminiLaterGenerationsToldALevel(t *testing.T) {
 		Gemini: up.URL + "/v1beta", Models: []string{"gemini-4-neon", "gemini-4-argon", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-3-pro-preview"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	level := func(l string) map[string]any { return map[string]any{"thinkingLevel": l, "includeThoughts": true} }
 	budget := func(n float64) map[string]any { return map[string]any{"thinkingBudget": n, "includeThoughts": true} }
 	for _, c := range []struct {

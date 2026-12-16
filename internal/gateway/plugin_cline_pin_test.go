@@ -60,7 +60,7 @@ func TestClinePluginTickSendsNoProviderOptions(t *testing.T) {
 		} {
 			// each ask is one request, unless magpie tried it again: then
 			// it says why, and a try the vendor answered is never sent twice
-			rt := postProto(t, New(), req.path, req.body)
+			rt := postProto(t, serverOf(t), req.path, req.body)
 			tries += len(rt.Tries)
 			mu.Lock()
 			last = append(last, len(sent)-1)

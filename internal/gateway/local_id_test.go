@@ -89,7 +89,7 @@ func TestLocalModelIDOnEveryRoute(t *testing.T) {
 		t.Fatalf("the held key's models: %v", ks[len(ks)-1].Models)
 	}
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))

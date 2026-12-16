@@ -40,7 +40,7 @@ func TestDesktopInferenceModels(t *testing.T) {
 		req.Header.Set("x-api-key", Token+"-claude-desktop")
 		req.Header.Set("User-Agent", "Mozilla/5.0 Claude/4.4212.0 Chrome/140")
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var list struct {
 			Data []map[string]any `json:"data"`
 		}
@@ -196,7 +196,7 @@ func TestDesktopInferenceModelsNamed(t *testing.T) {
 	req.Header.Set("x-api-key", Token+"-claude-desktop")
 	req.Header.Set("User-Agent", "Mozilla/5.0 Claude/4.4212.0 Chrome/140")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var served struct {
 		Data []map[string]any `json:"data"`
 	}

@@ -42,7 +42,7 @@ func TestReroutedGroupTakesTheConversationAtItsNextTurn(t *testing.T) {
 				t.Fatal(err)
 			}
 			forgetRouting()
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			conv := `{"role":"user","content":"fix the bug"}`
 			var got []string

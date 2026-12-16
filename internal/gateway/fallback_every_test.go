@@ -54,7 +54,7 @@ func TestEveryProviderGoesOnToTheSharedFallback(t *testing.T) {
 	plan, a, b := everyFallback(t)
 	plan.fail = map[string]int{"kp": 429}
 	everyFallsBackTo(t, "a/x")
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from ka") || len(plan.tried) != 1 || len(a.tried) != 1 || len(b.tried) != 0 {
 		t.Fatalf("plan/m out of quota, a/x for every provider: %d %s (plan %v, a %v, b %v)", code, body, plan.tried, a.tried, b.tried)
 	}
@@ -62,7 +62,7 @@ func TestEveryProviderGoesOnToTheSharedFallback(t *testing.T) {
 	plan.tried, a.tried = nil, nil
 	noRests()
 	everyFallsBackTo(t)
-	if code, _ := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`); code == 200 || len(a.tried) != 0 {
+	if code, _ := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`); code == 200 || len(a.tried) != 0 {
 		t.Fatalf("no fallback set: %d, a %v", code, a.tried)
 	}
 }
@@ -75,12 +75,12 @@ func TestOwnFallbacksBeforeTheSharedOnes(t *testing.T) {
 	plan.fail = map[string]int{"kp": 429}
 	setOwnFallback(t, "plan", "b/x")
 	everyFallsBackTo(t, "a/x")
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 {
 		t.Fatalf("own b/x, then a/x for every provider: %d %s (a %v, b %v)", code, body, a.tried, b.tried)
 	}
 	b.fail = map[string]int{"kb": 429}
-	code, body = postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body = postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from ka") || len(a.tried) != 1 {
 		t.Fatalf("own b/x out too: %d %s (a %v, b %v)", code, body, a.tried, b.tried)
 	}
@@ -91,7 +91,7 @@ func TestOwnFallbacksBeforeTheSharedOnes(t *testing.T) {
 	everyFallsBackTo(t, "b/x", "a/x")
 	setOwnFallback(t, "plan", "a/x", "b/x")
 	a.fail = map[string]int{"ka": 500}
-	code, body = postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body = postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 1 || len(b.tried) != 1 {
 		t.Fatalf("own a/x, b/x and every provider's b/x, a/x: %d %s (a %v, b %v)", code, body, a.tried, b.tried)
 	}
@@ -107,7 +107,7 @@ func TestSharedFallbackIsNoLoop(t *testing.T) {
 	plan.fail = map[string]int{"kp": 500}
 	setOwnFallback(t, "a", "plan/m")
 	everyFallsBackTo(t, "a/x", "b/x")
-	if code, _ := postAs(t, New(), "", `{"model":"a/x","messages":[{"role":"user","content":"hi"}]}`); code == 200 {
+	if code, _ := postAs(t, serverOf(t), "", `{"model":"a/x","messages":[{"role":"user","content":"hi"}]}`); code == 200 {
 		t.Fatal("every one failing answered 200")
 	}
 	// each round asks each once: a/x as asked, its own plan/m, then b/x;
@@ -126,7 +126,7 @@ func TestSharedFallbackKeepsDisabledModelsOut(t *testing.T) {
 	if err := provider.SetDisabledModels([]string{"a/x"}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 {
 		t.Fatalf("a/x disabled: %d %s (a %v, b %v)", code, body, a.tried, b.tried)
 	}
@@ -140,7 +140,7 @@ func TestSharedFallbackGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	everyFallsBackTo(t, "group/backup")
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 {
 		t.Fatalf("group/backup for every provider: %d %s (a %v, b %v)", code, body, a.tried, b.tried)
 	}
@@ -156,7 +156,7 @@ func TestAloneHasNoSharedFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	with := s.candidates(*p, "m", provider.Chat)
 	if len(with) != 2 || with[1].p.ID != "a" || !with[1].everyOne || with[0].everyOne {
 		t.Fatalf("plan/m's candidates with a/x for every provider: %v", candidateIDs(with))
@@ -205,7 +205,7 @@ func TestCountTokensSkipsTheSharedFallback(t *testing.T) {
 	}
 	everyFallsBackTo(t, "other/x")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", strings.NewReader(
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", strings.NewReader(
 		`{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)))
 	if !strings.Contains(strings.Join(asked, ","), "kp") || strings.Contains(strings.Join(asked, ","), "ko") {
 		t.Fatalf("count asked %v (%d %s): the shared fallback counted", asked, rec.Code, rec.Body.String())
@@ -237,7 +237,7 @@ func TestCappedCodexGroupBeforeTheSharedFallback(t *testing.T) {
 			req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-5.5","stream":%v,"input":"hi"}`, stream)))
 			req.Header.Set("Authorization", "Bearer chatgpt-token")
 			req.Header.Set("chatgpt-account-id", "acct-1")
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			tried, _ := b.seen()
 			if rec.Code != 200 || tried != "" || a.n != 1 || c.n != 0 {
 				t.Fatalf("%d %s (codex %q, group's a %d, shared c %d)", rec.Code, rec.Body.String(), tried, a.n, c.n)

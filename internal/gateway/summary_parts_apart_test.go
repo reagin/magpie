@@ -139,7 +139,7 @@ func TestChatGivenSummaryPartsApart(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+TokenFor("pi"))
 	req.Header.Set("Content-Type", "application/json")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %.300s", rec.Code, rec.Body.String())
 	}

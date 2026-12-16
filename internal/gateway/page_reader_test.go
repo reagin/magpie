@@ -136,7 +136,7 @@ func TestPageReaderReadsWhenChosen(t *testing.T) {
 		}
 		return plugin.ReadPage{Title: " Crawled ", URL: page + "#moved", Text: strings.Repeat("abcdefghij", 30)}, nil
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	got, isErr := fetchText_(t, h, fetchCall("http://docs.example/page", `,"max_chars":100`))
 	if isErr || !strings.HasPrefix(got, "URL: http://docs.example/page#moved\nTitle: Crawled\n\n"+strings.Repeat("abcdefghij", 10)) ||
 		!strings.Contains(got, "call web_fetch with offset=100") {
@@ -181,7 +181,7 @@ func TestPageReaderFallsBackToOwnFetch(t *testing.T) {
 	} {
 		*hit = false
 		asked := fakeReader(t, func(string, string) (plugin.ReadPage, error) { return fail() })
-		got, isErr := fetchText_(t, lanGuard(New().Handler()), fetchCall("http://docs.example/page", ""))
+		got, isErr := fetchText_(t, lanGuard(serverOf(t).Handler()), fetchCall("http://docs.example/page", ""))
 		if isErr || !strings.HasSuffix(got, "\n\nread by magpie") || !*hit || len(*asked) == 0 {
 			t.Fatalf("fell back: %v %q hit %v asked %q", isErr, got, *hit, *asked)
 		}
@@ -208,7 +208,7 @@ func TestPageReaderNeverGetsPrivateURL(t *testing.T) {
 		}
 		return was(ctx, host)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, u := range []string{"http://localhost:8080/", "http://127.0.0.1/admin", "http://intranet.test/", "http://169.254.169.254/latest/meta-data/",
 		"http://[::1]/", "http://192.168.1.1/", "http://[::ffff:10.0.0.1]/", "http://nowhere.test/"} {
 		got, _ := fetchText_(t, h, fetchCall(u, ""))
@@ -241,7 +241,7 @@ func TestPageReaderDefaultUnchanged(t *testing.T) {
 			readerPlugged(t, c.reads)
 			pickReader(t, c.reader)
 			asked := fakeReader(t, func(string, string) (plugin.ReadPage, error) { return plugin.ReadPage{Text: "the plugin"}, nil })
-			got, isErr := fetchText_(t, lanGuard(New().Handler()), fetchCall("http://docs.example/page", ""))
+			got, isErr := fetchText_(t, lanGuard(serverOf(t).Handler()), fetchCall("http://docs.example/page", ""))
 			if isErr || !strings.HasSuffix(got, "read by magpie") || !*hit || len(*asked) != 0 {
 				t.Fatalf("%v %q hit %v asked %q", isErr, got, *hit, *asked)
 			}

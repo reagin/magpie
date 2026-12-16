@@ -54,7 +54,7 @@ func TestRemoteChainPassesOnCards(t *testing.T) {
 	defer m1.Close()
 
 	// magpie2: this process's gateway, magpie1 its Remote magpie
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	if err := provider.Save(provider.Provider{ID: "m1", Name: "M1", Preset: provider.RemoteMagpiePreset, Key: "sk-magpie-m1", Chat: m1.URL}); err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestKeptReportHasRemoteCards(t *testing.T) {
 	r := httptest.NewRequest("GET", "/v1/magpie/quotas?kept=1", nil)
 	r.RemoteAddr = "127.0.0.1:5000"
 	w := httptest.NewRecorder()
-	lanGuard(New().Handler()).ServeHTTP(w, r)
+	lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 	var got struct {
 		Data []provider.Quota `json:"data"`
 	}

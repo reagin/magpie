@@ -43,7 +43,7 @@ func TestSafeguardsRefusedLeftOut(t *testing.T) {
 	}
 	body := `{"model":"cop/claude-opus-5.5","max_tokens":64,"safeguards":{"dangerous_tool_use":{"enabled":true}},` +
 		`"messages":[{"role":"user","content":[{"type":"text","text":"say pong"}]}]}`
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	post := func() {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -103,7 +103,7 @@ func TestSafeguardsKeptWhereTaken(t *testing.T) {
 	body := `{"model":"relay/claude-opus-5-5","max_tokens":64,"safeguards":{"dangerous_tool_use":{"enabled":true}},` +
 		`"messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}

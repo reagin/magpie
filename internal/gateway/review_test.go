@@ -117,7 +117,7 @@ func reviewGroup(t *testing.T) (*Server, *reviewUp, *reviewUp) {
 	if g, _, _ := provider.FindGroup("group/r"); g.Review != "b/big" {
 		t.Fatalf("review kept as %q", g.Review)
 	}
-	return New(), a, b
+	return serverOf(t), a, b
 }
 
 // groupRoute is the last route of a request to the group, past the

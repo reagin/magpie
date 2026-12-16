@@ -106,7 +106,7 @@ func TestOTelSessionDedupOnlyUnkeyedLoopback(t *testing.T) {
 	first.Header.Set("X-Session-Id", "session")
 	first.Header.Set("traceparent", fmt.Sprintf("00-%032x-%016x-01", 999, 999))
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, first)
+	serverOf(t).Handler().ServeHTTP(w, first)
 	if w.Code != 200 {
 		t.Fatalf("first request: %d %s", w.Code, w.Body.String())
 	}
@@ -120,7 +120,7 @@ func TestOTelSessionDedupOnlyUnkeyedLoopback(t *testing.T) {
 	codexRequest.Header.Set("session_id", "codex-session")
 	codexRequest.Header.Set("traceparent", fmt.Sprintf("00-%032x-%016x-01", 998, 998))
 	codexReply := httptest.NewRecorder()
-	New().Handler().ServeHTTP(codexReply, codexRequest)
+	serverOf(t).Handler().ServeHTTP(codexReply, codexRequest)
 	if codexReply.Code != 200 {
 		t.Fatalf("Codex first request: %d", codexReply.Code)
 	}
@@ -180,7 +180,7 @@ func TestOTelSessionDedupOnlyUnkeyedLoopback(t *testing.T) {
 			req = req.WithContext(access.WithIdentity(req.Context(), access.Identity{KeyID: tc.key}))
 		}
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, req)
+		serverOf(t).Handler().ServeHTTP(w, req)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body.String())
 		}
@@ -276,7 +276,7 @@ func TestOTelFastRequestTranscriptDiscovery(t *testing.T) {
 			req.Header.Set("X-Session-Id", "fast-session")
 			req.Header.Set("traceparent", "00-11111111111111111111111111111111-2222222222222222-01")
 			w := httptest.NewRecorder()
-			New().Handler().ServeHTTP(w, req)
+			serverOf(t).Handler().ServeHTTP(w, req)
 			if w.Code != 200 || f.calls != 1 {
 				t.Fatalf("request: status=%d calls=%d", w.Code, f.calls)
 			}
@@ -358,7 +358,7 @@ func TestOTelExportsGatewayKeyName(t *testing.T) {
 				req = req.WithContext(access.WithIdentity(req.Context(), access.Identity{KeyID: "PRIVATE-KEY-ID", KeyName: "alice-laptop"}))
 			}
 			response := httptest.NewRecorder()
-			New().Handler().ServeHTTP(response, req)
+			serverOf(t).Handler().ServeHTTP(response, req)
 			if response.Code != 200 {
 				t.Fatalf("gateway: %d %s", response.Code, response.Body.String())
 			}
@@ -526,7 +526,7 @@ func TestOTelWaterfallIncludesUnbilledFallback(t *testing.T) {
 	traceID, parentID := strings.Repeat("a", 32), strings.Repeat("b", 16)
 	req.Header.Set("traceparent", "00-"+traceID+"-"+parentID+"-01")
 	response := httptest.NewRecorder()
-	New().Handler().ServeHTTP(response, req)
+	serverOf(t).Handler().ServeHTTP(response, req)
 	if response.Code != 200 {
 		t.Fatalf("gateway: %d %s", response.Code, response.Body.String())
 	}
@@ -628,7 +628,7 @@ func TestOTelWaterfallFailureAndCancellation(t *testing.T) {
 			stop := startOTel()
 			t.Cleanup(stop)
 			req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"m1","messages":[{"role":"user","content":"hi"}]}`)).WithContext(ctx)
-			New().Handler().ServeHTTP(httptest.NewRecorder(), req)
+			serverOf(t).Handler().ServeHTTP(httptest.NewRecorder(), req)
 			stop()
 			traces, _ := otelExports(received)
 			if len(traces) == 0 {
@@ -694,7 +694,7 @@ func TestOTelExportsWholeBodiesWhenOn(t *testing.T) {
 			fastOTel(t)
 			stop := startOTel()
 			t.Cleanup(stop)
-			s := New()
+			s := serverOf(t)
 			response := httptest.NewRecorder()
 			s.Handler().ServeHTTP(response, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(request)))
 			if response.Code != 200 || !strings.Contains(response.Body.String(), big) {
@@ -953,7 +953,7 @@ func TestOTelClaudeMainAndChildDedupRetainsHelper(t *testing.T) {
 				req.Header.Set("x-claude-code-session-id", "parent")
 				req.Header.Set("traceparent", fmt.Sprintf("00-%032x-%016x-01", i+1, i+1))
 				reply := httptest.NewRecorder()
-				New().Handler().ServeHTTP(reply, req)
+				serverOf(t).Handler().ServeHTTP(reply, req)
 				if reply.Code != 200 {
 					t.Fatalf("request %d: %d %s", i, reply.Code, reply.Body.String())
 				}

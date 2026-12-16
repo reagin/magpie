@@ -43,7 +43,7 @@ func TestGroupBoundToKeysIsTheirsAlone(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "team", Name: "Team", Members: []string{"acme/m1"}, Routing: provider.Ordered, Keys: []string{bound.ID}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, path, body string) *httptest.ResponseRecorder {
 		method := "POST"
 		if body == "" {

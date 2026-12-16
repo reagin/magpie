@@ -89,7 +89,7 @@ func TestCodexTitlesSetting(t *testing.T) {
 	}
 
 	// default: as before, to Codex's own sign-in
-	s := New()
+	s := serverOf(t)
 	rec := codexTitleRequest(t, s, "")
 	if text, _ := outputText(t, rec.Body.String()); chatgptCalls != 1 || f.calls != 0 || text != `{"title":"From ChatGPT"}` {
 		t.Fatalf("default: chatgpt %d, magpie model %d, %q", chatgptCalls, f.calls, text)
@@ -203,7 +203,7 @@ func TestCodexTitleOnMagpieProvider(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	for _, backend := range []bool{false, true} {
 		f.reply = reply()
 		rec := codexProviderTitle(t, s, backend)
@@ -371,7 +371,7 @@ func TestCodexDescriptionsSetting(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	rec := codexDescriptionRequest(t, s)
 	if text, _ := outputText(t, rec.Body.String()); chatgptCalls != 1 || f.calls != 0 || text != `{"description":"From ChatGPT"}` {
 		t.Fatalf("default: chatgpt %d, magpie model %d, %q", chatgptCalls, f.calls, text)
@@ -429,7 +429,7 @@ func TestCodexDescriptionFallbackOnMagpie(t *testing.T) {
 				`data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
 				`data: [DONE]`)}
 			setup(t, provider.Chat, f)
-			s := New()
+			s := serverOf(t)
 			body := `{"model":"fake/m1","stream":true,"input":"Describe the thread",` +
 				`"text":{"format":{"type":"json_schema","schema":{"type":"object","properties":{"description":{"type":"string","minLength":1}},"required":["description"]}}}}`
 			rec := httptest.NewRecorder()
@@ -454,7 +454,7 @@ func TestNoDescription(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexDescriptionRequest(t, s)
 	text, n := outputText(t, rec.Body.String())
 	if rec.Code != 200 || n != 0 || text != "" {

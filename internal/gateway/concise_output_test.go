@@ -95,7 +95,7 @@ func TestConciseOutputKeepsModelAndReasoning(t *testing.T) {
 	}
 	body := `{"model":"fake/sol","max_tokens":42,"temperature":0.3,"reasoning":{"effort":"high"},"messages":[{"role":"system","content":"AGENT"},{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

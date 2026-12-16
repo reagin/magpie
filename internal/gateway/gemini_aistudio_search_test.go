@@ -43,7 +43,7 @@ func aiStudio(t *testing.T, chat func(n int, body []byte) string) (*Server, func
 	var mu sync.Mutex
 	var calls []aiStudioCall
 	chats := 0
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {

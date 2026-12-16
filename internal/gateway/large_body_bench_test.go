@@ -44,7 +44,7 @@ func BenchmarkLargeRequest(b *testing.B) {
 				b.Fatal(err)
 			}
 			body := gwtest.LargeConversation(tc.proto, tc.model, 300_000)
-			s := New()
+			s := serverOf(b)
 			b.SetBytes(int64(len(body)))
 			b.ResetTimer()
 			for range b.N {

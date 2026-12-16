@@ -65,7 +65,7 @@ func TestCountTokensUpstreamErrors(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", "/v1/messages/count_tokens", strings.NewReader(
 				`{"model":"fake/m1","messages":[{"role":"user","content":"13812345678"}]}`))
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			var result struct {
 				Type  string
 				Error struct{ Type, Message string }
@@ -185,7 +185,7 @@ func TestCountTokensKeyFailover(t *testing.T) {
 			if err := settings.Save(settings.Settings{RedactPersonal: true}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			send := func() *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", strings.NewReader(
@@ -278,7 +278,7 @@ func TestCountTokensTransportFailover(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			var seen, bodies []string
-			s := New()
+			s := serverOf(t)
 			s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 				defer r.Body.Close()
 				body, err := io.ReadAll(r.Body)

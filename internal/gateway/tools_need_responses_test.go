@@ -86,7 +86,7 @@ func TestToolsThatNeedResponsesGoThere(t *testing.T) {
 	if n := mustFind(t, "relay").Native("gpt-6.1-sol"); n != provider.Chat {
 		t.Fatalf("Pi is wired on %q for the relay's model, the test assumes chat", n)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	for i, want := range []int{1, 2} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(piChatTools)))
@@ -118,7 +118,7 @@ func TestTranslatedToolsThatNeedResponsesGoThere(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"relay/gpt-6.1-sol","max_tokens":100,"stream":true,
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"relay/gpt-6.1-sol","max_tokens":100,"stream":true,
 	  "messages":[{"role":"user","content":"list the files"}],
 	  "tools":[{"name":"ls","description":"List files","input_schema":{"type":"object","properties":{"path":{"type":"string"}}}}]}`)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "responses ok") {
@@ -142,7 +142,7 @@ func TestToolsThatNeedResponsesNameTheMissingURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(piChatTools)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(piChatTools)))
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "gpt-6.1-sol is served on /v1/responses, which Relay has no URL for") {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}

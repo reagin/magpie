@@ -105,7 +105,7 @@ func fasted(t *testing.T) (*Server, *fastUp) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		up.mu.Lock()
 		up.host = r.URL.Host

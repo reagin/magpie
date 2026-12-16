@@ -86,7 +86,7 @@ func TestCodexWebRunSearchesOnChatGPTAccount(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, path := range []string{"/v1/alpha/search", codex.Path + "/alpha/search"} {
 		mu.Lock()
 		paths, tried, heads, bodies = nil, nil, nil, nil
@@ -137,7 +137,7 @@ func TestCodexWebRunChatGPTFailsSearchedByMagpie(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	got := readSearchReply(t, codexSearchPost(New().Handler(), "/v1/alpha/search", codexSearchBody("codex/gpt-5.5")))
+	got := readSearchReply(t, codexSearchPost(serverOf(t).Handler(), "/v1/alpha/search", codexSearchBody("codex/gpt-5.5")))
 	if !strings.Contains(got.Output, "ChatGPT's web search failed") || !strings.Contains(got.Output, "500") ||
 		!strings.Contains(got.Output, "go1.27.1 is the latest release.") {
 		t.Fatalf("answered %q", got.Output)
@@ -159,7 +159,7 @@ func TestCodexWebRunOnOtherModelSearchedByMagpie(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	got := readSearchReply(t, codexSearchPost(h, "/v1/alpha/search", codexSearchBody("deepseek/deepseek-v4")))
 	if !strings.Contains(got.Output, "Extensions → MCP → Built-in tools → Web search") || got.EncryptedOutput != nil {
 		t.Fatalf("no searcher: %+v", got)

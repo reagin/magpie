@@ -60,7 +60,7 @@ func drawingFollowsThePool(t *testing.T, path string) {
 			t.Fatalf("kept on me, signed in as %+v", l)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	for i := 0; i < 2; i++ {
 		mu.Lock()
 		tried = nil
@@ -107,7 +107,7 @@ func TestCodexImagesRelayedWithTheSignInAlone(t *testing.T) {
 	tok, _, _ := codex.SignInToken()
 	r.Header.Set("Authorization", "Bearer "+tok)
 	r.Header.Set("Chatgpt-Account-Id", "acct-1")
-	New().Handler().ServeHTTP(httptest.NewRecorder(), r)
+	serverOf(t).Handler().ServeHTTP(httptest.NewRecorder(), r)
 	if got != "/backend-api/codex/images/generations acct-1" {
 		t.Fatalf("asked %q", got)
 	}

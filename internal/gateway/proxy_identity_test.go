@@ -78,7 +78,7 @@ func TestPassthroughDropsProxyIdentity(t *testing.T) {
 	on := identityHeadersOn()
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	req, _ := http.NewRequest("POST", gw.URL+"/mcp/neon", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
 	req.Header.Set("Content-Type", "application/json")

@@ -145,7 +145,7 @@ func TestSilentHTTP2ConnectionIsDropped(t *testing.T) {
 	})
 	path := newSilentPath(t, vendor.Listener.Addr().String())
 	quickPings(t, vendor)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	u := "https://" + path.ln.Addr().String() + "/v1/chat/completions"
 	ask := func(within time.Duration) (string, error) {
@@ -210,7 +210,7 @@ func TestGroupMovesOnFromSilentHTTP2Connection(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Auto", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	ask := func() (int, string, time.Duration) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

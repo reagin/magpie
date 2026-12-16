@@ -76,7 +76,7 @@ func TestPluginReplyNamesMember(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		name, reply, path, body, want string
 	}{

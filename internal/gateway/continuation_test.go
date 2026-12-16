@@ -846,7 +846,7 @@ func TestChatDoneEndsTranslatedReply(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	res, err := http.Post(srv.URL+"/v1/responses", "application/json",
 		strings.NewReader(`{"model":"up/glm-5.2","stream":true,"input":[{"role":"user","content":"hi"}]}`))
@@ -932,7 +932,7 @@ func endsWhileHeld(t *testing.T, p provider.Provider, path, body, want string) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	res, err := http.Post(srv.URL+path, "application/json", strings.NewReader(body))
 	if err != nil {

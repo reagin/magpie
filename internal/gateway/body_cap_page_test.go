@@ -94,7 +94,7 @@ func TestEmptyReplyToABigBodyIsNotByteCap(t *testing.T) {
 					text = 2 << 20
 				}
 				body += `{"role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("x", text) + `"}]}]}`
-				s := New()
+				s := serverOf(t)
 				res, err := s.forward(context.Background(), p, provider.Responses, "m1", "/v1/responses", []byte(body), http.Header{})
 				if err != nil {
 					t.Fatal(err)
@@ -127,7 +127,7 @@ func TestCodexBigBodyEmpty502IsGatewayError(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"model":"fake/m1","stream":true,"input":[{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,` + strings.Repeat("A", 3<<20) + `"}]},{"role":"user","content":[{"type":"input_text","text":"` + strings.Repeat("x", 2<<20) + `"}]}]}`
-	code, out := postResponses(t, New(), body)
+	code, out := postResponses(t, serverOf(t), body)
 	if code != 502 || !strings.Contains(out, "502") {
 		t.Fatalf("an empty 502 to Codex became %d: %.600s", code, out)
 	}
@@ -149,7 +149,7 @@ func TestBigBodyProxyPageTriesAnotherMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"model":"group/g","messages":[{"role":"user","content":"` + strings.Repeat("word ", 5<<20/5) + `"}]}`
-	code, out := postAs(t, New(), "", body)
+	code, out := postAs(t, serverOf(t), "", body)
 	if code != 200 || !strings.Contains(out, "hello") || a.n != 1 || b.n != 1 {
 		t.Fatalf("the next member wasn't asked: %d %.300s (a %d, b %d)", code, out, a.n, b.n)
 	}

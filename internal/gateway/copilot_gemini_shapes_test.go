@@ -101,7 +101,7 @@ func TestCopilotGeminiTakesToolShapes(t *testing.T) {
 			req := `{"model":"copilot/gemini-3.8-flash","stream":false,"messages":[{"role":"user","content":"hi"}],
 			"tools":[{"type":"function","function":{"name":"t","parameters":` + c.schema + `}}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
 			if rec.Code != 200 {
 				t.Fatalf("%d (%s) %s", rec.Code, refused, rec.Body.String())
 			}

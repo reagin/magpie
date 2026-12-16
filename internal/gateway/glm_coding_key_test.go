@@ -95,7 +95,7 @@ func TestGLMCodingPlanKeyAtPayAsYouGo(t *testing.T) {
 			add("payg", "payg-key")
 			add("broke", "broke-key")
 			fake := &glmKeys{payg: map[string]bool{"payg-key": true}, plan: map[string]bool{"plan-key": true}}
-			s := New()
+			s := serverOf(t)
 			s.client = &http.Client{Transport: fake}
 			ask := func(path, body string) *httptest.ResponseRecorder {
 				t.Helper()

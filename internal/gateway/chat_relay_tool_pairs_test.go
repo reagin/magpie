@@ -80,7 +80,7 @@ func TestChatRelayPairsToolsForKimi(t *testing.T) {
 		Preset: "kimi-code-cn", Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	user := func(s string) string { return `{"role":"user","content":"` + s + `"}` }
 	calls := func(ids ...string) string {
 		var cs []string

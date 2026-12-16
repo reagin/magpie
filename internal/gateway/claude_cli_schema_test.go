@@ -87,7 +87,7 @@ func cliSchemas(t *testing.T, dir string) []string {
 // it as it came.
 func TestClaudeCodeTakesCodexTitleSchema(t *testing.T) {
 	dir := fakeClaudeAjv(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	body := `{"model":"claude-haiku-5-5","stream":true,"reasoning":{"effort":"low"},"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Generate a concise title. User prompt:\nfix the login bug"}]}],` +
@@ -148,7 +148,7 @@ func schemaRefusedOnce(t *testing.T, stream bool) {
 	fresh(t)
 	claudeMadeFirst(t, false) // two Claude accounts
 	dir := fakeClaudeAjv(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	streamed := ""
 	if stream {

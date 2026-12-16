@@ -43,7 +43,7 @@ func TestUseFirstLeadsTheGroup(t *testing.T) {
 	sub, api := &quotaKeyed{}, &quotaKeyed{}
 	serveOn(t, "sub", "ksub", []string{"m"}, sub)
 	serveOn(t, "api", "kapi", []string{"m"}, api)
-	s := New()
+	s := serverOf(t)
 	ask := func(n string) string {
 		t.Helper()
 		code, body := postAs(t, s, "", `{"model":"auto/m","messages":[{"role":"user","content":"`+n+`"}]}`)

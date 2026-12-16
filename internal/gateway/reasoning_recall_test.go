@@ -149,7 +149,7 @@ func TestGrokBuildGetsItsReasoningBack(t *testing.T) {
 	us := httptest.NewServer(up)
 	defer us.Close()
 	chatProvider(t, us.URL, provider.Provider{ID: "ds", Models: []string{"deepseek-v4.1-flash"}})
-	srv := New()
+	srv := serverOf(t)
 	grok := TokenFor("grok")
 	for _, stream := range []bool{true, false} {
 		code, reply := grokBuildAsks(t, srv, grok, fmt.Sprintf(`{"model":"ds/deepseek-v4.1-flash","stream":%t,%s,"messages":[
@@ -211,7 +211,7 @@ func TestRecalledReasoningTranslated(t *testing.T) {
 	us := httptest.NewServer(up)
 	defer us.Close()
 	chatProvider(t, us.URL, provider.Provider{ID: "ds", Models: []string{"deepseek-v4.1-flash"}})
-	srv := New()
+	srv := serverOf(t)
 	ask := func(body string) (int, string) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
@@ -306,7 +306,7 @@ func TestRecallLeavesBodyAlone(t *testing.T) {
 	setup(t, provider.Chat, &fake{})
 	chatProvider(t, "http://127.0.0.1:1", provider.Provider{ID: "ds", Models: []string{"deepseek-v4.1-flash"}})
 	p, _, _ := provider.Resolve("ds/deepseek-v4.1-flash")
-	s := New()
+	s := serverOf(t)
 	body := []byte(calledBack(true, "call_9", "read_file", ""))
 	ctx := context.WithValue(context.Background(), recallScopeKey{}, "k/grok")
 	same := func(name string, got []byte) {
@@ -430,7 +430,7 @@ func TestMistralGetsItsThinkingBack(t *testing.T) {
 	us := httptest.NewServer(up)
 	defer us.Close()
 	chatProvider(t, us.URL, provider.Provider{ID: "mi", Preset: "mistral", Models: []string{"mistral-medium-3.5"}})
-	srv := New()
+	srv := serverOf(t)
 	grok := TokenFor("grok")
 	calls := func(id string) string {
 		return `[{"id":"` + id + `","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"main.go\"}"}}]`

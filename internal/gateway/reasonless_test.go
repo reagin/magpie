@@ -36,7 +36,7 @@ func TestReasonlessModelSentNoReasoning(t *testing.T) {
 	if err := provider.SetModelReasonless("thinks/levelled", true); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	post := func(path, body string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -122,7 +122,7 @@ func TestReasonlessAnthropicRelay(t *testing.T) {
 	if err := provider.SetModelReasonless("anth/glm", true); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, body := range []string{
 		`{"model":"anth/glm","max_tokens":2000,"thinking":{"type":"enabled","budget_tokens":1024},"output_config":{"effort":"high"},"messages":[{"role":"user","content":"hi"}]}`,
 		`{"model":"anth/glm","max_tokens":2000,"messages":[{"role":"user","content":"hi"}]}`,

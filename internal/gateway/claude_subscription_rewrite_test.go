@@ -27,7 +27,7 @@ import (
 // results are still to come. It waits claude.ParkLongest more, as a run whose
 // caller stopped does, and is let go if they never come.
 func TestRunLetGoWhenTheClientRewroteTheConversation(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	b := s.subscription
 	// what a run's agent does with a turn: call a tool, or say a word
 	calls := func(run *subscriptionRun, id string) chan claude.MCPToolResult {
@@ -169,7 +169,7 @@ func TestRewrittenRunWaitsParkLongestForItsOwnResults(t *testing.T) {
 	claude.ParkLongest = time.Second
 	defer func() { claude.ParkLongest = oldPark }()
 
-	s := New()
+	s := serverOf(t)
 	b := s.subscription
 	calls := func(run *subscriptionRun, id string) chan claude.MCPToolResult {
 		waiter := make(chan claude.MCPToolResult, 1)

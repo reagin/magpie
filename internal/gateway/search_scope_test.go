@@ -18,7 +18,7 @@ import (
 func TestSearchScopeReachesCodexSearch(t *testing.T) {
 	codexSignedIn(t)
 	f := newFakeChatGPT(t)
-	s := New()
+	s := serverOf(t)
 	args := websearch.Args{AllowedDomains: []string{"https://www.Go.dev/doc", "bad domain"}, BlockedDomains: []string{"spam.example"},
 		RecencyDays: json.RawMessage(`"30"`), Images: true, ContextSize: "high"}
 	ctx := websearch.WithScope(withSearchCount(context.Background(), 4), args.Scope())

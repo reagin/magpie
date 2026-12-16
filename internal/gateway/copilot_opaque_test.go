@@ -120,11 +120,11 @@ func TestCopilotOpaqueGoesBackOnTheToolTurn(t *testing.T) {
 			var sent []string
 			copilotOpaqueUp(t, &sent)
 			first := `{"model":"copilot/gemini-4-hydrogen","stream":` + map[bool]string{true: "true", false: "false"}[stream] + `,"tools":` + opaqueTools + `,"messages":[{"role":"user","content":"weather in Paris and Tokyo?"}]}`
-			if out := postOpaque(t, New(), "/v1/chat/completions", first); !strings.Contains(out, "call_MHxMT2VvRVZXajFQQUtHbGY5cGY") {
+			if out := postOpaque(t, serverOf(t), "/v1/chat/completions", first); !strings.Contains(out, "call_MHxMT2VvRVZXajFQQUtHbGY5cGY") {
 				t.Fatalf("the first turn's calls didn't reach the client: %s", out)
 			}
 			// a new magpie: what was kept is on disk
-			postOpaque(t, New(), "/v1/chat/completions", chatSecondTurn("copilot/gemini-4-hydrogen", "", stream))
+			postOpaque(t, serverOf(t), "/v1/chat/completions", chatSecondTurn("copilot/gemini-4-hydrogen", "", stream))
 			if len(sent) != 2 {
 				t.Fatalf("Copilot was asked %d times", len(sent))
 			}
@@ -144,7 +144,7 @@ func TestCopilotOpaqueGoesBackOnTheToolTurn(t *testing.T) {
 func TestCopilotOpaqueOnlyItsOwn(t *testing.T) {
 	var sent []string
 	copilotOpaqueUp(t, &sent)
-	s := New()
+	s := serverOf(t)
 	postOpaque(t, s, "/v1/chat/completions", `{"model":"copilot/gemini-4-hydrogen","stream":true,"tools":`+opaqueTools+`,"messages":[{"role":"user","content":"weather in Paris and Tokyo?"}]}`)
 
 	postOpaque(t, s, "/v1/chat/completions", chatSecondTurn("copilot/gemini-4-hydrogen", `,"reasoning_opaque":"the client's own"`, true))
@@ -173,8 +173,8 @@ func TestCopilotOpaqueSharedWithinGemini4Family(t *testing.T) {
 	callID := "call_MHxMT2VvRVZXajFQQUtHbGY5cGY"
 	var sent []string
 	copilotOpaqueUp(t, &sent)
-	postOpaque(t, New(), "/v1/chat/completions", `{"model":"copilot/gemini-4-hydrogen","stream":true,"tools":`+opaqueTools+`,"messages":[{"role":"user","content":"weather in Paris and Tokyo?"}]}`)
-	postOpaque(t, New(), "/v1/chat/completions", chatSecondTurn("gemini-4-carbon", "", true))
+	postOpaque(t, serverOf(t), "/v1/chat/completions", `{"model":"copilot/gemini-4-hydrogen","stream":true,"tools":`+opaqueTools+`,"messages":[{"role":"user","content":"weather in Paris and Tokyo?"}]}`)
+	postOpaque(t, serverOf(t), "/v1/chat/completions", chatSecondTurn("gemini-4-carbon", "", true))
 	if len(sent) != 2 {
 		t.Fatalf("Copilot was asked %d times", len(sent))
 	}
@@ -270,7 +270,7 @@ func TestCopilotOpaqueBackThroughTranslation(t *testing.T) {
 	t.Run("messages", func(t *testing.T) {
 		var sent []string
 		copilotOpaqueUp(t, &sent)
-		out := postOpaque(t, New(), "/v1/messages", `{"model":"copilot/gemini-4-hydrogen","max_tokens":1000,"stream":true,"tools":[{"name":"get_weather","input_schema":{"type":"object","properties":{"city":{"type":"string"}}}}],"messages":[{"role":"user","content":"weather in Paris and Tokyo?"}]}`)
+		out := postOpaque(t, serverOf(t), "/v1/messages", `{"model":"copilot/gemini-4-hydrogen","max_tokens":1000,"stream":true,"tools":[{"name":"get_weather","input_schema":{"type":"object","properties":{"city":{"type":"string"}}}}],"messages":[{"role":"user","content":"weather in Paris and Tokyo?"}]}`)
 		var ids []string
 		for _, line := range strings.Split(out, "\n") {
 			if d, ok := strings.CutPrefix(line, "data: "); ok {
@@ -286,7 +286,7 @@ func TestCopilotOpaqueBackThroughTranslation(t *testing.T) {
 		  {"role":"user","content":"weather in Paris and Tokyo?"},
 		  {"role":"assistant","content":[{"type":"tool_use","id":"` + ids[0] + `","name":"get_weather","input":{"city":"Paris"}},{"type":"tool_use","id":"` + ids[1] + `","name":"get_weather","input":{"city":"Tokyo"}}]},
 		  {"role":"user","content":[{"type":"tool_result","tool_use_id":"` + ids[0] + `","content":"sunny"},{"type":"tool_result","tool_use_id":"` + ids[1] + `","content":"sunny"}]}]}`
-		postOpaque(t, New(), "/v1/messages", second)
+		postOpaque(t, serverOf(t), "/v1/messages", second)
 		if got := opaqueOn(sent[len(sent)-1]); got != opaqueSeal {
 			t.Fatalf("the translated tool turn went without its opaque (%q):\n%s", got, sent[len(sent)-1])
 		}
@@ -294,7 +294,7 @@ func TestCopilotOpaqueBackThroughTranslation(t *testing.T) {
 	t.Run("responses", func(t *testing.T) {
 		var sent []string
 		copilotOpaqueUp(t, &sent)
-		out := postOpaque(t, New(), "/v1/responses", `{"model":"copilot/gemini-4-hydrogen","stream":true,"tools":[{"type":"function","name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}],"input":"weather in Paris and Tokyo?"}`)
+		out := postOpaque(t, serverOf(t), "/v1/responses", `{"model":"copilot/gemini-4-hydrogen","stream":true,"tools":[{"type":"function","name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}],"input":"weather in Paris and Tokyo?"}`)
 		var ids []string
 		for _, line := range strings.Split(out, "\n") {
 			if d, ok := strings.CutPrefix(line, "data: "); ok && gjson.Get(d, "type").Str == "response.output_item.done" {
@@ -312,7 +312,7 @@ func TestCopilotOpaqueBackThroughTranslation(t *testing.T) {
 		  {"type":"function_call","call_id":"` + ids[1] + `","name":"get_weather","arguments":"{\"city\":\"Tokyo\"}"},
 		  {"type":"function_call_output","call_id":"` + ids[0] + `","output":"sunny"},
 		  {"type":"function_call_output","call_id":"` + ids[1] + `","output":"sunny"}]}`
-		postOpaque(t, New(), "/v1/responses", second)
+		postOpaque(t, serverOf(t), "/v1/responses", second)
 		if got := opaqueOn(sent[len(sent)-1]); got != opaqueSeal {
 			t.Fatalf("the translated tool turn went without its opaque (%q):\n%s", got, sent[len(sent)-1])
 		}

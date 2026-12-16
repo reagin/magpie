@@ -101,7 +101,7 @@ func TestChatEmptyAssistantLeftOutFromAnthropic(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.calls = 0
-			code, body := postTo(t, New(), "/v1/messages", `{"model":"ds/deepseek-v4.1-flash","max_tokens":32,"messages":[
+			code, body := postTo(t, serverOf(t), "/v1/messages", `{"model":"ds/deepseek-v4.1-flash","max_tokens":32,"messages":[
 				{"role":"user","content":"hi"},
 				{"role":"assistant","content":`+turn+`},
 				{"role":"user","content":"continue"}]}`)
@@ -115,7 +115,7 @@ func TestChatEmptyAssistantLeftOutFromAnthropic(t *testing.T) {
 	}
 	t.Run("after a tool result", func(t *testing.T) {
 		f.calls = 0
-		code, body := postTo(t, New(), "/v1/messages", `{"model":"ds/deepseek-v4.1-flash","max_tokens":32,
+		code, body := postTo(t, serverOf(t), "/v1/messages", `{"model":"ds/deepseek-v4.1-flash","max_tokens":32,
 			"tools":[{"name":"get_time","input_schema":{"type":"object","properties":{}}}],"messages":[
 			{"role":"user","content":"what time is it?"},
 			{"role":"assistant","content":[{"type":"thinking","thinking":"Ask the clock.","signature":"sig"},{"type":"tool_use","id":"toolu_1","name":"get_time","input":{}}]},
@@ -142,7 +142,7 @@ func TestChatEmptyAssistantLeftOutFromResponses(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.calls = 0
-			code, body := postTo(t, New(), "/v1/responses", `{"model":"ds/deepseek-v4.1-flash","stream":false,"input":[
+			code, body := postTo(t, serverOf(t), "/v1/responses", `{"model":"ds/deepseek-v4.1-flash","stream":false,"input":[
 				{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]},
 				`+turn+`,
 				{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}]}`)
@@ -159,7 +159,7 @@ func TestChatEmptyAssistantLeftOutFromResponses(t *testing.T) {
 // And from Gemini CLI: a model turn with only its thought.
 func TestChatEmptyAssistantLeftOutFromGemini(t *testing.T) {
 	f := dsUpstream(t)
-	code, body := postTo(t, New(), "/v1beta/models/ds/deepseek-v4.1-flash:streamGenerateContent?alt=sse", `{"contents":[
+	code, body := postTo(t, serverOf(t), "/v1beta/models/ds/deepseek-v4.1-flash:streamGenerateContent?alt=sse", `{"contents":[
 		{"role":"user","parts":[{"text":"hi"}]},
 		{"role":"model","parts":[{"text":"mid-thought","thought":true}]},
 		{"role":"user","parts":[{"text":"continue"}]}]}`)
@@ -177,7 +177,7 @@ func TestChatEmptyAssistantLeftOutFromGemini(t *testing.T) {
 // there too, whichever model, and the user messages around it join.
 func TestChatRelayLeavesOutEmptyAssistant(t *testing.T) {
 	f := dsUpstream(t)
-	srv := New()
+	srv := serverOf(t)
 	for _, c := range []struct{ name, model, turns, shape, last string }{
 		{"empty", "ds/deepseek-v4.1-flash", `{"role":"user","content":"hi"},{"role":"assistant","content":"","reasoning_content":"halfway"},{"role":"user","content":"continue"}`,
 			"user", `"hi\n\ncontinue"`},

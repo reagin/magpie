@@ -69,7 +69,7 @@ func TestEncodedBodiesOnEveryRoute(t *testing.T) {
 					f.reply = sse(`data: {"choices":[{"delta":{"content":"ok"},"finish_reason":null}]}`, `data: {"choices":[{"delta":{},"finish_reason":"stop"}]}`, `data: [DONE]`)
 				}
 				setup(t, tc.proto, f)
-				gw := httptest.NewServer(New().Handler())
+				gw := httptest.NewServer(serverOf(t).Handler())
 				defer gw.Close()
 				control, want := postEncoded(t, gw, tc.path, []byte(payload), "", nil)
 				if control != 200 {
@@ -124,7 +124,7 @@ func TestEncodedBodyInflatedPastLimit(t *testing.T) {
 			t.Run(path+"/"+enc, func(t *testing.T) {
 				f := &fake{t: t}
 				setup(t, provider.Chat, f)
-				s := New()
+				s := serverOf(t)
 				s.requestLimits.body = 1024
 				gw := httptest.NewServer(s.Handler())
 				defer gw.Close()
@@ -150,7 +150,7 @@ func TestUnknownBodyEncodingRefused(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			f := &fake{t: t}
 			setup(t, provider.Chat, f)
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			defer gw.Close()
 			code, got := postEncoded(t, gw, path, []byte(`{"model":"fake/m1"}`), "br", nil)
 			if code != http.StatusUnsupportedMediaType || !strings.Contains(got, `\"br\"`) || !strings.Contains(got, "zstd") {
@@ -184,7 +184,7 @@ func TestKeyLimitReservesDecodedBody(t *testing.T) {
 	keys, secrets := newCaller(t, "Zipped")
 	limit := &access.Limit{Period: "month", Tokens: 1 << 30}
 	setLimit(t, keys[0].ID, limit)
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	body := []byte(`{"model":"plan/m1","messages":[{"role":"user","content":"` + strings.Repeat("x", 40000) + `"}]}`)
 	sent := encodedBody(t, body, "zstd")

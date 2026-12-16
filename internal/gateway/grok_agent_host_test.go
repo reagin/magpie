@@ -55,7 +55,7 @@ func TestGrokAgentHostIsGrok(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("User-Agent", ua)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []map[string]any `json:"data"`
 		}

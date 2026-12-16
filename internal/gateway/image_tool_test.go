@@ -84,7 +84,7 @@ func TestImageToolLeftOutWhereRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 
 			rec := ask(s, "strict/m1")
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "OK") {
@@ -126,7 +126,7 @@ func TestImageToolKeptOverAnotherRefusal(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "up", Name: "Up", Key: "k", Models: []string{"m1"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"up/m1","stream":true,"tools":[{"type":"namespace","name":"image_gen","tools":[{"type":"function","name":"imagegen"}]}],"input":"hi"}`
 	for i := 0; i < 2; i++ {
 		rec := httptest.NewRecorder()

@@ -38,7 +38,7 @@ func TestCodexStreamCutToldTheClient(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-astra"}}); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(New().Handler())
+	server := httptest.NewServer(serverOf(t).Handler())
 	defer server.Close()
 	req, _ := http.NewRequest("POST", server.URL+codex.Path+"/responses",
 		strings.NewReader(`{"model":"gpt-6-astra","stream":true,"input":"write a long report"}`))
@@ -96,7 +96,7 @@ func TestCodexStreamCutMidLineFailureParses(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-6-astra"}}); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(New().Handler())
+	server := httptest.NewServer(serverOf(t).Handler())
 	defer server.Close()
 	req, _ := http.NewRequest("POST", server.URL+codex.Path+"/responses",
 		strings.NewReader(`{"model":"gpt-6-astra","stream":true,"input":"write a long report"}`))

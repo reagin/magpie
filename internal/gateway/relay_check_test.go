@@ -105,7 +105,7 @@ func TestCheckRelayAnsweredAsAsked(t *testing.T) {
 		}
 		return relayRight(prompt, tools)
 	})
-	c := New().CheckRelay(context.Background(), "relay", "gpt-5.5")
+	c := serverOf(t).CheckRelay(context.Background(), "relay", "gpt-5.5")
 	n := 1 + len(checkAsks) + len(relayTools)
 	if c.Provider != "relay" || c.Model != "gpt-5.5" || len(c.Parts) != n || int(calls.Load()) != n {
 		t.Fatalf("%+v, %d calls", c, calls.Load())
@@ -154,7 +154,7 @@ func TestCheckRelayHarderAnswersApart(t *testing.T) {
 		}
 		return relayRight(prompt, tools)
 	})
-	ps := relayParts(New().CheckRelay(context.Background(), "relay", "gpt-5.5"))
+	ps := relayParts(serverOf(t).CheckRelay(context.Background(), "relay", "gpt-5.5"))
 	var off []string
 	for k, p := range ps {
 		if !p.OK {
@@ -204,7 +204,7 @@ func TestCheckRelayCountsEachAnswer(t *testing.T) {
 		}
 		return relayRight(prompt, tools)
 	})
-	ps := relayParts(New().CheckRelay(context.Background(), "relay", "gpt-5.5"))
+	ps := relayParts(serverOf(t).CheckRelay(context.Background(), "relay", "gpt-5.5"))
 	var off []string
 	for k, p := range ps {
 		if !p.OK {
@@ -233,7 +233,7 @@ func TestCheckRelaySaysWhatDiffers(t *testing.T) {
 		}
 		return "1 2 3 4 5", ""
 	})
-	ps := relayParts(New().CheckRelay(context.Background(), "relay", "gpt-5.5"))
+	ps := relayParts(serverOf(t).CheckRelay(context.Background(), "relay", "gpt-5.5"))
 	for k, p := range ps {
 		if !p.OK || p.Match || p.Served != "qwen3-8b" {
 			t.Fatalf("%s: %+v", k, p)
@@ -259,7 +259,7 @@ func TestCheckRelaySaysTheRefusal(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Chat: up.URL + "/v1", Key: "key", Models: []string{"gpt-5.5"}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range New().CheckRelay(context.Background(), "relay", "gpt-5.5").Parts {
+	for _, p := range serverOf(t).CheckRelay(context.Background(), "relay", "gpt-5.5").Parts {
 		if p.OK || p.Match || p.Status != 403 || !strings.Contains(p.Error, "no access to gpt-5.5") {
 			t.Fatalf("%+v", p)
 		}

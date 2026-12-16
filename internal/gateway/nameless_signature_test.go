@@ -135,7 +135,7 @@ func TestNamelessCallHandsOnItsSignature(t *testing.T) {
 					if err := provider.Save(p); err != nil {
 						t.Fatal(err)
 					}
-					s := New()
+					s := serverOf(t)
 					if relay {
 						addr := strings.TrimPrefix(srv.URL, "http://")
 						s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {

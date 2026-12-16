@@ -39,7 +39,7 @@ func TestWindowAmountHoldsTheAccount(t *testing.T) {
 		b.mu.Lock()
 		b.tried = nil
 		b.mu.Unlock()
-		srv := New()
+		srv := serverOf(t)
 		code, body := resetPost(t, srv)
 		tried, _ := b.seen()
 		return code, body, tried, srv

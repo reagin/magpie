@@ -63,7 +63,7 @@ func TestRemoteMagpieListLoopsNoMore(t *testing.T) {
 		t.Fatalf("the remote's list taken = %v; want up/m1 and not this magpie's own model back", ids)
 	}
 
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/v1/models", nil)
 	req.Header.Set(provider.DrawersHeader, "1")
@@ -161,7 +161,7 @@ func TestRemoteMagpieGroupInGroupStillLoops(t *testing.T) {
 		t.Fatalf("group work holds %v; want the remote's group (%s/group/fast) in it", held, id)
 	}
 
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/v1/models", nil)
 	req.Header.Set(provider.DrawersHeader, "1")
@@ -230,7 +230,7 @@ func TestRemoteMagpieRequestLoopStops(t *testing.T) {
 	if _, err := rem.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	ask := func(model, ua, hop string) int {
 		t.Helper()

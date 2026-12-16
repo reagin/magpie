@@ -145,7 +145,7 @@ func tierAccounts(t *testing.T, proOut, echo *bool, said ...func(asked string) (
 func TestUltrafastGoesToAnAccountOfferingIt(t *testing.T) {
 	proOut := false
 	tried := tierAccounts(t, &proOut, nil)
-	s := New()
+	s := serverOf(t)
 	codex := func(tier string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -192,7 +192,7 @@ func TestFastPickKeepsTheClientsUltrafast(t *testing.T) {
 	// the fake backend
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)
@@ -231,7 +231,7 @@ func TestCodexFastForOtherAgents(t *testing.T) {
 	tried := tierAccounts(t, nil, nil)
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)
@@ -278,7 +278,7 @@ func TestTierRecordedPerTry(t *testing.T) {
 	tried := tierAccounts(t, &proOut, &echo)
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)
@@ -355,7 +355,7 @@ func TestUltraPickSentUltrafast(t *testing.T) {
 	tried := tierAccounts(t, &proOut, nil)
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)

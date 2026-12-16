@@ -27,7 +27,7 @@ type supersedeHarness struct {
 }
 
 func newSupersedeHarness(t *testing.T) *supersedeHarness {
-	return &supersedeHarness{t: t, s: New()}
+	return &supersedeHarness{t: t, s: serverOf(t)}
 }
 
 func (h *supersedeHarness) calls(run *subscriptionRun, id string) chan claude.MCPToolResult {

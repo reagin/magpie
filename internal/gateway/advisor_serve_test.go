@@ -165,7 +165,7 @@ func blockTypes(blocks []map[string]any) string {
 func TestAdvisorServedForAVendorModel(t *testing.T) {
 	for _, stream := range []bool{true, false} {
 		u := advisedSetup(t)
-		s := New()
+		s := serverOf(t)
 		blocks := sendAdvised(t, s, advisorTurn("v/glm-5.1", "adv/adv-pro"), stream)
 		if got := blockTypes(blocks); got != "text,server_tool_use,advisor_tool_result,text" {
 			t.Fatalf("stream=%t: blocks %s: %v", stream, got, blocks)
@@ -244,7 +244,7 @@ func TestAdvisorCopilotGeminiGetsThinkingRoom(t *testing.T) {
 	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
 	t.Cleanup(func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser })
 
-	sendAdvised(t, New(), advisorTurn("v/glm-5.1", "copilot/gemini-4-hydrogen"), false)
+	sendAdvised(t, serverOf(t), advisorTurn("v/glm-5.1", "copilot/gemini-4-hydrogen"), false)
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if len(u.advisor) != 1 {
@@ -267,7 +267,7 @@ func TestAdvisorUsesModelOutputLimitAndReturnsTruncation(t *testing.T) {
 		t.Fatalf("advisor limit %d, want 8192", got)
 	}
 	u.truncated = true
-	blocks := sendAdvised(t, New(), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
+	blocks := sendAdvised(t, serverOf(t), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
 	if got := blockTypes(blocks); got != "text,server_tool_use,advisor_tool_result,text" {
 		t.Fatalf("blocks %s: %v", got, blocks)
 	}
@@ -312,7 +312,7 @@ func TestAdvisorGroupUsesMemberOutputLimitAndReturnsTruncation(t *testing.T) {
 		t.Fatalf("group advisor limit %d, want 16384", got)
 	}
 	u.truncated = true
-	blocks := sendAdvised(t, New(), advisorTurn("v/glm-5.1", "group/advisor"), false)
+	blocks := sendAdvised(t, serverOf(t), advisorTurn("v/glm-5.1", "group/advisor"), false)
 	if got := blockTypes(blocks); got != "text,server_tool_use,advisor_tool_result,text" {
 		t.Fatalf("blocks %s: %v", got, blocks)
 	}
@@ -349,7 +349,7 @@ func TestAdvisorHistoryGoesBackAsACall(t *testing.T) {
 	if !strings.Contains(body, "srvtoolu_abc") {
 		t.Fatal("fixture not changed")
 	}
-	sendAdvised(t, New(), body, true)
+	sendAdvised(t, serverOf(t), body, true)
 	u.mu.Lock()
 	sent := u.exec[0]
 	u.mu.Unlock()
@@ -380,7 +380,7 @@ func TestAdvisorHistoryGoesBackAsACall(t *testing.T) {
 func TestAdvisorFailureIsAnErrorCode(t *testing.T) {
 	u := advisedSetup(t)
 	u.fail = 429
-	blocks := sendAdvised(t, New(), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
+	blocks := sendAdvised(t, serverOf(t), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
 	if got := blockTypes(blocks); got != "text,server_tool_use,advisor_tool_result,text" {
 		t.Fatalf("blocks %s: %v", got, blocks)
 	}
@@ -401,7 +401,7 @@ func TestAdvisorFailureIsLogged(t *testing.T) {
 	u := advisedSetup(t)
 	u.fail = 503
 	l := catchLog(t)
-	blocks := sendAdvised(t, New(), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
+	blocks := sendAdvised(t, serverOf(t), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
 	content, _ := blocks[2]["content"].(map[string]any)
 	if content["error_code"] != "overloaded" {
 		t.Fatalf("error_code %v", content)
@@ -419,7 +419,7 @@ func TestAdvisorFailureIsLogged(t *testing.T) {
 	u.mu.Lock()
 	u.fail, u.empty = 0, true
 	u.mu.Unlock()
-	blocks = sendAdvised(t, New(), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
+	blocks = sendAdvised(t, serverOf(t), advisorTurn("v/glm-5.1", "adv/adv-pro"), false)
 	content, _ = blocks[2]["content"].(map[string]any)
 	if content["error_code"] != "unavailable" {
 		t.Fatalf("error_code %v", content)
@@ -552,7 +552,7 @@ func TestAdvisorDesktopAliasServed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	// Alias with :high[1m] suffix resolves to the served advisor model.
 	blocks := sendAdvised(t, s, advisorTurn(execAlias, advAlias+":high[1m]"), false)
 	if got := blockTypes(blocks); got != "text,server_tool_use,advisor_tool_result,text" {
@@ -598,7 +598,7 @@ func TestAdvisorDesktopAliasServed(t *testing.T) {
 // carried none, so its route and row had no session.
 func TestAdvisorCallInItsRequestsSession(t *testing.T) {
 	advisedSetup(t)
-	s := New()
+	s := serverOf(t)
 	const session = "5b0c2f9e-7f1a-4c3e-9d2b-8a6e4f1c0d37"
 	body := strings.Replace(advisorTurn("v/glm-5.1", "adv/adv-pro"), `"stream":true`, `"stream":false`, 1)
 	req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(body))

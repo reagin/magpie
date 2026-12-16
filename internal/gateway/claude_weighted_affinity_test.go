@@ -32,7 +32,7 @@ func TestClaudeWeightedConversationKeepsItsAccount(t *testing.T) {
 	if err := provider.SetAccountWeight("claude", "b@example.com", 3); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	h := s.Handler()
 	send := func(session, msgs string) (string, *Affinity) {

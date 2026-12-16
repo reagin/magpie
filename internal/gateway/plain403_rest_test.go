@@ -88,7 +88,7 @@ func TestPlain403OnTwoMatesRestsNeither(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, forbid, x.also...)
-			s := New()
+			s := serverOf(t)
 			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 			if code != x.code {
 				t.Fatalf("status %d: %s; tried %v", code, body, tried)

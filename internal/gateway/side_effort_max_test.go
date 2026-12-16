@@ -49,7 +49,7 @@ func TestSideMaxReachesCodex(t *testing.T) {
 	if lv := ModelEfforts("codex/gpt-6-luna"); !slices.Contains(lv, "max") {
 		t.Fatalf("gpt-6-luna's levels %q, which the row offers", lv)
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	ask := func(body []byte) gjson.Result {
 		t.Helper()

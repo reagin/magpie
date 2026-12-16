@@ -66,7 +66,7 @@ func TestRuleNamingARotateGroupKeepsItsTurns(t *testing.T) {
 		Rules: []provider.Rule{{Use: "group/rot", Tokens: 1}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	served := ""
 	for i := range 6 {
 		_, body := postAs(t, s, fmt.Sprintf("via-%d", i), `{"model":"group/outer","messages":[{"role":"user","content":"please reply ok to this routing probe message"}]}`)

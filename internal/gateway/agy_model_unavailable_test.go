@@ -67,7 +67,7 @@ func TestAgyModelUnavailableHandsOnAndRestsOnlyTheModel(t *testing.T) {
 				}
 				model = "group/g"
 			}
-			s := New()
+			s := serverOf(t)
 			send := func(model string) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)))

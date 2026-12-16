@@ -19,7 +19,7 @@ import (
 // between starts over, and a Codex account keeps its minute.
 func TestPluginCreditsRefusedAgainRestsTillTheWindow(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	old, oldStale, oldOut := allowances, staleAllowance, codexMayBeUsedUp
 	t.Cleanup(func() { allowances, staleAllowance, codexMayBeUsedUp = old, oldStale, oldOut })
 	staleAllowance = func(string, string) {} // nothing is read again here

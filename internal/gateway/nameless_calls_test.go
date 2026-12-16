@@ -198,7 +198,7 @@ func TestNamelessCallTranslatedBothWays(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "cc", Name: "CC", Key: "k", Responses: vendor.URL + "/v1", Models: []string{"m"}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	ask := strings.Replace(namelessAsk, `"model":"m"`, `"model":"cc/m","stream":true`, 1)
 	res, err := http.Post(srv.URL+"/v1/messages", "application/json", strings.NewReader(ask))
@@ -251,7 +251,7 @@ func TestNamelessCallNeverReachesClient(t *testing.T) {
 					if err := provider.Save(p); err != nil {
 						t.Fatal(err)
 					}
-					srv := httptest.NewServer(New().Handler())
+					srv := httptest.NewServer(serverOf(t).Handler())
 					t.Cleanup(srv.Close)
 					var ask string
 					switch client {
@@ -342,7 +342,7 @@ func TestNamelessCallMessagesRelay(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "cc", Name: "CC", Key: "k", Anthropic: vendor.URL, Models: []string{"m"}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(srv.Close)
 	ask := strings.Replace(namelessAsk, `"model":"m"`, `"model":"cc/m","stream":true`, 1)
 	res, err := http.Post(srv.URL+"/v1/messages", "application/json", strings.NewReader(ask))

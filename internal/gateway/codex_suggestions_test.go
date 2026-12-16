@@ -47,7 +47,7 @@ func TestCodexSuggestionsMoved(t *testing.T) {
 			if err := provider.SetCodexSuggestionsModel("fake/m2"); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if rec := codexSuggests(t, s, TokenFor("codex"), tc.model, tc.source); rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}
@@ -89,7 +89,7 @@ func TestCodexSuggestionsLeft(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			if rec := codexSuggests(t, s, tc.key, "fake/m1", "ambient_suggestions"); rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}
@@ -112,7 +112,7 @@ func TestCodexSuggestionsMovedOffChatGPT(t *testing.T) {
 	if err := provider.SetCodexSuggestionsModel("fake/m2"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":true,"input":"suggest prompts"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")

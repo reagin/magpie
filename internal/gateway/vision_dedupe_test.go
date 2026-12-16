@@ -74,7 +74,7 @@ func gateEyed(t *testing.T) (*Server, *gatedEye) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), u
+	return serverOf(t), u
 }
 
 // arrive waits for n descriptions to be asked for.

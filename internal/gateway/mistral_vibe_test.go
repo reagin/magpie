@@ -61,7 +61,7 @@ func TestMistralVibeKeySaysVibe(t *testing.T) {
 				Preset: "mistral", Chat: up.URL + "/v1", ExtraBody: c.extra}); err != nil {
 				t.Fatal(err)
 			}
-			code, body := postTo(t, New(), c.path, c.body)
+			code, body := postTo(t, serverOf(t), c.path, c.body)
 			if code != 200 || f.calls != 1 {
 				t.Fatalf("%d after %d calls: %s", code, f.calls, body)
 			}

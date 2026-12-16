@@ -61,7 +61,7 @@ func unlistedArgon(t *testing.T, lists map[string]string, refuse func() (int, st
 	}
 	var mu sync.Mutex
 	var asked []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		rec := httptest.NewRecorder()
 		who := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")

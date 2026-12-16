@@ -84,7 +84,7 @@ func TestDrainKeepsTheOneThatTookOver(t *testing.T) {
 				t.Fatal(err)
 			}
 			routes.Forget("dr")
-			s := New()
+			s := serverOf(t)
 			ask := func(n int) string {
 				t.Helper()
 				code, out := postAs(t, s, "", `{"model":"dr/m1","messages":[{"role":"user","content":"ask `+strings.Repeat("x", n)+`"}]}`)
@@ -126,7 +126,7 @@ func TestDrainComesBackAfterARateLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("dl")
-	s := New()
+	s := serverOf(t)
 	ask := func(n int) string {
 		t.Helper()
 		code, out := postAs(t, s, "", `{"model":"dl/m1","messages":[{"role":"user","content":"ask `+strings.Repeat("y", n)+`"}]}`)

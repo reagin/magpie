@@ -84,7 +84,7 @@ func TestUnreachedAccountRestsNotNorHops(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = old })
 
-	s := New()
+	s := serverOf(t)
 	turn := func() (int, string, []string) {
 		t.Helper()
 		mu.Lock()
@@ -230,7 +230,7 @@ func TestUnreachedIsAnAccounts(t *testing.T) {
 	if f := failureOf(acct, 502, []byte(`ChatGPT: Post "https://chatgpt.com/backend-api/codex/responses": proxyconnect tcp: dial tcp 127.0.0.1:7890: connect: connection refused`)); f != failProxy {
 		t.Fatalf("a proxy down read as %q", f)
 	}
-	s := New()
+	s := serverOf(t)
 	s.network.heardNet()
 	if r := s.restAfterMarked(acct, 502, http.Header{}, eof, false); r.By != "off" || r.Until.After(time.Now()) || r.Why != failUnreached {
 		t.Fatalf("an account rests for no reply: %+v", r)

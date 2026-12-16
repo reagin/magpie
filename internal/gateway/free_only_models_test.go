@@ -38,7 +38,7 @@ func TestFreeOnlyAgentsModelList(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", "/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+TokenFor("opencode"))
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			Data []struct{ ID string } `json:"data"`
 		}

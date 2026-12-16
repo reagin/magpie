@@ -25,7 +25,7 @@ export function onAccount(account, ctx) {
   ctx.state.passed = account.ref;
   return {skip: true};
 }`)
-	s := New()
+	s := serverOf(t)
 	code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 200 || !strings.Contains(body, "pong") {
 		t.Fatalf("status %d: %s", code, body)
@@ -60,7 +60,7 @@ func TestOnAccountSkipEveryAccount(t *testing.T) {
 	var tried []string
 	chatgptRefusing(t, &tried, func(w http.ResponseWriter) {})
 	onMiddleware(t, `export function onAccount() { return {skip: true}; }`)
-	code, body := codexAskOn(New(), `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
+	code, body := codexAskOn(serverOf(t), `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 	if code != 404 || !strings.Contains(body, "gpt-5.5's models is ready") {
 		t.Fatalf("status %d: %s", code, body)
 	}

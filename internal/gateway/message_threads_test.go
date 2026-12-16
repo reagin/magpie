@@ -35,7 +35,7 @@ func TestMessageThreadsSentAgainWhole(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"fixture-model"}, Anthropic: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	const create = `{"model":"a/fixture-model","max_tokens":128,"stream":false,"thread":{"type":"create"},` +
 		`"system":"虚构测试规则：保留标记 CTX_MARKER_ALPHA。",` +
 		`"tools":[{"name":"noop","description":"无副作用的虚构工具","input_schema":{"type":"object","properties":{},"additionalProperties":false}}],` +

@@ -194,7 +194,7 @@ func TestInvokeReportedAnthropicPassthrough(t *testing.T) {
 		if stream {
 			s = "true"
 		}
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 			`{"model":"group/g","max_tokens":100,"stream":`+s+`,"messages":[{"role":"user","content":"帮我使用magpie的browser打开谷歌"}],`+invokeAnthropicTools+`}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -323,7 +323,7 @@ func TestInvokeReportedResponsesPassthrough(t *testing.T) {
 		if stream {
 			s = "true"
 		}
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(
 			`{"model":"a/m","stream":`+s+`,"store":false,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"帮我使用magpie的browser打开谷歌"}]}],
 "tools":[{"type":"function","name":"ToolSearch","parameters":{"type":"object"}},{"type":"function","name":"Bash","parameters":{"type":"object"}}]}`)))
 		if rec.Code != 200 {
@@ -466,7 +466,7 @@ func TestInvokeReportedGeminiPassthrough(t *testing.T) {
 		if stream {
 			path = "/v1beta/models/a/m:streamGenerateContent?alt=sse"
 		}
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(
 			`{"contents":[{"role":"user","parts":[{"text":"帮我使用magpie的browser打开谷歌"}]}],`+geminiTools+`}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -573,7 +573,7 @@ func TestInvokeReportedTranslated(t *testing.T) {
 			s = "true"
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 			`{"model":"a/m","max_tokens":100,"stream":`+s+`,"messages":[{"role":"user","content":"hi"}],`+invokeAnthropicTools+`}`)))
 		raw := rec.Body.String()
 		if rec.Code != 200 || strings.Contains(raw, "invoke") || strings.Contains(raw, "Result") || !strings.Contains(raw, `"stop_reason":"tool_use"`) || !strings.Contains(raw, `"name":"ToolSearch"`) {

@@ -45,7 +45,7 @@ func TestKimiGetsReasoningDetailsAsContent(t *testing.T) {
 		Preset: "kimi-code-cn", Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := postTo(t, srv, "/v1/chat/completions", `{"model":"kimi-code-cn/k3","stream":false,"messages":[
         {"role":"user","content":"Is 91 prime?"},
         {"role":"assistant","content":"91 = 7 x 13.","reasoning_details":[{"type":"reasoning.text","text":"Check divisibility by 7: 7*13=91.","format":"unknown","index":0}]},
@@ -69,7 +69,7 @@ func TestKimiGetsReasoningDetailsAsContent(t *testing.T) {
 func TestReasoningDetailsRefusedAtPosition(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: kimiRefuseDetails}
 	setup(t, provider.Chat, f)
-	srv := New()
+	srv := serverOf(t)
 	req := `{"model":"m1","stream":false,"messages":[{"role":"user","content":"Read note.txt."},` +
 		`{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read","arguments":"{}"}}],"reasoning_details":[{"type":"reasoning.text","text":"Let me read it.","format":"unknown","index":0}]},` +
 		`{"role":"tool","tool_call_id":"call_1","content":"secret: magpie"}]}`

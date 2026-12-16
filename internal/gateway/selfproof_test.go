@@ -14,7 +14,7 @@ import (
 func TestInfoProvesItIsThisMagpie(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	ask := func(nonce string) string {
-		srv := httptest.NewServer(New().Handler())
+		srv := httptest.NewServer(serverOf(t).Handler())
 		defer srv.Close()
 		res, err := http.Get(srv.URL + "/?" + SelfParam + "=" + nonce)
 		if err != nil {

@@ -88,7 +88,7 @@ func dshSend(s *Server, model, last string) (int, string) {
 // the Routing page says why the compaction moved.
 func TestDshCompactLeavesRestedProvider(t *testing.T) {
 	asked := dshTwoProviders(t, "deepseek-v4.1-flash", "glm-5.2")
-	s := New()
+	s := serverOf(t)
 	if code, body := dshSend(s, "wb/deepseek-v4.1-flash", "go on"); code != 429 || !strings.Contains(body, "频率限制") {
 		t.Fatalf("WorkBuddy's turn: %d %s", code, body)
 	}

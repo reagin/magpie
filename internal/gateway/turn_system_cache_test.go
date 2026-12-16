@@ -97,7 +97,7 @@ func TestTurnSystemMessageKeepsTheCachedPrefix(t *testing.T) {
 		Models: []string{"claude-opus-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 
 	first := readClaudeCodeCapture(t, "1-turn.json")
 	second := readClaudeCodeCapture(t, "2-turn.json")
@@ -224,7 +224,7 @@ func TestSystemMessagesRefusedKeepTheCachePrefix(t *testing.T) {
 		Models: []string{"claude-sonnet-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway, which learns
+	h := serverOf(t).Handler() // one gateway, which learns
 	post := func(msgs ...string) []byte {
 		t.Helper()
 		body := `{"model":"relay/claude-sonnet-5-5","max_tokens":32,` +

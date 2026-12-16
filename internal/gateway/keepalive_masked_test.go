@@ -83,7 +83,7 @@ func TestQuietCodexStreamKeptAliveThroughReplyWriters(t *testing.T) {
 				t.Cleanup(middleware.Reload)
 			}
 
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(gw.Close)
 			resp, err := http.Post(gw.URL+"/v1/responses", "application/json", strings.NewReader(codexShaped))
 			if err != nil {

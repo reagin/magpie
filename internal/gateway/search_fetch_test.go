@@ -64,7 +64,7 @@ go1.27 download</pre><div hidden>secret</div><noscript>enable js</noscript></bod
 	was := webFetchClient
 	webFetchClient = srv.Client()
 	t.Cleanup(func() { webFetchClient = was })
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	got, isErr := fetchText_(t, h, fetchCall(srv.URL+"/old", ""))
 	want := "URL: " + srv.URL + "/page\nTitle: Go 1.27 notes\n\n" +
@@ -119,7 +119,7 @@ func TestWebFetchOnlyPublic(t *testing.T) {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
 	}
 	t.Cleanup(func() { lookupIP = was })
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, u := range []string{srv.URL + "/", "http://localhost:" + strings.Split(srv.URL, ":")[2] + "/", "http://intranet.test/", "http://169.254.169.254/latest/meta-data/", "http://[::1]/", "http://192.168.1.1/"} {
 		got, isErr := fetchText_(t, h, fetchCall(u, ""))
 		if !isErr || !strings.Contains(got, "private address") {

@@ -284,7 +284,7 @@ func TestMagpieAPISkillMatchesTheHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const here, lan = "127.0.0.1:5000", "192.168.1.9:5000"
 	do := func(method, from, target, body string, hdr ...string) (int, any) {
 		t.Helper()

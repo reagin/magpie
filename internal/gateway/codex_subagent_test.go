@@ -95,7 +95,7 @@ func TestCodexSubagentPutOnTheModelSet(t *testing.T) {
 	if err := provider.SetCodexSubagentModel("codex/gpt-6-astra"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexAsks(s, "gpt-5.5", "collab_spawn", sealedTaskFernet)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "on it") {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -119,7 +119,7 @@ func TestCodexSubagentOnAnotherProviderPutOnTheModelSet(t *testing.T) {
 	if err := provider.SetCodexSubagentModel("codex/gpt-6-astra"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexAsks(s, "third/gpt-6-astra", "collab_spawn", sealedTaskFernet)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "on it") {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -140,7 +140,7 @@ func TestCodexSubagentOnAnotherProviderPutOnTheModelSet(t *testing.T) {
 // subagents, go on the model asked for, the trace saying nothing of it.
 func TestCodexSubagentModelLeavesOtherRequests(t *testing.T) {
 	up := codexSubagentSetup(t)
-	s := New()
+	s := serverOf(t)
 	// none set: a subagent as asked
 	if rec := codexAsks(s, "gpt-5.5", "collab_spawn", sealedTaskFernet); rec.Code != 200 {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -182,7 +182,7 @@ func TestCodexSubagentModelNotServedKeepsTheAsked(t *testing.T) {
 	if err := provider.SetCodexSubagentModel("codex/gpt-9"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexAsks(s, "gpt-5.5", "collab_spawn", sealedTaskFernet)
 	if rec.Code != 200 {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -204,7 +204,7 @@ func TestCodexSubagentModelHeldKeyKeepsTheAsked(t *testing.T) {
 	if err := provider.SetCodexSubagentModel("codex/gpt-6-astra"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held")
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"codex/gpt-5.5"}}); err != nil {
 		t.Fatal(err)

@@ -149,7 +149,7 @@ func TestAnthropicCallIDsSafeBothWays(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "up", Name: "Up", Key: "k", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, stream := range []bool{true, false} {
 		id, next := callAndAnswer(t, s, stream, sent)
 		if !anthropicSafeID.MatchString(id) {
@@ -191,7 +191,7 @@ func TestAnthropicSafeCallIDsUnchanged(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "up", Name: "Up", Key: "k", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, stream := range []bool{true, false} {
 		id, next := callAndAnswer(t, s, stream, sent)
 		calls, answers := chatIDsSent(t, next)

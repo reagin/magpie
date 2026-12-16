@@ -34,7 +34,7 @@ func TestStreamFailureAccounting(t *testing.T) {
 					reply += sse(`event: response.completed` + "\n" + `data: {"type":"response.completed","response":{"id":"r1","model":"m1","status":"completed","usage":{"input_tokens":3,"output_tokens":1}}}`)
 				}
 				setup(t, provider.Responses, &fake{reply: reply})
-				s := New()
+				s := serverOf(t)
 				w := httptest.NewRecorder()
 				s.Handler().ServeHTTP(w, httptest.NewRequest("POST", client.path, strings.NewReader(client.body)))
 				if w.Code != 200 || !strings.Contains(w.Body.String(), "partial text") {
@@ -98,7 +98,7 @@ func TestNativeStreamFailureAccounting(t *testing.T) {
 					reply = strings.TrimRight(reply, "\n")
 				}
 				setup(t, c.proto, &fake{reply: reply})
-				s := New()
+				s := serverOf(t)
 				w := httptest.NewRecorder()
 				s.Handler().ServeHTTP(w, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 				if w.Code != 200 || w.Body.String() != namedAs(reply, "fake/m1") {

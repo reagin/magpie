@@ -27,7 +27,7 @@ func TestMCPProxy(t *testing.T) {
 	fresh(t)
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	call := func(method, body string, hdr ...string) *http.Response {
 		t.Helper()
@@ -127,7 +127,7 @@ func TestMCPProxyStaysHere(t *testing.T) {
 	t.Setenv("MAGPIE_ADDR", "0.0.0.0:3425")
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	r := httptest.NewRequest("POST", "/mcp/neon", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
 	r.RemoteAddr = "192.168.1.9:5000"
 	w := httptest.NewRecorder()
@@ -150,7 +150,7 @@ func TestMCPProxyFromWSLWithLANKey(t *testing.T) {
 	key := access.LANSecret()
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func(auth string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/mcp/neon", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
 		r.RemoteAddr = "172.20.0.5:40000"
@@ -186,7 +186,7 @@ func TestMCPProxyNotForWebPages(t *testing.T) {
 	fresh(t)
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, c := range []struct{ host, origin string }{
 		{"127.0.0.1:3425", "https://evil.example"},
 		{"evil.example:3425", ""},
@@ -218,7 +218,7 @@ func TestMCPProxyKeepsQueryAndHeaders(t *testing.T) {
 	fresh(t)
 	f := mcpauthtest.New(t)
 	mcpauthtest.SignIn(t, "exa", f.URL+"?login")
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	call := func(body string, hdr ...string) {
 		t.Helper()
@@ -264,7 +264,7 @@ func TestMCPProxyRefusedAfterRenewalRunsOut(t *testing.T) {
 	fresh(t)
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	f.RefuseTokens()
 	req, _ := http.NewRequest("POST", gw.URL+"/mcp/neon", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
@@ -309,7 +309,7 @@ func TestMCPProxyFlushesSilentGETStreamHeaders(t *testing.T) {
 			release := func() { once.Do(func() { close(hold) }) }
 			f.HoldGet = hold
 			f.SignIn(t, "neon")
-			gw := httptest.NewServer(lanGuard(New().Handler()))
+			gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 			defer gw.Close()
 			// before gw.Close, which waits for the held stream's handler
 			defer release()

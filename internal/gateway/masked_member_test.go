@@ -112,7 +112,7 @@ func TestMaskedWholeReplyNamesMember(t *testing.T) {
 				RedactActions: map[string]string{"PERSON": "warn", "ID_CARD": "warn", "BIRTHDAY": "warn", "USERNAME": "warn"}}); err != nil {
 				t.Fatal(err)
 			}
-			srv := httptest.NewServer(New().Handler())
+			srv := httptest.NewServer(serverOf(t).Handler())
 			defer srv.Close()
 			req, _ := http.NewRequest("POST", srv.URL+tc.path, strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")

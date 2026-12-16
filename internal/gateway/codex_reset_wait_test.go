@@ -32,7 +32,7 @@ func TestCodexResetWaitsForRenewal(t *testing.T) {
 				t.Fatal(err)
 			}
 			logs := keepLog(t)
-			srv := New()
+			srv := serverOf(t)
 			code, body := resetPost(t, srv)
 			tried, spent := b.seen()
 			if c.spent {
@@ -62,7 +62,7 @@ func TestCodexResetWaitsForRenewal(t *testing.T) {
 				t.Fatal(err)
 			}
 			logs := keepLog(t)
-			code, body := resetPost(t, New())
+			code, body := resetPost(t, serverOf(t))
 			_, spent := b.seen()
 			if c.spent != (spent == "acct-1") || c.spent != (code == 200) {
 				t.Fatalf("%d %s spent %q", code, body, spent)
@@ -83,7 +83,7 @@ func TestCodexResetWaitsForRenewal(t *testing.T) {
 				t.Fatal(err)
 			}
 			logs := keepLog(t)
-			code, body := resetPost(t, New())
+			code, body := resetPost(t, serverOf(t))
 			tried, spent := b.seen()
 			// answered either way: on the reset, or on its credits as with none held
 			if code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" || c.spent != (spent == "acct-1") {

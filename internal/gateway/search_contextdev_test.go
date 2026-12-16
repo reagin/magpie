@@ -66,7 +66,7 @@ func TestContextDevSearchAPI(t *testing.T) {
 		defer mu.Unlock()
 		return asked[len(asked)-1]
 	}
-	s := New()
+	s := serverOf(t)
 	const key = "ctxt_secret_0123456789abcdef"
 	a := provider.SearchAPI{Vendor: "contextdev", Key: key, URL: f.URL}
 

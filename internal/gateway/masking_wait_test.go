@@ -80,7 +80,7 @@ func TestMaskingModelWaitNotCutOffAtMost(t *testing.T) {
 	remove := gwmw.Mask(m)
 	t.Cleanup(remove)
 
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	ctx, cancel := context.WithCancel(context.Background())

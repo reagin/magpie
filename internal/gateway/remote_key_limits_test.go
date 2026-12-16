@@ -28,7 +28,7 @@ func TestRemoteMagpieKeyLimitCards(t *testing.T) {
 	keys, secrets := newCaller(t, "Laptop", "Desk")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 1000})
 	setLimit(t, keys[1].ID, &access.Limit{Period: "week", Tokens: 5000})
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: secrets[0], KeyName: "laptop",
 		Keys: []provider.KeyAccount{{Name: "desk", Key: secrets[1]}}, Chat: gw.URL}); err != nil {
@@ -144,7 +144,7 @@ func TestKeyLimitTellsOnlyTheCaller(t *testing.T) {
 	keys, secrets := newCaller(t, "A", "B")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 1000})
 	setLimit(t, keys[1].ID, &access.Limit{Period: "week", Tokens: 9000})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 	r.Header.Set("Authorization", "Bearer "+secrets[1])
 	w := httptest.NewRecorder()

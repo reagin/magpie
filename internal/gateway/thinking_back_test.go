@@ -93,7 +93,7 @@ func TestThinkingBackLearnedBehindAnotherName(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{ID: "cc", Name: "cc", Members: []string{"plan/gpt-5.5", "myclaude/" + model}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			req := strings.Replace(codexMidLoop, "%s", "group/cc", 1)
 			code, body := postTo(t, srv, "/v1/responses", req)
 			if code != 200 || mine.calls != 2 {
@@ -133,7 +133,7 @@ func TestReasoningBackLearnedBehindAnotherName(t *testing.T) {
 	}}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "relay", Models: []string{"relay-model"}})
-	srv := New()
+	srv := serverOf(t)
 	req := strings.Replace(codexMidLoop, "%s", "relay/relay-model", 1)
 	code, body := postTo(t, srv, "/v1/responses", req)
 	if code != 200 || f.calls != 2 {

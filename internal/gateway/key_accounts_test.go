@@ -27,7 +27,7 @@ import (
 // before no candidate at all. A free key is served as before.
 func TestGatewayKeyAccountsHoldAKey(t *testing.T) {
 	heads := twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held", "Free")
 	setAccounts := func(t *testing.T, id string, as ...string) {
 		t.Helper()
@@ -175,7 +175,7 @@ func TestGatewayKeyAccountsListModels(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-5.5", "gpt-5.4-mini"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held")
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/me@example.com"}}); err != nil {
 		t.Fatal(err)
@@ -269,7 +269,7 @@ func TestGatewayKeyAccountsDrawOnAllowedAccounts(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "codex", Models: []string{"gpt-image-2"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held")
 	setAccounts := func(as ...string) {
 		t.Helper()
@@ -338,7 +338,7 @@ func TestGatewayKeyAccountsCountTokens(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	count := func(path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -412,7 +412,7 @@ func TestGatewayKeyAccountsHoldASideCall(t *testing.T) {
 	r.Header.Set("session_id", "title-thread")
 	r.Header.Set("x-codex-turn-metadata", `{"thread_source":"thread_title","parent_thread_id":"main-chat"}`)
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Fix login bug") {
 		t.Fatalf("the title: %d %s", w.Code, w.Body.String())
 	}
@@ -440,7 +440,7 @@ func TestGatewayKeyAccountsSystemOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, secrets := newCaller(t, "Held")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(secret string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(`{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`))
 		r.Header.Set("Authorization", "Bearer "+secret)
@@ -511,7 +511,7 @@ func TestGatewayKeyAccountsSystemOneOnAKey(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(`{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "bug") {
 		t.Fatalf("the decision: %d %s", w.Code, w.Body.String())
 	}
@@ -543,7 +543,7 @@ func TestGatewayKeyAccountsVideoOnAnAllowedKey(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/videos", strings.NewReader(`{"model":"office/grok-imagine-video","prompt":"a magpie"}`))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	if w.Code != 200 {
 		t.Fatalf("the video: %d %s", w.Code, w.Body.String())
 	}
@@ -580,7 +580,7 @@ func TestGatewayKeyAccountsDrawOnAnAllowedKey(t *testing.T) {
 	r := httptest.NewRequest("POST", "/v1/images/generations", strings.NewReader(`{"model":"art/gpt-image-1","prompt":"a magpie"}`))
 	r.Header.Set("Authorization", "Bearer "+secrets[0])
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "b64_json") {
 		t.Fatalf("the drawing: %d %s", w.Code, w.Body.String())
 	}
@@ -606,7 +606,7 @@ func TestGatewayKeyAccountsOfANamedProvider(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"plan/*", "spare/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	// plan is named: only its key may serve; spare, named nowhere, serves
 	// as it always did
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"spare/m2","messages":[{"role":"user","content":"hi"}]}`))

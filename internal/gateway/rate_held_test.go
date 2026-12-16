@@ -118,7 +118,7 @@ func TestRateLimitedKeysHeldUntilTheirReset(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				ask := func() *httptest.ResponseRecorder {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"lim/m","messages":[{"role":"user","content":"hi"}]}`))
@@ -185,7 +185,7 @@ func TestQueuedRequestRechecksTimedRateLimit(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{ID: "queued", Name: "queued", Routing: provider.Ordered, Members: []string{"lim/limited-model", "lim/sibling"}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			h := s.Handler()
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -297,7 +297,7 @@ func TestGroupSkipsTimedAccountLimit(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			ask := func() *httptest.ResponseRecorder {
 				return askGroup(h, "", "/v1/messages", `{"model":"group/chain","max_tokens":30,"messages":[{"role":"user","content":"hello"}]}`)
 			}
@@ -347,7 +347,7 @@ func TestRateLimitedCodexAccountsHeldUntilTheirReset(t *testing.T) {
 				was := provider.CodexBase
 				provider.CodexBase = srv.URL + "/backend-api/codex"
 				t.Cleanup(func() { provider.CodexBase = was })
-				s := New()
+				s := serverOf(t)
 				ask := func() *httptest.ResponseRecorder {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(oneAccountTurn))

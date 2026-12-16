@@ -116,7 +116,7 @@ func TestVendorKeysMakeVideos(t *testing.T) {
 			if !slices.ContainsFunc(Videomakers(p), func(m catalog.Model) bool { return m.ID == c.model && m.Films }) {
 				t.Fatalf("%s isn't among the video models %v", c.model, Videomakers(p))
 			}
-			s := New()
+			s := serverOf(t)
 			code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", c.ask)
 			if code != 200 || obj["status"] != "queued" || obj["model"] != c.preset+"/"+c.model {
 				t.Fatalf("create: %d %s", code, raw)
@@ -192,7 +192,7 @@ func TestVertexMakesVeoVideos(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"vertex/veo-3.1-fast-generate-001","prompt":"a magpie","seconds":6,"size":"1080x1920","input_reference":"data:image/png;base64,cG5n","generateAudio":false}`)
 	if code != 200 || obj["status"] != "queued" {
 		t.Fatalf("create: %d %s", code, raw)
@@ -323,7 +323,7 @@ func TestGeminiOmniMakesVideosInTheBackground(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"google/gemini-omni-1.2-flash","prompt":"a magpie","seconds":8,"size":"720x1280"}`)
 	if code != 200 || obj["status"] != "queued" {
 		t.Fatalf("create: %d %s", code, raw)

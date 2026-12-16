@@ -51,7 +51,7 @@ func TestGrokGetsNamespacedTools(t *testing.T) {
 	grok.Base = up.URL + "/v1"
 	defer func() { grok.Base = was }()
 
-	s := New()
+	s := serverOf(t)
 	for _, stream := range []bool{true, false} {
 		mu.Lock()
 		sent = nil

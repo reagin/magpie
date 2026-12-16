@@ -34,7 +34,7 @@ func TestRemoteMagpieMovedIsFound(t *testing.T) {
 	}
 	// the key B holds is one of A's gateway keys, which A proves it holds
 	_, secrets := newCaller(t, "B")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	remote := httptest.NewServer(h)
 	t.Cleanup(remote.Close)
 	at := strings.TrimPrefix(remote.URL, "http://")
@@ -78,7 +78,7 @@ func TestRemoteProveAnswersOnlyTheKeysHolder(t *testing.T) {
 	resetAuthThrottle()
 	t.Cleanup(resetAuthThrottle)
 	keys, secrets := newCaller(t, "B")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const nonce = "00112233445566778899aabbccddeeff"
 	here := &net.TCPAddr{IP: net.ParseIP("192.168.1.2"), Port: 3425}
 	ask := func(keyID string, hdr ...string) *httptest.ResponseRecorder {
@@ -149,7 +149,7 @@ func TestRemoteMagpieRetryGoesToTheSavedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, secrets := newCaller(t, "B")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	remote := httptest.NewServer(h)
 	t.Cleanup(remote.Close)
 	id, err := provider.Add(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: secrets[0], Chat: strings.TrimPrefix(remote.URL, "http://")})

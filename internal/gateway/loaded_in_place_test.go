@@ -253,7 +253,7 @@ func TestLoadedToolsThroughTheGateway(t *testing.T) {
 		}
 		return 0, ""
 	}
-	srv := New()
+	srv := serverOf(t)
 	for i := range 2 {
 		if code, out := postTo(t, srv, "/v1/messages", tsRequests[1]); code != 200 {
 			t.Fatalf("try %d: status %d: %s", i, code, out)

@@ -42,7 +42,7 @@ func TestABurstSpreadsOverAccounts(t *testing.T) {
 							t.Fatal(err)
 						}
 						routes.Forget("ag")
-						s := New()
+						s := serverOf(t)
 						if warm {
 							// the reporters' rounds: the same request answered
 							// before, so its conversation is held on an account
@@ -111,7 +111,7 @@ func TestABurstSpreadsOverAGroup(t *testing.T) {
 				if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: members, Routing: routing, Affinity: provider.AffinityTurn}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				var wg sync.WaitGroup
 				for i := range n {
 					wg.Add(1)
@@ -256,7 +256,7 @@ func TestABurstSpreadsOverAPluginsAccounts(t *testing.T) {
 	if err := provider.SetAffinity("factory", provider.AffinityTurn); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Add(1)
@@ -296,7 +296,7 @@ func TestABurstKeepsAKeptConversation(t *testing.T) {
 			if err := provider.SetAffinity("ag", provider.AffinitySession); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			burstPost(t, s, SessionHeader, 0)
 			var first string
 			for k := range h.tried {
@@ -372,7 +372,7 @@ func TestMagpieSessionIsTheConversation(t *testing.T) {
 	if err := provider.SetAffinity("ag", provider.AffinitySession); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 3 {
 		burstPost(t, s, SessionHeader, i)
 	}

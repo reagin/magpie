@@ -58,7 +58,7 @@ func pluginFake(t *testing.T) (*fake, *httptest.Server) {
 
 func pluginTranslate(t *testing.T, f *fake, up *httptest.Server, body string) (int, string, []byte, []byte) {
 	t.Helper()
-	s := New()
+	s := serverOf(t)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 	p := provider.Provider{ID: "fake", Name: "Factory", Key: "k", Models: []string{"m1"},

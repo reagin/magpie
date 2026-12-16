@@ -43,7 +43,7 @@ func TestSearchAPIKeysTakeTurns(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s := New()
+	s := serverOf(t)
 	search := func(keys string) (string, error) {
 		t.Helper()
 		if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "tavily", Key: keys, URL: srv.URL}); err != nil {
@@ -127,7 +127,7 @@ func TestSearchKeyOffAndWhyItRests(t *testing.T) {
 	if err := provider.SwitchSearchKey("tavily", provider.SearchKeyRef("tvly-off"), false); err != nil {
 		t.Fatal(err)
 	}
-	said, _, err := New().apiSearch(context.Background(), "latest go")
+	said, _, err := serverOf(t).apiSearch(context.Background(), "latest go")
 	if err != nil || !strings.Contains(said, "go1.27.1") {
 		t.Fatalf("%q, %v", said, err)
 	}

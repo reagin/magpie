@@ -109,7 +109,7 @@ func TestTranslatedChatRepliesTellSearches(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"m1","type":"message","role":"assistant","model":"fake-claude","content":[{"type":"text","text":"Found."}],"stop_reason":"end_turn","usage":{"input_tokens":20,"output_tokens":5`+extra+`}}`)
 	}))
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	model := pid + "/fake-claude"
 	for _, n := range []int{2, 0} {
 		searches.Store(int32(n))
@@ -175,7 +175,7 @@ func TestPassthroughChatRepliesTellSearches(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"c1","object":"chat.completion","model":"fake-1","choices":[{"index":0,"message":{"role":"assistant","content":"Searched answer."},"finish_reason":"stop"}],"usage":`+usageJSON+`}`)
 	}))
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	model := pid + "/fake-1"
 	for _, c := range []struct {
 		said string

@@ -136,7 +136,7 @@ func TestAgentReadsCacheTokensOnEveryRoute(t *testing.T) {
 					t.Fatal(err)
 				}
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", a.path, strings.NewReader(a.body)))
+				serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", a.path, strings.NewReader(a.body)))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 					t.Fatalf("%d %s", rec.Code, rec.Body)
 				}
@@ -220,7 +220,7 @@ func TestPluginAgentReadsCacheTokens(t *testing.T) {
 				body = `{"model":"factory/` + c.model + `","stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"hi"}]}`
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 				t.Fatalf("%s stream=%v: %d %s", c.model, stream, rec.Code, rec.Body)
 			}

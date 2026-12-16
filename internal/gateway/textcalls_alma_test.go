@@ -56,7 +56,7 @@ func TestDSMLAlmaResponsesThroughGroup(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body(streamed))))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body(streamed))))
 			raw := rec.Body.String()
 			var text string
 			var names, args []string
@@ -152,7 +152,7 @@ func TestDSMLAlmaResponsesPlugin(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "ds", Name: "DeepSeek", Members: []string{pid + "/fake-1"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, model := range []string{pid + "/fake-1", "group/ds"} {
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"`+model+`","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"What is the latest Python?"}]}],`+
 			`"tools":[{"type":"function","name":"web_search","parameters":{"type":"object","properties":{"query":{"type":"string"}}},"strict":false}],"tool_choice":"auto"}`))

@@ -135,7 +135,7 @@ func TestCodeModeExecCatalogReachesResponsesUpstream(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"fake/m1", "fake/m2"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	tool := `{"type":"custom","name":"exec","description":"Discover deferred tools through ALL_TOOLS","format":{"type":"text"}}`
 	for _, lite := range []bool{false, true} {
 		t.Run(fmt.Sprintf("Lite %v", lite), func(t *testing.T) {

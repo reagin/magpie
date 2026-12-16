@@ -72,7 +72,7 @@ func TestPluginAccountLackingTheModelGoesLast(t *testing.T) {
 		t.Fatal("the accounts' lists aren't what the plugin told")
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
 		strings.NewReader(`{"model":"fakeco/fake-resp","stream":false,"input":"hi"}`)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

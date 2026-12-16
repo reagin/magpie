@@ -67,7 +67,7 @@ func TestKeyPlansEachToItsOwnEndpoint(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func(model string) (int, string, []string) {
 		mu.Lock()
 		seen = nil

@@ -107,7 +107,7 @@ func checkCacheSearch(t *testing.T, delta string, hour int) {
 			r.Header.Set("x-api-key", Token)
 			r.RemoteAddr = "127.0.0.1:12345"
 			w := httptest.NewRecorder()
-			lanGuard(New().Handler()).ServeHTTP(w, r)
+			lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 			if w.Code != 200 {
 				t.Fatalf("search reply=%d %s", w.Code, w.Body)
 			}

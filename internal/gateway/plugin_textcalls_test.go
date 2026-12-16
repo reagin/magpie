@@ -25,7 +25,7 @@ func TestPluginTextWrittenCall(t *testing.T) {
 		}
 		io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	model := pid + "/fake-1"
 	tool := `{"type":"function","function":{"name":"bash","parameters":{"type":"object","properties":{"command":{"type":"string"}}}}}`
 

@@ -54,7 +54,7 @@ func TestNativeModelSelection(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			asked := 0
 			s.client.Transport = countTransport(func(r *http.Request) (*http.Response, error) {
 				asked++

@@ -95,7 +95,7 @@ func TestChatPluginMagpieSearchesToldAndLogged(t *testing.T) {
 		io.WriteString(w, `{"id":"c1","object":"chat.completion","model":"fake-1","choices":[{"index":0,"message":{"role":"assistant","content":"Searched answer."},"finish_reason":"stop"}],"usage":`+usageJSON+`}`)
 	}))
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func(path, body string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -284,7 +284,7 @@ func TestAnthropicPluginMagpieSearchesToldAndLogged(t *testing.T) {
 		io.WriteString(w, `{"id":"m1","type":"message","role":"assistant","model":"fake-claude","content":[{"type":"text","text":"Found."}],"stop_reason":"end_turn","usage":{"input_tokens":20,"output_tokens":5,"magpie_searches":2}}`)
 	}))
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func(path, body string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()

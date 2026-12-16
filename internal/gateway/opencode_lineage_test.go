@@ -30,7 +30,7 @@ func TestOpenCodeSubagentIsAChildSession(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var sent []http.Header
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		r.Body.Close()

@@ -39,7 +39,7 @@ func TestCodexAsSent(t *testing.T) {
 		req.Header.Set("originator", "codex_cli_rs")
 		req.Header.Set("X-Codex-Turn-Metadata", `{"turn_id":"t1"}`)
 		req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body)
 		}
@@ -119,7 +119,7 @@ func TestCodexAsSentWebSearch(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/responses", bytes.NewReader(asked))
 		req.Header.Set("User-Agent", "codex_cli_rs/0.162.0 (Mac OS 26.2.0; arm64)")
 		req.Header.Set("originator", "codex_cli_rs")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body)
 		}

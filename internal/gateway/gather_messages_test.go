@@ -94,7 +94,7 @@ func TestRemoteMessagesWholeAcrossQuietProxy(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fixture", Key: "k", Models: []string{"m1"}, Anthropic: vendor.URL}); err != nil {
 		t.Fatal(err)
 	}
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	addr, _ := url.Parse(remote.URL)
 	proxy := httputil.NewSingleHostReverseProxy(addr)
@@ -137,7 +137,7 @@ func TestRemoteMessagesWholeAcrossQuietProxy(t *testing.T) {
 	req.RemoteAddr = "127.0.0.1:51000"
 	req.Header.Set("User-Agent", "claude-cli/2.1.333")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") || !json.Valid(rec.Body.Bytes()) {
 		t.Fatalf("non-streaming client received %d %s %s", rec.Code, rec.Header(), rec.Body)
 	}
@@ -228,7 +228,7 @@ func TestRemoteMessagesWholeErrorInStream(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "office", Preset: provider.RemoteMagpiePreset, Key: "k", Chat: remote.URL, Anthropic: remote.URL, Models: []string{"m1"}, PassErrors: true}); err != nil {
 		t.Fatal(err)
 	}
-	local := httptest.NewServer(New().Handler())
+	local := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(local.Close)
 	res, err := local.Client().Post(local.URL+"/v1/messages", "application/json", strings.NewReader(`{"model":"office/m1","stream":false,"max_tokens":20,"messages":[{"role":"user","content":"hi"}]}`))
 	if err != nil {
@@ -269,7 +269,7 @@ func TestRemoteMessagesWholeOnlyToRemote(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "plain", Key: "k", Models: []string{"m1"}, Anthropic: vendor.URL}); err != nil {
 		t.Fatal(err)
 	}
-	local := httptest.NewServer(New().Handler())
+	local := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(local.Close)
 	for _, stream := range []bool{false, true} {
 		res, err := local.Client().Post(local.URL+"/v1/messages", "application/json", strings.NewReader(fmt.Sprintf(`{"model":"plain/m1","stream":%v,"max_tokens":20,"messages":[{"role":"user","content":"hi"}]}`, stream)))
@@ -340,7 +340,7 @@ func TestRemoteMessagesImmediateRetryAfterCut(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	local := httptest.NewServer(New().Handler())
+	local := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(local.Close)
 	const body = `{"model":"office/m1","stream":false,"max_tokens":50,"tools":[{"name":"Bash","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"go"},{"role":"assistant","content":[{"type":"tool_use","name":"Bash","id":"toolu_previous","input":{"command":"pwd"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_previous","content":"done"}]}]}`
 	send := func() (int, []byte) {

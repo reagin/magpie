@@ -153,7 +153,7 @@ func TestClaudeRunWithinBudgetIsKept(t *testing.T) {
 // again as the budget, and kept up to it.
 func TestClaudeOversizedParkedRunIsLetGo(t *testing.T) {
 	fakeClaudeCalling(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	giveRSS(t, false, 3)
 	kept := askForCall(t, s, context.Background(), "read a file")
@@ -268,7 +268,7 @@ func TestHungRSSHoldsNoTurn(t *testing.T) {
 func TestHungRSSHoldsNoParkedTurn(t *testing.T) {
 	hangRSS(t)
 	fakeClaudeCalling(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	var pid int
 	returnsWithin(t, "a turn that calls tools with its run's memory unread", 20*time.Second, func() {

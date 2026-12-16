@@ -108,7 +108,7 @@ func TestProviderProxy(t *testing.T) {
 		t.Fatalf("c follows the global proxy, not %q", pc.Proxy)
 	}
 
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: netproxy.Dispatch(transport())}
 	check := func(what string, got *seen, want string, others ...*seen) {
 		t.Helper()

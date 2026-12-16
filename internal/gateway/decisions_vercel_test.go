@@ -57,7 +57,7 @@ func TestVercelDecisionsForward(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"typesafe-ai/jev", "nace-ai/drex-max-v1.2"} {
 		t.Run(model, func(t *testing.T) {
 			code, raw := postJSON(t, s, "/v1/decisions", vercelDecisionRequest("vercel/"+model))
@@ -126,7 +126,7 @@ func TestVercelDecisionsSystemOne(t *testing.T) {
 	if err := catalog.SaveLive(p.ID, p.Chat, []catalog.Model{{ID: model, Decides: true}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"` + model + `","state":"The order was refunded.","questions":{"refunded":{"type":"noul","instructions":"Was the order refunded?"}}}`
 	got, err := s.postDecideSent(context.Background(), p, model, []byte(body))
 	if err != nil || got.status != http.StatusOK {

@@ -75,7 +75,7 @@ func TestNestedGroupsShareTheClassifierWait(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	t0 := time.Now()
 	code, body := postAs(t, s, "nest1", `{"model":"group/outer","messages":[{"role":"user","content":"fix this crash"}]}`)
 	took := time.Since(t0)
@@ -141,7 +141,7 @@ func TestDecisionKeyCutShortIsNotRested(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "jw", Name: "JW", Key: "w1", Keys: []provider.KeyAccount{{Key: "w2"}}, Decide: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	_, err := s.askClassifierIn(50*time.Millisecond, access.Identity{}, "jw/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this")
 	if err == nil || !strings.Contains(err.Error(), "left of the request's classifier wait") {
 		t.Fatalf("cut short: %v", err)

@@ -51,7 +51,7 @@ func TestTrafficCountsWhatRowsCount(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if got := s.Traffic(); got != (Traffic{}) {
 				t.Fatalf("a new gateway has counted %+v", got)
 			}
@@ -103,7 +103,7 @@ func TestTrafficCountsAStreamAsItFlows(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "b", Name: "B", Key: "k", Models: []string{"m"}, Chat: vendor.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -146,7 +146,7 @@ func TestTrafficCountsWhatTheSocketSent(t *testing.T) {
 			f := tc.f
 			f.frames = keptReply(f)
 			chatgpt(t, f.ServeHTTP)
-			s := New()
+			s := serverOf(t)
 			start := time.Now()
 			big := strings.Replace(userPing, "ping", strings.Repeat("x", 50_000), 1)
 			for _, body := range []string{

@@ -40,7 +40,7 @@ func TestWeightedGroupGivesALowGroupItsShare(t *testing.T) {
 		Weights: map[string]int{"group/sb": 4, "xai/gpt-5.5": 1}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 20 {
 		// a new conversation each: nothing is kept for affinity
 		body := fmt.Sprintf(`{"model":"group/pa","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi %d"}]}]}`, i)

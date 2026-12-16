@@ -86,7 +86,7 @@ func TestOfflineRestsNobody(t *testing.T) {
 		if err := provider.SaveGroup(provider.Group{Name: "Pair", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 			t.Fatal(err)
 		}
-		return New()
+		return serverOf(t)
 	}
 	ask := func(t *testing.T, s *Server) (int, string, *Route) {
 		t.Helper()

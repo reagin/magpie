@@ -40,7 +40,7 @@ func TestCodexOwnCompactFailureIsSaid(t *testing.T) {
 			})
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", codex.Path+path, strings.NewReader(`{"model":"gpt-6-sol","stream":true,"input":[{"type":"message","role":"user","content":"remember this"},{"type":"compaction_trigger"}]}`))
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			msg := codexErrorMessage(rec.Body.String())
 			if rec.Code != http.StatusBadGateway || !strings.Contains(msg, "502") || !strings.Contains(msg, "gpt-6-sol") {
 				t.Errorf("%s %q: %d %q", path, b, rec.Code, rec.Body)
@@ -65,7 +65,7 @@ func TestCodexOwnCompactErrorAsSaid(t *testing.T) {
 	})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses/compact", strings.NewReader(`{"model":"gpt-6-sol","input":[{"type":"message","role":"user","content":"hi"}]}`))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway || rec.Body.String() != said {
 		t.Errorf("%d %q", rec.Code, rec.Body)
 	}

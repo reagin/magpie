@@ -141,7 +141,7 @@ func quietGroup(t *testing.T) (thinks, quiet *quietUp, reset func(fail int)) {
 func TestGroupNonThinkingMemberNoEffort(t *testing.T) {
 	fresh(t)
 	thinks, quiet, reset := quietGroup(t)
-	s := New()
+	s := serverOf(t)
 	ask := func(extra string) (string, Route) {
 		t.Helper()
 		code, out := postAs(t, s, "s1", `{"model":"group/mix"`+extra+`,"messages":[{"role":"user","content":"hi"}]}`)
@@ -239,7 +239,7 @@ func TestGroupNonThinkingMemberNoEffort(t *testing.T) {
 func TestGroupQuietMemberGeminiThinking(t *testing.T) {
 	fresh(t)
 	thinks, quiet, reset := quietGroup(t)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	gemini := func(group, config string) string {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/v1beta/models/group/"+group+":generateContent",

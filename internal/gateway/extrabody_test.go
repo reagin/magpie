@@ -35,7 +35,7 @@ func postWith(t *testing.T, path, body string, head map[string]string) (int, str
 	for k, v := range head {
 		req.Header.Set(k, v)
 	}
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()
 }
 

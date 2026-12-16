@@ -75,7 +75,7 @@ func TestForeignCompactionToGrok(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "grok1", Name: "Grok (SuperGrok)", Key: "k", Models: []string{"grok-4"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	user := func(text string) string {
 		return `{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}`
 	}
@@ -129,7 +129,7 @@ func TestForeignContextCompactionToGrok(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "grok1", Name: "Grok (SuperGrok)", Key: "k", Models: []string{"grok-4"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	user := func(text string) string {
 		return `{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}`
 	}
@@ -187,7 +187,7 @@ func TestForeignContextCompactionMovesToAnotherAccount(t *testing.T) {
 				if on.model == "group/g" {
 					refusalGroup(t, "codex/gpt-5.5")
 				}
-				s := New()
+				s := serverOf(t)
 				compaction := `{"type":"context_compaction","id":"cc_1","encrypted_content":"gAAAA-acct-1-x1"}`
 				turn := []string{codexUser("上海天气怎么样"), compaction, replayedTurn("acct-1", "1"), codexUser("明天呢")}
 				if code, body := askThread(s, on.path, on.model, "acct-1", turn...); code != 200 || !strings.Contains(body, "from acct-1") {

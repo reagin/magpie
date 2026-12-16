@@ -28,7 +28,7 @@ func restKept(key string) bool {
 // a lifted rest spends the account's next request.
 func TestUnrestAskedFromThisComputerAlone(t *testing.T) {
 	fresh(t)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	const key = "agy-cli@a@example.com"
 	ask := func(edit func(r *http.Request)) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
@@ -70,7 +70,7 @@ func TestUnrestAskedFromThisComputerAlone(t *testing.T) {
 // why when it can't, never a bare "nothing to lift".
 func TestOwnerUnrestReachesTheServingMagpie(t *testing.T) {
 	fresh(t)
-	srv := httptest.NewServer(New().Handler())
+	srv := httptest.NewServer(serverOf(t).Handler())
 	defer srv.Close()
 	t.Setenv("MAGPIE_ADDR", strings.TrimPrefix(srv.URL, "http://"))
 

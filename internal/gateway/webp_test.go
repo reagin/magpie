@@ -43,7 +43,7 @@ func TestWebPRefusalHealed(t *testing.T) {
 		return 0, ""
 	}
 	setup(t, provider.Anthropic, f)
-	srv := New()
+	srv := serverOf(t)
 	ask := `{"model":"m1","max_tokens":32,"messages":[{"role":"user","content":[` +
 		`{"type":"image","source":{"type":"base64","media_type":"image/webp","data":"` + webpShot + `"}},` +
 		`{"type":"text","text":"这是什么"}]}]}`

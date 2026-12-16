@@ -57,7 +57,7 @@ func TestClinePassTryKeepsWhatWasAsked(t *testing.T) {
 				if path == "/v1/responses" {
 					body = `{"model":"clinepass/` + model + `","stream":true,"input":"hi"}`
 				}
-				s := New()
+				s := serverOf(t)
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 				if rec.Code != 200 {
@@ -111,7 +111,7 @@ func TestClinePassFallbacksConfigIsTheModelAsked(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"clinepass/`+c.model+`","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 			if rec.Code != 200 {

@@ -69,7 +69,7 @@ func TestLoomyPluginDraws(t *testing.T) {
 	if want := []string{"Hy-Image-3.5-preview", "doubao-seedream-5-lite", "qwen-image-3.0-pro"}; !slices.Equal(drawers, want) {
 		t.Fatalf("drawers %v, want %v", drawers, want)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"`+pid+`/Hy-Image-3.5-preview","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)

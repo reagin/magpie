@@ -48,7 +48,7 @@ func TestAuthThrottleBurstThenRefills(t *testing.T) {
 func TestAuthThrottleSparesValidAndLocal(t *testing.T) {
 	fresh(t) // resets the bucket
 	t.Setenv("MAGPIE_ADDR", "")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	_, secrets := newCaller(t, "LAN client")
 	key := secrets[0]
 
@@ -114,7 +114,7 @@ func TestAuthThrottleSparesValidAndLocal(t *testing.T) {
 func TestAuthThrottleKeepsFirstRefusalHelpful(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	newCaller(t, "LAN client")
 	r := httptest.NewRequest("GET", "/v1/magpie/quotas", nil)
 	r.RemoteAddr = "10.0.0.7:5000"

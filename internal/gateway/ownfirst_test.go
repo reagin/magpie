@@ -57,7 +57,7 @@ func postCodex(s *Server, model string) *httptest.ResponseRecorder {
 // on or off.
 func TestBareNameGoesToTheAgentsOwnSubscription(t *testing.T) {
 	codexTried, relayHits := ownFirstHome(t)
-	s := New()
+	s := serverOf(t)
 	for _, on := range []bool{true, false} {
 		if err := provider.SetAutoGroups(on); err != nil {
 			t.Fatal(err)
@@ -82,7 +82,7 @@ func TestBareNameGoesToTheAgentsOwnSubscription(t *testing.T) {
 // rather than sent to the first of them. Named by its provider, it goes.
 func TestBareNameOnSeveralVendorsRefusedWhileGroupsOff(t *testing.T) {
 	_, relayHits := ownFirstHome(t)
-	s := New()
+	s := serverOf(t)
 	if err := provider.SetAutoGroups(false); err != nil {
 		t.Fatal(err)
 	}

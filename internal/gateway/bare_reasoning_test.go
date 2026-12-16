@@ -148,7 +148,7 @@ func TestBareReasoningLeftOutWhereRefused(t *testing.T) {
 			fresh(t)
 			u := &relayUpstream{refuse: true}
 			saveRelay(t, u)
-			s := New()
+			s := serverOf(t)
 			rec := codexPostTo(s, tc.body)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "SUMMARY") && !strings.Contains(rec.Body.String(), "U1VNTUFSWQ") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -194,7 +194,7 @@ func TestRelayRefusedReasoningItemReadAsUnreadable(t *testing.T) {
 			fresh(t)
 			u := &relayUpstream{expired: true}
 			saveRelay(t, u)
-			s := New()
+			s := serverOf(t)
 			rec := codexPostTo(s, tc.body)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "SUMMARY") && !strings.Contains(rec.Body.String(), "U1VNTUFSWQ") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -234,7 +234,7 @@ func TestBareReasoningKeptWhereTaken(t *testing.T) {
 			fresh(t)
 			u := &relayUpstream{}
 			saveRelay(t, u)
-			rec := codexPostTo(New(), tc.body)
+			rec := codexPostTo(serverOf(t), tc.body)
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -260,7 +260,7 @@ func TestBareReasoningKeptOverAnotherRefusal(t *testing.T) {
 	u := &relayUpstream{status: http.StatusBadRequest,
 		errMsg: `{"error":{"message":"Invalid value for 'reasoning.effort'","type":"invalid_request_error","param":"reasoning.effort","code":null}}`}
 	saveRelay(t, u)
-	rec := codexPostTo(New(), bareRequests("relay/gpt-5.4")[1].body)
+	rec := codexPostTo(serverOf(t), bareRequests("relay/gpt-5.4")[1].body)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

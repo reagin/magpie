@@ -229,7 +229,7 @@ func TestRefusedFormatToldInWords(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "ds", Name: "DS", Key: "k", Chat: srv.URL + "/v1", Models: []string{"deepseek-chat"}}); err != nil {
 				t.Fatal(err)
 			}
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			for i := range 2 {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(strings.Replace(sdkResponsesParse, "%s", "ds/deepseek-chat", 1))))

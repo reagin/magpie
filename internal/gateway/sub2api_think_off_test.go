@@ -33,7 +33,7 @@ func TestSub2APIThinkingOffRefused(t *testing.T) {
 		return 0, ""
 	}
 	setup(t, provider.Anthropic, f)
-	srv := New()
+	srv := serverOf(t)
 	for turn, want := range [][]string{{"disabled", ""}, {""}} {
 		sent = nil
 		code, body := postTo(t, srv, "/v1/messages", autoModeAsk("m1"))

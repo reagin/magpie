@@ -125,7 +125,7 @@ func senseTimeGroup(t *testing.T, status int, ctype, body string) (*Server, *ato
 	if err := provider.SaveGroup(provider.Group{Name: "China", Members: []string{"raccoon/sn-glm-5-3", "other/glm-5-3"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), &raccoon, &other
+	return serverOf(t), &raccoon, &other
 }
 
 // senseTimeAsks are the same turn asked of the group by each client

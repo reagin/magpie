@@ -49,7 +49,7 @@ func toolsAre(t *testing.T, n int) {
 func TestOwnMCPNoneWhenNothingIsOn(t *testing.T) {
 	fresh(t)
 	toolsAre(t, 0)
-	if got := ownMCPNames(t, New()); len(got) != 0 {
+	if got := ownMCPNames(t, serverOf(t)); len(got) != 0 {
 		t.Fatalf("listed %v", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestOwnMCPListsSearchWhileOn(t *testing.T) {
 	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if got := ownMCPNames(t, s); got["magpie-web-search"] != mcpserver.SearchPath {
 		t.Fatalf("search on: %v", got)
 	}
@@ -105,7 +105,7 @@ func TestOwnMCPListsSearchWhileOn(t *testing.T) {
 // plugin that is on gives a tool.
 func TestOwnMCPListsPluginToolsWhileOn(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	toolsAre(t, 2)
 	if got := ownMCPNames(t, s); got["magpie-tools"] != mcpserver.ToolsPath {
 		t.Fatalf("tools on: %v", got)
@@ -167,7 +167,7 @@ func TestOwnMCPListsSignedInServers(t *testing.T) {
 	f := mcpauthtest.New(t)
 	f.SignIn(t, "neon")
 	token, _ := mcpauth.Token(t.Context(), "neon")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	list := func(hdr ...string) (string, []mcpserver.SignedInMCP) {
 		t.Helper()
 		r := httptest.NewRequest("GET", mcpserver.OwnPath, nil)
@@ -238,7 +238,7 @@ func TestOwnToolsListedOnlyWhileAModelCan(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	if got := names(h, mcpPost); got != fetchMCPTool {
 		t.Fatalf("web search with nothing that searches lists %q", got)
 	}

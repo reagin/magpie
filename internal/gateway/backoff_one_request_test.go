@@ -40,7 +40,7 @@ func TestOneRequestDoesNotClimbTheBackoff(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, x.refuse, "acct-2", "acct-3")
-			s := New()
+			s := serverOf(t)
 			codexAskOn(s, `{"model":"gpt-6-astra","stream":true,"input":"ping"}`)
 			if len(tried) <= 3 {
 				t.Fatalf("each account asked once only (%v): the request's own retries aren't what this tests", tried)

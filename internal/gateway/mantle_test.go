@@ -117,7 +117,7 @@ func TestBedrockMantleRoutes(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler() // one gateway: what it learns is kept between requests
+	h := serverOf(t).Handler() // one gateway: what it learns is kept between requests
 	ask := func(path, body string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

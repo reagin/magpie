@@ -59,7 +59,7 @@ func TestFailedRequestKeepsWhatTheVendorSaid(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			body := `{"model":"fake/sol","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.endpoint, strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.endpoint, strings.NewReader(body)))
 			if rec.Code != 429 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -91,7 +91,7 @@ func TestAnsweredRequestKeepsItsIDAndEndpoint(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set(SessionHeader, "magpie-override")
 	req.Header.Set("X-Session-Id", "client-session")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -110,7 +110,7 @@ func TestTurnedAwayRequestIsLogged(t *testing.T) {
 	fresh(t)
 	rec := httptest.NewRecorder()
 	body := `{"model":"nothing/here","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 404 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -136,7 +136,7 @@ done
 `
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	for _, stream := range []string{"true", "false"} {
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":` + stream + `,"messages":[{"role":"user","content":"ping"}]}`
@@ -180,7 +180,7 @@ done
 `
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	for _, stream := range []string{"true", "false"} {
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":` + stream + `,"messages":[{"role":"user","content":"ping"}]}`

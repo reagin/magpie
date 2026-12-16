@@ -33,7 +33,7 @@ func TestOptionalFieldValueErrorNotRetried(t *testing.T) {
 					return 0, ""
 				}
 				setup(t, proto, f)
-				srv := New()
+				srv := serverOf(t)
 				path, body := optionalFieldAsk(proto)
 				code, reply := postTo(t, srv, path, string(fastjson.WithFields([]byte(body), map[string]any{tt.field: json.RawMessage(tt.invalid)})))
 				if code != tt.status || f.calls != 1 {
@@ -81,7 +81,7 @@ func TestOptionalFieldUnsupportedRetried(t *testing.T) {
 					return 0, ""
 				}
 				setup(t, proto, f)
-				srv := New()
+				srv := serverOf(t)
 				path, body := optionalFieldAsk(proto)
 				request := string(fastjson.WithFields([]byte(body), map[string]any{"store": false, "metadata": map[string]string{"session": "synthetic"}}))
 				for turn, want := range []int{2, 1} {
@@ -122,7 +122,7 @@ func TestOptionalFieldMixedValidation(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, proto, f)
-			srv := New()
+			srv := serverOf(t)
 			path, body := optionalFieldAsk(proto)
 			for turn, tt := range []struct {
 				metadata      any
@@ -270,7 +270,7 @@ func TestPromptCacheOptionsRefusedRetried(t *testing.T) {
 		return 0, ""
 	}
 	setup(t, provider.Responses, f)
-	srv := New()
+	srv := serverOf(t)
 	path, body := optionalFieldAsk(provider.Responses)
 	request := string(fastjson.WithFields([]byte(body), map[string]any{"prompt_cache_options": map[string]string{"mode": "explicit"}, "prompt_cache_key": "k1"}))
 	for turn, want := range []int{2, 1} {
@@ -302,7 +302,7 @@ func TestServiceTierRefusedForTheValueRetried(t *testing.T) {
 		return 0, ""
 	}
 	setup(t, provider.Responses, f)
-	srv := New()
+	srv := serverOf(t)
 	path, body := optionalFieldAsk(provider.Responses)
 	request := string(fastjson.WithFields([]byte(body), map[string]any{"service_tier": "priority", "metadata": map[string]string{"session": "synthetic"}}))
 	for turn, want := range []int{2, 1} {

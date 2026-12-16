@@ -76,7 +76,7 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler()) // as the real server has it
+	h := lanGuard(serverOf(t).Handler()) // as the real server has it
 	const here = "127.0.0.1:50000"
 
 	init := readMCP(t, mcpPost(h, here, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"cursor","version":"1"}}}`))
@@ -134,7 +134,7 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 // to set a search up, rather than failing the request.
 func TestSearchMCPWithNoSearcher(t *testing.T) {
 	fresh(t)
-	m := readMCP(t, mcpPost(lanGuard(New().Handler()), "127.0.0.1:50000", mcpSearchCall))
+	m := readMCP(t, mcpPost(lanGuard(serverOf(t).Handler()), "127.0.0.1:50000", mcpSearchCall))
 	if !m.Result.IsError || len(m.Result.Content) != 1 || !strings.Contains(m.Result.Content[0].Text, "Extensions → MCP → Built-in tools → Web search") {
 		t.Fatalf("%+v", m)
 	}
@@ -152,7 +152,7 @@ func TestSearchMCPGuarded(t *testing.T) {
 	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const there = "192.0.2.7:4000"
 	if w := mcpPost(h, there, mcpSearchCall); w.Code != http.StatusForbidden {
 		t.Fatalf("not shared: %d %s", w.Code, w.Body.String())
@@ -205,7 +205,7 @@ func TestSearchMCPHeldToKeyLimit(t *testing.T) {
 	}
 	keys, secrets := newCaller(t, "Capped")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for range 2 {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(chatReq))
 		r.RemoteAddr = "127.0.0.1:5000"
@@ -243,7 +243,7 @@ func TestSearchMCPRoutedAsTheAgentsCall(t *testing.T) {
 	st := settings.Load()
 	st.Searcher = ""
 	settings.Save(st)
-	s := New()
+	s := serverOf(t)
 	m := readMCP(t, mcpPost(lanGuard(s.Handler()), "127.0.0.1:5000", mcpSearchCall, "User-Agent", "claude-code/2.1.0"))
 	if m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "22/17℃") || !strings.Contains(m.Result.Content[0].Text, "https://www.weather.com.cn/") {
 		t.Fatalf("%+v", m)

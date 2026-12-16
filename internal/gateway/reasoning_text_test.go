@@ -106,7 +106,7 @@ func TestReasoningTextLeftOutWhereRefused(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "medium", Name: "Medium", Members: []string{"ar/gpt-6-luna"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexPostTo(s, deepseekTurn("group/medium"))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") && !strings.Contains(rec.Body.String(), "RE9ORQ") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -142,7 +142,7 @@ func TestReasoningTextKeptWhereTaken(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ar", Name: "AgentRouter", Key: "k", Models: []string{"gpt-6-luna"}, Responses: srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	rec := codexPostTo(New(), deepseekTurn("ar/gpt-6-luna"))
+	rec := codexPostTo(serverOf(t), deepseekTurn("ar/gpt-6-luna"))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -180,7 +180,7 @@ func TestReasoningTextNotSentToCodexAccount(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(deepseekTurn("group/medium")))
 	req.Header.Set("session_id", "thread-1411")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -314,7 +314,7 @@ func TestForeignReasoningNeverReachesOpenAI(t *testing.T) {
 				req.Header.Set("chatgpt-account-id", "acct-1")
 			}
 			req.Header.Set("session_id", "thread-jue")
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 || strings.Contains(rec.Body.String(), "array too long") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

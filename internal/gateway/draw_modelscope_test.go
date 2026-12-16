@@ -116,7 +116,7 @@ func modelScoped(t *testing.T) (*Server, *modelScope) {
 	if err := provider.Save(provider.Provider{ID: "ms", Name: "ModelScope", Chat: up.URL + "/v1", Key: "key", Models: []string{"Qwen/Qwen-Image-2.1"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), m
+	return serverOf(t), m
 }
 
 type urlAnswer struct {
@@ -228,7 +228,7 @@ func TestImagesAPINoImageSaysWhy(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "art", Name: "Art", Chat: up.URL + "/v1", Key: "key", Models: []string{"gpt-image-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"art/gpt-image-1","prompt":"a cat"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"art/gpt-image-1","prompt":"a cat"}`)
 	if code != 502 || !strings.Contains(raw, "model not supported for images") {
 		t.Fatalf("%d %s", code, raw)
 	}

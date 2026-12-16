@@ -118,7 +118,7 @@ func TestVideoGroupMovesOnToTheNextMember(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "reels", Name: "reels", Members: []string{"reel-a/vid-1", "studio/vid-1"}, Routing: "order"}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"group/reels","prompt":"a cat on a fence","seconds":4}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || !strings.HasPrefix(id, "video_studio.") || obj["model"] != "studio/vid-1" {

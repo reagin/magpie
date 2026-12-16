@@ -79,7 +79,7 @@ func TestNativeArkRoute(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "other", Name: "Other", Chat: up.URL + "/v1", Key: "key2", Models: []string{"m"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := arkNativeMux(New())
+	h := arkNativeMux(serverOf(t))
 	free := access.Identity{KeyID: "desk", KeyName: "Desk"}
 
 	rec := arkNativeAsk(t, h, free, "POST", NativePath+"ark/images/generations", `{"model":"doubao-seedream-4-5-251128","prompt":"四季","stream":true,"seed":12345678901234567}`)
@@ -141,7 +141,7 @@ func TestNativeArkSelectNoneServesOnlyMedia(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: up.URL + "/api/v3", Key: "key", NoModels: true}); err != nil {
 		t.Fatal(err)
 	}
-	h := arkNativeMux(New())
+	h := arkNativeMux(serverOf(t))
 	free := access.Identity{KeyID: "desk", KeyName: "Desk"}
 	if rec := arkNativeAsk(t, h, free, "POST", NativePath+"ark/images/generations", `{"model":"doubao-seedream","prompt":"x"}`); rec.Code != 200 {
 		t.Fatalf("media: %d %s", rec.Code, rec.Body)
@@ -191,7 +191,7 @@ func TestNativeArkStreamsAsItComes(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ark", Name: "Volcengine Ark", Chat: up.URL + "/api/v3", Key: "key", Models: []string{"doubao-seedream-4-5-251128"}}); err != nil {
 		t.Fatal(err)
 	}
-	mux := arkNativeMux(New())
+	mux := arkNativeMux(serverOf(t))
 	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mux.ServeHTTP(w, r.WithContext(access.WithIdentity(r.Context(), access.Identity{KeyID: "desk", KeyName: "Desk"})))
 	}))

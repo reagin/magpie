@@ -25,7 +25,7 @@ func TestSwitchedOffGroup(t *testing.T) {
 	if err := provider.SwitchGroup("inner", false); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/inner","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 404 || !strings.Contains(body, "switched off") || len(a.tried) != 0 {
 		t.Fatalf("to the group switched off: %d %s, tried %v", code, body, a.tried)

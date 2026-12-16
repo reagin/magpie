@@ -76,7 +76,7 @@ func TestWorkBuddyMakesVideos(t *testing.T) {
 		t.Fatalf("AutoVideomaker picks %q", a)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"workbuddy/kling-video-v3","prompt":"a magpie lands on a branch","seconds":"8","size":"1920x1080"}`)
 	if code != 200 || obj["status"] != "queued" || obj["model"] != "workbuddy/kling-video-v3" {
 		t.Fatalf("create: %d %s", code, raw)
@@ -151,7 +151,7 @@ func TestWorkBuddyVideoRefusals(t *testing.T) {
 	if _, err := wbImageModelsOf(context.Background(), wbConfigClient, p, true); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	png := "data:image/png;base64,cG5n"
 	for _, c := range []struct{ body, says string }{
 		{`{"model":"workbuddy/kling-video-v3","prompt":"x","seconds":"20"}`, "3 to 15 seconds, not 20"},

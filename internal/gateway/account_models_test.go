@@ -81,7 +81,7 @@ func TestKeyModelsNarrowCandidates(t *testing.T) {
 // again (#474).
 func TestAccountModelsNeverChosen(t *testing.T) {
 	heads := twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	post := func() (int, string) { return pinnedPost(t, s, "/v1/responses", "codex/gpt-5.5", "") }
 	if err := provider.SetAccountModels("codex", "Me@example.com", []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
@@ -167,7 +167,7 @@ func TestAccountModelsNewModelNotBarred(t *testing.T) {
 	}
 	catalog.Reset()
 	t.Cleanup(catalog.Reset)
-	s := New()
+	s := serverOf(t)
 	post := func(model string) (int, string) { return pinnedPost(t, s, "/v1/responses", "codex/"+model, "") }
 	kept := []string{"gpt-6.1-terra", "gpt-6.1-sol"}
 	for _, u := range []string{"me@example.com", "spare@example.com"} {

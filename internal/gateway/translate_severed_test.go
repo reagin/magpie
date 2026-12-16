@@ -61,7 +61,7 @@ const (
 func TestTranslateBufferedSeveredUpstream(t *testing.T) {
 	fresh(t)
 	severed(t, provider.Anthropic, anthropicStart, anthropicText)
-	code, body := postAs(t, New(), "", `{"model":"up/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"up/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 502 {
 		t.Fatalf("status = %d, want 502; body: %s", code, body)
 	}
@@ -75,7 +75,7 @@ func TestTranslateBufferedSeveredUpstream(t *testing.T) {
 func TestTranslateStreamSeveredUpstream(t *testing.T) {
 	fresh(t)
 	severed(t, provider.Anthropic, anthropicStart, anthropicText)
-	code, body := postAs(t, New(), "", `{"model":"up/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"up/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 {
 		t.Fatalf("status = %d, want 200; body: %s", code, body)
 	}
@@ -102,11 +102,11 @@ func TestTranslateStreamCompleteUpstream(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, body := postAs(t, New(), "", `{"model":"up/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"up/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "[DONE]") || strings.Contains(body, `"error"`) {
 		t.Fatalf("streamed: status %d; body: %s", code, body)
 	}
-	code, body = postAs(t, New(), "", `{"model":"up/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body = postAs(t, serverOf(t), "", `{"model":"up/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, `"hel"`) || strings.Contains(body, `"error"`) {
 		t.Fatalf("buffered: status %d; body: %s", code, body)
 	}

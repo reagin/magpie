@@ -287,7 +287,7 @@ func rpmGateway(t *testing.T, v *minuteVendor, limit int) (*Server, string) {
 	if err := provider.Save(provider.Provider{ID: "rl", Name: "Limited", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1", Anthropic: up.URL, MaxRPM: limit}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(lanGuard(s.Handler()))
 	t.Cleanup(gw.Close)
 	if v.clock != nil {
@@ -478,7 +478,7 @@ func TestMaxRPMGroupPrefersMemberWithRoom(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Duo", Routing: provider.Ordered, Members: []string{"pa/m", "pb/m"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(lanGuard(s.Handler()))
 	t.Cleanup(gw.Close)
 	ask := func() {

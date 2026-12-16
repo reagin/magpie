@@ -48,7 +48,7 @@ func TestPromptRefusalRestsNobody(t *testing.T) {
 			}
 			var tried []string
 			chatgptRefusing(t, &tried, refuse, x.also...)
-			s := New()
+			s := serverOf(t)
 			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 			if strings.Join(tried, ",") != "acct-1,acct-2" {
 				t.Fatalf("tried %v", tried)

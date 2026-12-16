@@ -123,7 +123,7 @@ func decisionRecords(t *testing.T, n int) []usage.Record {
 // rate, and no output.
 func TestDecisionsReachOpenAIAndAzure(t *testing.T) {
 	openai, other := decidingProviders(t)
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct {
 		name, path, model, sentModel, host, upPath string
 		up                                         *decider
@@ -185,7 +185,7 @@ func TestDecisionsReachOpenAIAndAzure(t *testing.T) {
 // can, not the vendor's 404.
 func TestDecisionsRefusedWhereNotServed(t *testing.T) {
 	_, other := decidingProviders(t)
-	code, raw := postJSON(t, New(), "/v1/decisions", decisionAsked("relay/gpt-6-luna"))
+	code, raw := postJSON(t, serverOf(t), "/v1/decisions", decisionAsked("relay/gpt-6-luna"))
 	if code != 400 || !strings.Contains(raw, "Relay can't serve OpenAI's Decisions API") || !strings.Contains(raw, "Azure OpenAI") {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -193,7 +193,7 @@ func TestDecisionsRefusedWhereNotServed(t *testing.T) {
 		t.Fatalf("the relay was asked: %+v", hits)
 	}
 	// no model, no JSON
-	if code, raw := postJSON(t, New(), "/v1/decisions", `{"input":"hi","questions":[]}`); code != 400 || !strings.Contains(raw, "name the model") {
+	if code, raw := postJSON(t, serverOf(t), "/v1/decisions", `{"input":"hi","questions":[]}`); code != 400 || !strings.Contains(raw, "name the model") {
 		t.Fatalf("no model: %d %s", code, raw)
 	}
 }
@@ -225,7 +225,7 @@ func TestCanDecide(t *testing.T) {
 // reaches its /v1/decisions and, through it, OpenAI.
 func TestDecisionsThroughAnotherMagpie(t *testing.T) {
 	openai, _ := decidingProviders(t)
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	if err := provider.Save(provider.Provider{ID: "office", Preset: provider.RemoteMagpiePreset, Chat: remote.URL, Key: "remote-key", Models: []string{"openai/gpt-6-luna"}}); err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestDecisionsThroughAnotherMagpie(t *testing.T) {
 	if _, err := p.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	code, raw := postJSON(t, New(), "/v1/decisions", decisionAsked("office/openai/gpt-6-luna"))
+	code, raw := postJSON(t, serverOf(t), "/v1/decisions", decisionAsked("office/openai/gpt-6-luna"))
 	if code != 200 || raw != decisionAnswer {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -263,7 +263,7 @@ func TestDecisionsHeldByKeysAndRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	setLimit(t, keys[1].ID, &access.Limit{Period: "day", Tokens: 100, Models: []string{"openai/*"}})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if w := keyCall(h, secrets[0], "/v1/decisions", decisionAsked("openai/gpt-6-luna")); w.Code != http.StatusForbidden {
 		t.Fatalf("a key held to other models: %d %s", w.Code, w.Body.String())
 	}
@@ -284,7 +284,7 @@ func TestDecisionsHeldByKeysAndRules(t *testing.T) {
 	if err := provider.DisableModels("openai/gpt-6-luna"); err != nil {
 		t.Fatal(err)
 	}
-	if code, raw := postJSON(t, New(), "/v1/decisions", decisionAsked("openai/gpt-6-luna")); code != http.StatusForbidden {
+	if code, raw := postJSON(t, serverOf(t), "/v1/decisions", decisionAsked("openai/gpt-6-luna")); code != http.StatusForbidden {
 		t.Fatalf("a disabled model: %d %s", code, raw)
 	}
 	if n := len(openai.all()); n != 1 {

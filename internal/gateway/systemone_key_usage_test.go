@@ -30,7 +30,7 @@ func TestSystemOneUsageNamesProviderKey(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "jev", Name: "Jev", Key: "fixture-systemone-secret", KeyName: "Decisions", Decide: up.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			code, _ := sendTo(New(), "/v1/systemone", `{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{}}`)
+			code, _ := sendTo(serverOf(t), "/v1/systemone", `{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{}}`)
 			if code != status {
 				t.Fatal(code)
 			}
@@ -54,7 +54,7 @@ func TestSystemOneUsageNamesProviderKey(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := New().systemOne(context.Background(), *p, "jev-latest", []byte(`{"questions":{}}`)); err != nil {
+				if _, err := serverOf(t).systemOne(context.Background(), *p, "jev-latest", []byte(`{"questions":{}}`)); err != nil {
 					t.Fatal(err)
 				}
 				if own := lastUsage(t); own.ProviderKeyID != r.ProviderKeyID || own.ProviderKeyName != "Decisions" {
@@ -76,7 +76,7 @@ func TestSystemOneWithoutProviderKeyStaysUnattributed(t *testing.T) {
 	}))
 	defer up.Close()
 	p := provider.Provider{ID: "local-jev", Name: "Local Jev", KeyName: "unused", Decide: up.URL + "/v1"}
-	if _, err := New().systemOne(context.Background(), p, "jev", []byte(`{"questions":{}}`)); err != nil {
+	if _, err := serverOf(t).systemOne(context.Background(), p, "jev", []byte(`{"questions":{}}`)); err != nil {
 		t.Fatal(err)
 	}
 	if r := lastUsage(t); r.ProviderKeyID != "" || r.ProviderKeyName != "" {

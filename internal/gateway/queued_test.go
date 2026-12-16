@@ -27,7 +27,7 @@ func askQueuedGroup(t *testing.T, keys, code int, body string) (asked, told int)
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	scaled(t, 3*time.Second)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)

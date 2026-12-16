@@ -74,7 +74,7 @@ func TestCodexAccountSendsItsLoadBalancerCookies(t *testing.T) {
 			provider.CodexBase = up.URL + "/backend-api/codex"
 			t.Cleanup(func() { provider.CodexBase = was })
 
-			s := New()
+			s := serverOf(t)
 			ask := func() []http.Header {
 				t.Helper()
 				mu.Lock()

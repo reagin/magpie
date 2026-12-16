@@ -89,7 +89,7 @@ func TestCodexTitleRelayKeepsLiteShapeConsistent(t *testing.T) {
 			req.Header.Set("session_id", "title-session")
 			req.Header.Set("x-codex-turn-metadata", `{"thread_source":"thread_title"}`)
 			recorder := httptest.NewRecorder()
-			New().Handler().ServeHTTP(recorder, req)
+			serverOf(t).Handler().ServeHTTP(recorder, req)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("upstream diagnostic status = %d, want 400: %s", recorder.Code, recorder.Body)
 			}

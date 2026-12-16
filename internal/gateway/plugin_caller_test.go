@@ -48,7 +48,7 @@ func TestPluginToldTheCaller(t *testing.T) {
 
 	// this computer's magpie is also the other computer's Remote magpie:
 	// a request to office/… is passed on to it, as magpie's own
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	oid, err := provider.Add(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Chat: strings.TrimPrefix(remote.URL, "http://")})
 	if err != nil {
@@ -91,7 +91,7 @@ func TestPluginToldTheCaller(t *testing.T) {
 		for k, v := range tc.headers {
 			req.Header.Set(k, v)
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", tc.name, rec.Code, rec.Body)
 		}

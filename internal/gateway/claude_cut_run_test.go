@@ -61,7 +61,7 @@ func TestClaudeSubscriptionRunExitedMidReplyFails(t *testing.T) {
 							claude.TUIHelper = helper
 							t.Cleanup(func() { claude.TUIHelper = "" })
 						}
-						s := New()
+						s := serverOf(t)
 						t.Cleanup(s.subscription.abortAll)
 						code, reply := sendTo(s, ask.path, fmt.Sprintf(ask.body, stream))
 						b, _ := os.ReadFile(log)

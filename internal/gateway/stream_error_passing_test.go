@@ -84,7 +84,7 @@ func TestGroupLastFailureInStreamSaysItPasses(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered, FirstToken: 1}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusOK || !strings.Contains(body, ": keepalive") {
 		t.Fatalf("the agent wasn't sent the stream's headers first: %d %q", code, body)
@@ -123,7 +123,7 @@ func TestStreamedByteCapSaysRequestTooLargeToPi(t *testing.T) {
 		}
 		close(hang)
 	}()
-	code, body, _ := askChat(t, New(), "a/m", heard)
+	code, body, _ := askChat(t, serverOf(t), "a/m", heard)
 	if !strings.Contains(body, ": keepalive") {
 		t.Fatalf("the stream's headers never went out ahead of the 413: %d %q", code, body)
 	}
@@ -231,7 +231,7 @@ func TestGroupBusyRelaySaysItPasses(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			body := `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`
 			if stream {
 				body = `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`

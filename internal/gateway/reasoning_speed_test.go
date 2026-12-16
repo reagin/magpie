@@ -79,7 +79,7 @@ func TestReasoningSpeedThroughGateway(t *testing.T) {
 			if path == "/v1/responses" {
 				body = `{"model":"fake/m1","stream":true,"input":"hi"}`
 			}
-			s := New()
+			s := serverOf(t)
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 			u := lastUsage(t)
 			r := lastRoute(s)
@@ -121,7 +121,7 @@ func TestSpeedEndsWithTheReply(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Chat: up.URL + "/v1", Key: "k", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	sticksSaving.Lock()
 	let := time.AfterFunc(held, sticksSaving.Unlock)
 	t.Cleanup(func() {
@@ -171,7 +171,7 @@ func TestHiddenReasoningThroughTranslation(t *testing.T) {
 			if path == "/v1/responses" {
 				body = `{"model":"fake/m1","stream":true,"input":"hi"}`
 			}
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 			u := lastUsage(t)
@@ -221,7 +221,7 @@ func TestMixedRedactedReasoning(t *testing.T) {
 			if path == "/v1/responses" {
 				body = `{"model":"fake/m1","stream":true,"input":"hi"}`
 			}
-			s := New()
+			s := serverOf(t)
 			w := httptest.NewRecorder()
 			s.Handler().ServeHTTP(w, httptest.NewRequest("POST", path, strings.NewReader(body)))
 			row := lastUsage(t)
@@ -340,7 +340,7 @@ func TestResponsesToolWithoutReasoningStillTimed(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Responses: up.URL + "/v1", Key: "k", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 	row := lastUsage(t)

@@ -44,7 +44,7 @@ func TestRefusalToldWithTheVendorsWordsFirst(t *testing.T) {
 				fresh(t)
 				f := &scripted{replies: []reply{{403, "application/json", factoryPolicy403(up == provider.Anthropic)}}}
 				scriptedOn(t, "f", up, f)
-				_, out := sendTo(New(), ask.path, ask.body)
+				_, out := sendTo(serverOf(t), ask.path, ask.body)
 				first := "F: " + factoryPolicyMsg + " (HTTP 403)"
 				if !strings.Contains(out, inJSON(first+"\nmagpie: m refused this request (safety filter: content_policy_rejected) via F")) {
 					t.Errorf("not the vendor's words first, then magpie's:\n%s", out)
@@ -83,7 +83,7 @@ func TestVendorErrorToldWithItsOwnWordsFirst(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				_, out := sendTo(New(), ask.path, ask.body)
+				_, out := sendTo(serverOf(t), ask.path, ask.body)
 				code := "invalid_value"
 				if up == provider.Anthropic {
 					code = "invalid_request_error"

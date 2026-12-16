@@ -22,7 +22,7 @@ import (
 func TestRequestBodyTooLarge(t *testing.T) {
 	for _, api := range []string{"chat", "responses", "messages", "count", "gemini", "codex", "images", "edits", "videos"} {
 		t.Run(api, func(t *testing.T) {
-			s := New()
+			s := serverOf(t)
 			r := httptest.NewRequest("POST", "/", strings.NewReader("{}"))
 			r.ContentLength = defaultBodyLimit + 1
 			if api == "codex" { // Codex's own turns are read to more
@@ -58,7 +58,7 @@ func TestRequestBodyTooLarge(t *testing.T) {
 }
 
 func TestRequestBodySocketTimeout(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	s.requestLimits.readTimeout = 40 * time.Millisecond
 	gw := httptest.NewServer(s.handle(provider.Chat))
 	defer gw.Close()
@@ -80,7 +80,7 @@ func TestRequestBodySocketTimeout(t *testing.T) {
 }
 
 func TestRequestBodyDeadlineCleared(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	s.requestLimits.readTimeout = 30 * time.Millisecond
 	var connections atomic.Int64
 	gw := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +138,7 @@ func TestCodexExpandedBodyBound(t *testing.T) {
 				zw.Write(bytes.Repeat([]byte("x"), 2048))
 				zw.Close()
 			}
-			s := New()
+			s := serverOf(t)
 			s.requestLimits.body = 1024
 			r := httptest.NewRequest("POST", codex.Path+"/responses", &compressed)
 			r.Header.Set("Content-Encoding", enc)
@@ -152,7 +152,7 @@ func TestCodexExpandedBodyBound(t *testing.T) {
 }
 
 func TestRequestBodyUnknownLength(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	s.requestLimits.body = 16
 	for _, size := range []int{16, 17} {
 		r := httptest.NewRequest("POST", "/", strings.NewReader(strings.Repeat("x", size)))
@@ -169,7 +169,7 @@ func TestRequestBodyUnknownLength(t *testing.T) {
 }
 
 func TestRequestBodyReadError(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	r := httptest.NewRequest("POST", "/", nil)
 	r.Body = io.NopCloser(io.MultiReader(strings.NewReader("abc"), failedBodyReader{}))
 	w := httptest.NewRecorder()
@@ -195,7 +195,7 @@ func (w deadlineRecorder) SetReadDeadline(at time.Time) error {
 }
 
 func TestRejectedBodySocketDoesNotDrain(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	s.requestLimits.body = 4
 	gw := httptest.NewServer(s.handle(provider.Chat))
 	defer gw.Close()
@@ -217,7 +217,7 @@ func TestRejectedBodySocketDoesNotDrain(t *testing.T) {
 }
 
 func TestRequestBodyLargeConversations(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	payload := bytes.Repeat([]byte("x"), 30<<20)
 	// The old retained 256 MiB budget rejected the ninth 30 MiB conversation.
 	for i := 0; i < 9; i++ {
@@ -231,7 +231,7 @@ func TestRequestBodyLargeConversations(t *testing.T) {
 }
 
 func TestRequestBodiesDoNotLimitStreams(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	stop := make(chan struct{})
 	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.requestBody(w, r, provider.Chat); !ok {

@@ -47,7 +47,7 @@ func TestSystemOneClefImages(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(string(body)))
 	req.Header.Set("Authorization", "Bearer magpie")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"noul":0.97`) {
 		t.Fatalf("%d %.300s", rec.Code, rec.Body)
 	}

@@ -47,7 +47,7 @@ func TestRemoteMagpieGroupNotSwapped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	remote := httptest.NewServer(h)
 	t.Cleanup(remote.Close)

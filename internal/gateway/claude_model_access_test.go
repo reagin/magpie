@@ -155,7 +155,7 @@ func asksOf(t *testing.T, path, ask string) int {
 // it (they would answer 404 "may not have access to it").
 func TestClaudeGatedModelGoesToTheAccountThatHasIt(t *testing.T) {
 	asks := claudeMythosAccounts(t, true)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	for i := range 2 {
 		if code, got := claudeAsk(t, s, "claude-mythos-5-2"); code != 200 || got != "tok-b claude-mythos-5-2" {
@@ -206,7 +206,7 @@ func TestClaudeModelIncludedInPlanGoesBeforeUsageCredits(t *testing.T) {
 	}
 	filememo.Forget()
 	provider.ForgetAccounts()
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	for range 2 {
 		if code, got := claudeAsk(t, s, "claude-fable-5-2"); code != 200 || got != "tok-b claude-fable-5-2" {
@@ -226,7 +226,7 @@ func TestClaudeModelIncludedInPlanGoesBeforeUsageCredits(t *testing.T) {
 // other models stay on it, and the model isn't asked of it again at once.
 func TestClaudeModelNoAccessRestsTheModelOnly(t *testing.T) {
 	asks := claudeMythosAccounts(t, false)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	if code, got := claudeAsk(t, s, "claude-mythos-5-2"); code != 200 || got != "tok-b claude-mythos-5-2" {
 		t.Fatalf("Mythos 5.2: %d %q", code, got)

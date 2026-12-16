@@ -48,7 +48,7 @@ func TestAccountCapMovesOn(t *testing.T) {
 	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-2" {
 		t.Fatalf("capped: %d %s tried %s", code, body, tried)
@@ -72,7 +72,7 @@ func TestAccountCapMovesOn(t *testing.T) {
 	b.mu.Lock()
 	b.tried = nil
 	b.mu.Unlock()
-	code, body = resetPost(t, New())
+	code, body = resetPost(t, serverOf(t))
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
 		t.Fatalf("cap lifted: %d %s tried %s", code, body, tried)
 	}
@@ -91,7 +91,7 @@ func TestAccountCapEveryAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, _ := b.seen(); code != 429 || tried != "" {
 		t.Fatalf("%d tried %q", code, tried)
@@ -122,7 +122,7 @@ func TestAccountCapSpendsNoCodexReset(t *testing.T) {
 	if err := provider.SetAccountCap("codex", "me@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	tried, spent := b.seen()
 	if code != 429 || !strings.Contains(body, "usage cap reached") || !strings.Contains(body, "70%") || tried != "" || spent != "" {
@@ -186,7 +186,7 @@ func TestWindowCapsHoldTheAccount(t *testing.T) {
 		b.mu.Lock()
 		b.tried = nil
 		b.mu.Unlock()
-		srv := New()
+		srv := serverOf(t)
 		code, body := resetPost(t, srv)
 		tried, _ := b.seen()
 		return code, body, tried, srv
@@ -239,7 +239,7 @@ func TestAccountCapLetsAutoReviewThrough(t *testing.T) {
 	if err := provider.SetAccountCap("codex", "me@example.com", 90); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	post := func(path, model string) (int, string) {
 		t.Helper()
 		b.mu.Lock()
@@ -291,7 +291,7 @@ func TestAccountCapHoldsAutoReviewOnAFreePlan(t *testing.T) {
 	if err := provider.SetAccountCap("codex", "me@example.com", 90); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"codex-auto-review","stream":true,"input":"review this"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")

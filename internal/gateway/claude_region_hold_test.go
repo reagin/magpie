@@ -53,7 +53,7 @@ func TestClaudeRegionHoldKeepsTheRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = settings.Save(settings.Settings{}) })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	ask := `{"model":"claude/claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping"}]}`
 	code, body := sendTo(s, "/v1/messages", ask)
@@ -99,7 +99,7 @@ func TestClaudeRegionHoldLetsSupportedGo(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = settings.Save(settings.Settings{}) })
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			if code, body := sendTo(s, "/v1/messages", `{"model":"claude/claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping"}]}`); code != 200 || !strings.Contains(body, "pong") {
 				t.Fatalf("status %d: %.400s", code, body)

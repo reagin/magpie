@@ -150,7 +150,7 @@ func TestGeminiInterruptedCallIsAnswered(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gem", Name: "Gem", Key: "AIza-test", Gemini: up.URL + "/v1beta", Models: []string{"gemini-2.5-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	res, err := http.Post(gw.URL+"/v1/chat/completions", "application/json", strings.NewReader(
 		`{"model":"gem/gemini-2.5-pro","stream":true,"messages":[
@@ -184,7 +184,7 @@ func TestGeminiParallelCallsOneAnswered(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gem", Name: "Gem", Key: "AIza-test", Gemini: up.URL + "/v1beta", Models: []string{"gemini-2.5-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	res, err := http.Post(gw.URL+"/v1/chat/completions", "application/json", strings.NewReader(
 		`{"model":"gem/gemini-2.5-pro","stream":true,"messages":[
@@ -218,7 +218,7 @@ func TestGeminiMessagesClientInterruptedCall(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gem", Name: "Gem", Key: "AIza-test", Gemini: up.URL + "/v1beta", Models: []string{"gemini-2.5-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	res, err := http.Post(gw.URL+"/v1/messages", "application/json", strings.NewReader(
 		`{"model":"gem/gemini-2.5-pro","max_tokens":64,"stream":true,"messages":[
@@ -250,7 +250,7 @@ func TestGeminiAnsweredCallsUnchanged(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gem", Name: "Gem", Key: "AIza-test", Gemini: up.URL + "/v1beta", Models: []string{"gemini-2.5-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	res, err := http.Post(gw.URL+"/v1/chat/completions", "application/json", strings.NewReader(
 		`{"model":"gem/gemini-2.5-pro","stream":true,"messages":[
@@ -424,7 +424,7 @@ func TestGeminiDropsASecondAnswer(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gem", Name: "Gem", Key: "AIza-test", Gemini: up.URL + "/v1beta", Models: []string{"gemini-2.5-pro"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	res, err := http.Post(gw.URL+"/v1/chat/completions", "application/json", strings.NewReader(
 		`{"model":"gem/gemini-2.5-pro","stream":true,"messages":[

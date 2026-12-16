@@ -220,7 +220,7 @@ func TestStreamErrorWithItsOwnNameSaysItOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 				nameVal.Store(p.Name)
-				srv := New()
+				srv := serverOf(t)
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", rq[0], strings.NewReader(strings.Replace(rq[1], "MODEL", model, 1)))
 				req.Header.Set("Content-Type", "application/json")
@@ -312,7 +312,7 @@ func TestHeldErrorWithItsOwnNameSaysItOnce(t *testing.T) {
 						}
 						model = "group/auto-free"
 					}
-					srv := New()
+					srv := serverOf(t)
 					for range 3 {
 						rec := httptest.NewRecorder()
 						req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`))

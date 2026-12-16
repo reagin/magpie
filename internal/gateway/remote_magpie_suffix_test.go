@@ -45,7 +45,7 @@ func TestRemoteMagpieSuffixOff(t *testing.T) {
 	}
 	list := func() map[string]string {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 		var out struct {
 			Data []struct {
 				ID    string `json:"id"`

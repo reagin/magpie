@@ -67,7 +67,7 @@ func TestSealedMessageToALeadOnAChatProviderIsLeftOut(t *testing.T) {
 	var native int
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) { io.ReadAll(r.Body); native++ })
 	token := chatRecordedOn(t, "token", "gpt-6.1-sol")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "token/gpt-6.1-sol", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead's first turn: %d %s", rec.Code, rec.Body.String())
 	}
@@ -91,7 +91,7 @@ func TestSealedMessageToASubagentOnAChatProviderIsLeftOut(t *testing.T) {
 	fresh(t)
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) { io.ReadAll(r.Body) })
 	token := chatRecordedOn(t, "token", "gpt-6.1-sol")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "token/gpt-6.1-sol", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -112,7 +112,7 @@ func TestSealedTaskOnAChatProviderStillTurnedAway(t *testing.T) {
 	fresh(t)
 	chatgpt(t, func(w http.ResponseWriter, r *http.Request) { io.ReadAll(r.Body) })
 	token := chatRecordedOn(t, "token", "gpt-6.1-sol")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "token/gpt-6.1-sol", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}

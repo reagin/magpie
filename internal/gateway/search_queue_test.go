@@ -107,7 +107,7 @@ func TestSearchQueueKeepsCodexAlive(t *testing.T) {
 			if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "searxng", URL: up.URL + "/unused-search"}); err != nil {
 				t.Fatal(err)
 			}
-			server := httptest.NewServer(New().Handler())
+			server := httptest.NewServer(serverOf(t).Handler())
 			defer server.Close()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

@@ -50,7 +50,7 @@ func TestGroupWithoutMessagesGoesToChat(t *testing.T) {
 		Chat: up.URL + "/v1", Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	handler := New().Handler()
+	handler := serverOf(t).Handler()
 	for _, model := range []string{"claude-sonnet-4-5", "claude-opus-4-1", "claude-sonnet-4-5"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"relay/`+model+`","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`)))

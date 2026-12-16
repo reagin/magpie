@@ -206,7 +206,7 @@ func TestAtOnceReserveTakesOverAndGivesBack(t *testing.T) {
 		Routing: provider.Ordered, Affinity: provider.AffinitySession, MaxAccounts: &two}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	msgs := `{"role":"user","content":"hi"}`
 	code, body := postAs(t, s, "s1", `{"model":"zc/m","messages":[`+msgs+`]}`)
 	if code != 200 || !strings.Contains(body, "from k3") {

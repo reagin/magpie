@@ -37,7 +37,7 @@ func TestUntickedAPIModelsLeaveTheListsOnly(t *testing.T) {
 	}))
 	defer up.Close()
 	p := saveFetched(t, provider.Provider{ID: "qw", Name: "Qwen relay", Chat: up.URL + "/v1", Key: "k", Models: []string{"qwen3.7-max"}})
-	s := New()
+	s := serverOf(t)
 
 	list := func(kind string) []string {
 		t.Helper()

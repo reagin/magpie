@@ -52,7 +52,7 @@ func TestEndpointSavedWholeIsAskedOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", strings.TrimSuffix(tc.at, "/"), strings.NewReader(tc.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", strings.TrimSuffix(tc.at, "/"), strings.NewReader(tc.body)))
 			mu.Lock()
 			defer mu.Unlock()
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "HELLO") {

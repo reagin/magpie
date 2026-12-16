@@ -74,7 +74,7 @@ func TestSlowStartsRestTheModelOnItsAccount(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m"}, Routing: provider.Ordered, FirstToken: 1}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	k1m, k1, k2m := "a#"+provider.KeyID("k1")+"/m", "a#"+provider.KeyID("k1"), "a#"+provider.KeyID("k2")+"/m"
 	ask := func(model string) Try {
 		t.Helper()
@@ -148,7 +148,7 @@ func TestCanceledSlowStartRestsNothing(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m"}, Routing: provider.Ordered, FirstToken: 60}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 3 {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan struct{})
@@ -198,7 +198,7 @@ func TestGroupWalkStopsAtItsBudget(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "a/n"}, Routing: provider.Ordered, FirstToken: 60}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	// slow twice over: a rest on the first would only show on the second
 	for i := range 2 {
 		up.reset()

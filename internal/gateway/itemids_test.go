@@ -23,7 +23,7 @@ func TestCopilotItemKeepsItsID(t *testing.T) {
 	c.mu.Lock()
 	c.reply = string(reply)
 	c.mu.Unlock()
-	code, out := postTo(t, New(), "/v1/responses", `{"model":"copilot/gpt-6-luna","stream":true,"probe":"as sent",
+	code, out := postTo(t, serverOf(t), "/v1/responses", `{"model":"copilot/gpt-6-luna","stream":true,"probe":"as sent",
 		"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Search for the latest Go release, then run go version."}]}],
 		"tools":[{"type":"function","name":"exec_command","description":"Runs a command","strict":false,"parameters":{"type":"object","properties":{"cmd":{"type":"string"}},"required":["cmd"]}},{"type":"web_search"}]}`)
 	if code != 200 {

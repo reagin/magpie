@@ -97,7 +97,7 @@ func TestCarefulOffByDefault(t *testing.T) {
 	if p, _ := provider.Find("codex"); p.CapCareful || p.CapStop {
 		t.Fatalf("on by default: careful %v stop %v", p.CapCareful, p.CapStop)
 	}
-	code, body := resetPost(t, New())
+	code, body := resetPost(t, serverOf(t))
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1" {
 		t.Fatalf("%d %s tried %s", code, body, tried)
 	}
@@ -124,7 +124,7 @@ func TestCarefulHoldsWhatItCantTell(t *testing.T) {
 			b := carefulPool(t, 50, 10, true)
 			r := standInReads(t)
 			c.read(r)
-			srv := New()
+			srv := serverOf(t)
 			code, body := resetPost(t, srv)
 			if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != c.want {
 				t.Fatalf("%d %s tried %s, want %s", code, body, tried, c.want)
@@ -219,7 +219,7 @@ func TestCarefulEveryAccountUnread(t *testing.T) {
 	r := standInReads(t)
 	r.set("me@example.com", time.Now(), true)
 	r.set("spare@example.com", time.Now(), true)
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	if tried, _ := b.seen(); code != 429 || tried != "" {
 		t.Fatalf("%d tried %q: %s", code, tried, body)
@@ -247,7 +247,7 @@ func TestCapStopSkipsTheFallbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := func() (int, string) {
-		return postAs(t, New(), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
+		return postAs(t, serverOf(t), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 	}
 	code, body := post()
 	if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "from kf") || tried != "" {

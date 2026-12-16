@@ -54,7 +54,7 @@ func TestGeminiLazyMCPArgumentsReachClient(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Chat: "https://relay.test/v1", Models: []string{"gemini-4-neon", "gpt-5.5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -128,7 +128,7 @@ func TestGeminiUntypedNativeStringsStayStrings(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "native", Name: "Native", Key: "k", Gemini: "https://native.test/v1beta", Models: []string{"gemini-4-neon"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {

@@ -230,7 +230,7 @@ func TestAutoModeServerSideReviewRelayed(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ant", Name: "Ant", Key: "k", Anthropic: up.URL, Models: []string{"claude-sonnet-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	rec := askReview(t, New(), "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
+	rec := askReview(t, serverOf(t), "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -277,7 +277,7 @@ func TestAutoModeReviewOnlyForClaude(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ds", Name: "DeepSeek", Key: "k", Anthropic: up.URL, Models: []string{"deepseek-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	f.reply = sse(
 		`event: message_start`+"\n"+`data: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"deepseek-flash","content":[],"usage":{"input_tokens":7}}}`,
 		`event: content_block_start`+"\n"+`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
@@ -467,7 +467,7 @@ func TestAutoModeReviewGoesWithItsBeta(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ant", Name: "Ant", Key: "k", Anthropic: up.URL, Models: []string{"claude-sonnet-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 2 {
 		f.calls = 0
 		rec := askReview(t, s, "/v1/messages?beta=true", reviewAsk("ant/claude-sonnet-5"))
@@ -560,7 +560,7 @@ done
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	for i := 0; i < 3; i++ {
 		body := autoModeAsk("claude-sonnet-5")
@@ -718,7 +718,7 @@ for line in sys.stdin:
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("CLAUDE_CODE_EXTRA_BODY", `{"model":"must-not-leak"}`)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	messages := []map[string]any{{"role": "assistant", "content": "seed"}, {"role": "user", "content": "hi"}}
@@ -791,7 +791,7 @@ func TestClaudeBridgeSafeguardWSLEnv(t *testing.T) {
 // a conversation of its own from there (a fork sub-agent of the same lead),
 // and gets a run of its own, not a 409 (ylorn on Discord).
 func TestClaudeBridgeSafeguardConcurrentHandoff(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	b := s.subscription
 	input, stdin := io.Pipe()
 	stdout, output := io.Pipe()
@@ -962,7 +962,7 @@ func TestAutoModeClassifierReasonsLeastOnAnUnknownModel(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/off=%v", proto, off), func(t *testing.T) {
 				f := classifierUpstream(t, proto)
 				classifierProvider(t, proto, f)
-				code, body := askClassifier(t, New(), classifierAsk("relay/gpt6.1-sol", off))
+				code, body := askClassifier(t, serverOf(t), classifierAsk("relay/gpt6.1-sol", off))
 				if code != 200 || !saidNo(body) {
 					t.Fatalf("%d %s", code, body)
 				}
@@ -1015,7 +1015,7 @@ func TestAutoModeClassifierEffortRefusedGoesWithout(t *testing.T) {
 				return 0, ""
 			}
 			classifierProvider(t, tc.proto, f)
-			s := New()
+			s := serverOf(t)
 			for i := range 2 {
 				f.calls = 0
 				code, body := askClassifier(t, s, classifierAsk("relay/gpt6.1-sol", true))

@@ -85,7 +85,7 @@ func TestObserverPoint(t *testing.T) {
 			req.Header.Set("User-Agent", "pi/1.0")
 			req.Header.Set("X-Session-Id", "s1")
 			w := httptest.NewRecorder()
-			New().Handler().ServeHTTP(w, req)
+			serverOf(t).Handler().ServeHTTP(w, req)
 			if w.Code != 200 {
 				t.Fatalf("gateway: %d", w.Code)
 			}

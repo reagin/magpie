@@ -218,7 +218,7 @@ func deepSeekThenClaude(t *testing.T, stream bool) {
 	if err := provider.SaveGroup(g); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	user := func(text string) json.RawMessage {
 		b, _ := json.Marshal(map[string]any{"role": "user", "content": []map[string]any{{"type": "text", "text": text}}})
 		return b
@@ -378,7 +378,7 @@ func TestDeepSeekThinkingThenClaudeResponses(t *testing.T) {
 	if err := provider.SaveGroup(g); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var input []json.RawMessage
 	turn := func(what string) {
 		t.Helper()

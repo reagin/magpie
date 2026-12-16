@@ -29,7 +29,7 @@ func TestClaudeScienceIsServedMagpiesModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	signIn := "Bearer sk-ant-oat01-" + strings.Repeat("s", 24) // made up, of a sign-in's shape
-	s := New()
+	s := serverOf(t)
 	send := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		rec := httptest.NewRecorder()

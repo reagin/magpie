@@ -351,7 +351,7 @@ func TestRemoteMagpieFromBeforeIsSentBodiesAsTheyWere(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Key: "rk", Models: []string{"fake/m1"}, Anthropic: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	c := newAgentChat(t, 9)
 	for i := range 3 {
 		body := c.turn(i)

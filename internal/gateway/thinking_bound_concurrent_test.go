@@ -67,7 +67,7 @@ func TestConcurrentBoundThinkingRetriesEachRequest(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Anthropic: srv.URL, Models: []string{"claude-opus-5-5"}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func() *httptest.ResponseRecorder {
 				r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(c.body))
 				r.Header.Set("anthropic-version", "2023-06-01")

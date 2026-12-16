@@ -158,7 +158,7 @@ func TestNestedRuleEffortStaysInItsGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"group/coding","reasoning_effort":"high","messages":[{"role":"user","content":"fix the bug"}]}`
 	send := func(want string) Route {
 		t.Helper()

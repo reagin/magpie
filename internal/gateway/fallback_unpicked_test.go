@@ -24,7 +24,7 @@ func TestFallbackSkipsModelRemovedFromProviderPicks(t *testing.T) {
 	if err := provider.SetModels("a", []string{"y"}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 || len(plan.tried) != 1 {
 		t.Fatalf("plan/m, its fallback a/x unchecked: %d %s, plan tried %v, a tried %v, b tried %v", code, body, plan.tried, a.tried, b.tried)
 	}

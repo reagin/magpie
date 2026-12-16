@@ -92,7 +92,7 @@ done
 // user message, and the resend goes on in the same Claude Code, told only
 // the turn since that message.
 func TestClaudeToolResultsGivenUpOnAreTakenBack(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	h := &rewindHarness{t: t, s: s, log: takebackClaude(t),
 		p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}}
 	srv := httptest.NewServer(s.Handler())

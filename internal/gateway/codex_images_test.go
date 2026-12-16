@@ -263,7 +263,7 @@ func TestCodexAccountGetsScreenshotAtCodexSize(t *testing.T) {
 		t.Fatalf("the turn is %d bytes, not past 1 MiB", len(body))
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 	if rec.Code != 200 || got == nil {
 		t.Fatalf("status %d: %.300s", rec.Code, rec.Body.String())
 	}

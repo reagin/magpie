@@ -118,7 +118,7 @@ func TestModelTestAsClient(t *testing.T) {
 	for k, v := range claude {
 		req.Header[k] = v
 	}
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("Claude Code through magpie: %d %s", rec.Code, rec.Body.String())
 	}
@@ -195,7 +195,7 @@ func TestClaudeCodeSeenOnAnyRoute(t *testing.T) {
 	req.Header.Set("X-App", "cli")
 	req.Header.Set("Anthropic-Version", "2023-06-01")
 	req.Header.Set("Authorization", "Bearer "+Token)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("Claude Code on a Chat provider: %d %s", rec.Code, rec.Body.String())
 	}

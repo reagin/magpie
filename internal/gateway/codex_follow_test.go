@@ -16,7 +16,7 @@ func codexFollowSetup(t *testing.T) (*chatgptSeen, *relayOfChatGPT, *Server) {
 	t.Helper()
 	up := codexSubagentSetup(t)
 	relay := relayOn(t, "third")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "third/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -70,7 +70,7 @@ func TestCodexSideCallsKeepTheConfigsModel(t *testing.T) {
 func TestCodexSideCallsStayOnChatGPT(t *testing.T) {
 	up := codexSubagentSetup(t)
 	relay := relayOn(t, "third")
-	s := New()
+	s := serverOf(t)
 	codexSide(t, s, "", leadAsk)
 	codexSide(t, s, "collab_spawn", plainTask)
 	if got := up.asked(); len(got) != 2 {
@@ -167,7 +167,7 @@ func TestCodexMemoryStandInFollowsTheSwitch(t *testing.T) {
 	wasFresh, wasWait := codex.SideFresh, codex.SideWait
 	codex.SideFresh, codex.SideWait = 0, time.Minute
 	t.Cleanup(func() { codex.SideFresh, codex.SideWait = wasFresh, wasWait })
-	s := New()
+	s := serverOf(t)
 	if rec := codexCall(t, s, "third/gpt-6-astra", ""); rec.Code != 200 {
 		t.Fatalf("the old turn: %d %s", rec.Code, rec.Body.String())
 	}

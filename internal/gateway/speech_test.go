@@ -87,7 +87,7 @@ func speakerUp(t *testing.T) (*Server, *speaker) {
 	if err := provider.Save(provider.Provider{ID: "voice", Name: "Voice", Chat: up.URL + "/v1", Key: "key", Models: []string{"gpt-4o-mini-tts", "refused"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), sp
+	return serverOf(t), sp
 }
 
 func postSpeech(t *testing.T, s *Server, path, body string) (int, http.Header, []byte) {

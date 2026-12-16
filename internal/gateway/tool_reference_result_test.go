@@ -152,7 +152,7 @@ func TestRefsOnlyToolResultRefusedGetsText(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"opendesign/deepseek-v4.1-flash"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(path, body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

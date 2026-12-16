@@ -89,7 +89,7 @@ func TestPluginSecondAccountKeepsTheQueue(t *testing.T) {
 		t.Fatalf("the second account's queue = %d, wait %ds; want the provider's 1, 1s", q.QueueLimit, q.QueueWait)
 	}
 
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)
 	type reply struct {

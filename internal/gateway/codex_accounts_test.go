@@ -228,7 +228,7 @@ func TestCodexPausedOwnAccountNotCompactedOn(t *testing.T) {
 		req.Header.Set("x-openai-codex-luna-reserve", "true")
 		req.Header.Set("x-codex-turn-state", "s1")
 		req.Header.Set("x-openai-account-routing-override", "us")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code
 	}
 
@@ -254,7 +254,7 @@ func TestCodexPausedOwnAccountNotCompactedOn(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", codex.Path+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[]}`))
 		req.Header.Set("Authorization", "Bearer "+secrets[0])
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code
 	}
 	if code := keyed("codex/me@example.com"); code != 403 || len(tried) != 0 {
@@ -302,7 +302,7 @@ func TestGatewayKeyAccountsHoldCodexOwnModel(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held", "Free")
 	setAccounts := func(t *testing.T, id string, as ...string) {
 		t.Helper()
@@ -375,7 +375,7 @@ func TestGatewayKeyAccountsHoldCodexCompact(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held", "Free")
 	setAccounts := func(t *testing.T, id string, as ...string) {
 		t.Helper()
@@ -458,7 +458,7 @@ func TestGatewayKeyAccountsHoldCodexCompact(t *testing.T) {
 // gateway key's list governs.
 func TestGatewayKeyCompactOnCodexAPIKey(t *testing.T) {
 	codexSignedIn(t, "spare@example.com")
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held")
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/spare@example.com"}}); err != nil {
 		t.Fatal(err)
@@ -510,7 +510,7 @@ func TestGatewayKeyModelsHoldCodexOwnModel(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held")
 	setModels := func(t *testing.T, id string, ms ...string) {
 		t.Helper()
@@ -572,7 +572,7 @@ func TestCodexOwnModelRelayedForAFreeKey(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	_, secrets := newCaller(t, "Free")
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
@@ -615,7 +615,7 @@ func TestCodexPoolForwardsCodexHeaders(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
@@ -698,7 +698,7 @@ func TestCodexPoolTurnStateStaysWithItsAccount(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	ask := func(state, turn string) []http.Header {
 		t.Helper()
 		mu.Lock()
@@ -808,7 +808,7 @@ func TestCodexPoolSaysTheClientsVersion(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
@@ -868,7 +868,7 @@ func TestCodexPoolKeepsUltrafast(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	for _, tier := range []string{"ultrafast", "priority", "flex"} {
 		tiers = nil
 		rec := httptest.NewRecorder()
@@ -915,7 +915,7 @@ func TestCodexReviewPassesAnAccountsModelList(t *testing.T) {
 		if kind != "" {
 			req.Header.Set("x-openai-subagent", kind)
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec.Code, rec.Body.String()
 	}
 	code, body := post("codex-auto-review", "guardian")

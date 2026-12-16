@@ -39,7 +39,7 @@ func TestAdvisorHeldToTheKeysModels(t *testing.T) {
 	u := advisedSetup(t)
 	secret := advisorKey(t, "v/*")
 	body := strings.Replace(advisorTurn("v/glm-5.1", "adv/adv-pro"), `"stream":true`, `"stream":false`, 1)
-	rec := sendAs(t, New(), secret, body)
+	rec := sendAs(t, serverOf(t), secret, body)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -81,7 +81,7 @@ func TestNativeAdvisorHeldToTheKeysModels(t *testing.T) {
 		{[]string{"relay/*"}, "relay/claude-opus-5-5", true},
 	} {
 		secret := advisorKey(t, c.models...)
-		rec := sendAs(t, New(), secret, advisorTurn("relay/claude-sonnet-5-5", c.advisor))
+		rec := sendAs(t, serverOf(t), secret, advisorTurn("relay/claude-sonnet-5-5", c.advisor))
 		if rec.Code != 200 {
 			t.Fatalf("%v %s: %d %s", c.models, c.advisor, rec.Code, rec.Body)
 		}
@@ -115,7 +115,7 @@ func TestAdvisorDesktopAliasHeldToTheKeysModels(t *testing.T) {
 	}
 	secret := advisorKey(t, "v/*")
 	body := strings.Replace(advisorTurn("v/glm-5.1", advAlias+":high"), `"stream":true`, `"stream":false`, 1)
-	rec := sendAs(t, New(), secret, body)
+	rec := sendAs(t, serverOf(t), secret, body)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -153,7 +153,7 @@ func TestAdvisorDesktopAliasHeldToTheKeysModels(t *testing.T) {
 		{[]string{"relay/*"}, true},
 	} {
 		sec := advisorKey(t, c.models...)
-		resp := sendAs(t, New(), sec, advisorTurn("relay/claude-sonnet-5-5", relayOpusAlias+":high"))
+		resp := sendAs(t, serverOf(t), sec, advisorTurn("relay/claude-sonnet-5-5", relayOpusAlias+":high"))
 		if resp.Code != 200 {
 			t.Fatalf("%v: %d %s", c.models, resp.Code, resp.Body)
 		}

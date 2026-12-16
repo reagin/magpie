@@ -55,7 +55,7 @@ func TestConcurrentForeignCarriedReasoningRetriesEachRequest(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			path := "/v1/messages"
 			if from == provider.Chat {
 				path = "/v1/chat/completions"

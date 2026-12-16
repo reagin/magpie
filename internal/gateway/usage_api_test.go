@@ -33,7 +33,7 @@ func TestUsageOverGateway(t *testing.T) {
 	if _, err := access.Update("limit-key", access.Change{Key: keys[1].ID, Limit: &access.Limit{Period: "day", Tokens: 1_000_000}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, from string, body io.Reader, hdr ...string) (int, string) {
 		r := httptest.NewRequest(method, path, body)
 		r.RemoteAddr = from

@@ -50,7 +50,7 @@ func TestCodexConversationsOnOneModelKeepTheirOwnContext(t *testing.T) {
 	if err := catalog.SaveLive("wb", up.URL+"/v1", []catalog.Model{{ID: "flash", Context: 200000}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 
 	ask := func(session, words string) (int, map[string]any) {

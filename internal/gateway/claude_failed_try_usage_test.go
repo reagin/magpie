@@ -32,7 +32,7 @@ func TestClaudeSubscriptionFailedTryKeepsItsTokens(t *testing.T) {
 					first = start + failed
 				}
 				log := claudeSubscriptionFirstSays(t, first)
-				s := New()
+				s := serverOf(t)
 				body, _ := json.Marshal(map[string]any{"model": "claude/claude-sonnet-5", "max_tokens": 50, "stream": stream,
 					"messages": []map[string]any{{"role": "user", "content": "ping"}}})
 				code, reply := sendTo(s, "/v1/messages", string(body))

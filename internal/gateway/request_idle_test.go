@@ -20,7 +20,7 @@ func TestRequestBodyProgressRenewsIdleDeadline(t *testing.T) {
 		t.Run(encoding, func(t *testing.T) {
 			payload := bytes.Repeat([]byte("body"), 128)
 			wire := encodedBody(t, payload, encoding)
-			s := New()
+			s := serverOf(t)
 			// The idle window is ten times the gap between writes: the
 			// client and the gateway share one process with the whole
 			// package's tests, and a loaded runner stalled a 50ms gap past
@@ -87,7 +87,7 @@ func TestAdditionalBodyReadersHaveDeadlines(t *testing.T) {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest("POST", "/", strings.NewReader(`{}`))
 			if api == "systemone" {
-				New().serveSystemOne(deadlineRecorder{w, &deadlines}, r)
+				serverOf(t).serveSystemOne(deadlineRecorder{w, &deadlines}, r)
 			} else {
 				r.SetPathValue("token", "run")
 				b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": {}}}

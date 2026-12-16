@@ -117,7 +117,7 @@ func TestUpstreamBodiesUnchanged(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, bytes.NewReader([]byte(tc.body))))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, bytes.NewReader([]byte(tc.body))))
 			if rec.Code != 200 || f.calls != 1 {
 				t.Fatalf("%d after %d calls: %s", rec.Code, f.calls, rec.Body.String())
 			}

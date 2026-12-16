@@ -50,7 +50,7 @@ func TestArchiveKeepsSystemOne(t *testing.T) {
 	}
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
-	s := New()
+	s := serverOf(t)
 	post := func() {
 		t.Helper()
 		body := `{"model":"load-a/jev-latest","questions":{"intent":{"type":"choice","criteria":{"bug":"a bug report"}}},"state":{"message":"it crashes, token ` + archiveKey + `"}}`

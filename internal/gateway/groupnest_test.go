@@ -22,7 +22,7 @@ func TestGroupsInGroups(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Top", Members: []string{"a/m", "group/fast"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	order := func() string {
 		r := s.trace.routes[len(s.trace.routes)-1]
 		var out []string
@@ -96,7 +96,7 @@ func TestGroupInGroupKeepsItsOwnRouting(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Outer", Members: []string{"group/one", "group/two"}, Routing: provider.Rotate}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	order := func() string {
 		r := s.trace.routes[len(s.trace.routes)-1]
 		var out []string

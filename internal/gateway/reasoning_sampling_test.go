@@ -67,7 +67,7 @@ func sampled(t *testing.T) (*Server, func() []sampledSent) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"oa/gpt-6.2-sol"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.Header.Set("X-Test-Host", r.URL.Host)
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host

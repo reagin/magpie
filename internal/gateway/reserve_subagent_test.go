@@ -142,7 +142,7 @@ func reserveBehind(t *testing.T) (*Server, *badGateway, func(what, session, pare
 	if err := provider.SetAtOnce("codex", &one); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	return s, b, func(what, session, parent, input, want string) {
 		t.Helper()
 		rec := codexAgentTurn(s, session, parent, input)

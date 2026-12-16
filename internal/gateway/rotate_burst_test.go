@@ -55,7 +55,7 @@ func TestRotateSpreadsABurstOfNewConversations(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("ag")
-	s := New()
+	s := serverOf(t)
 	// a conversation from before, answered and held on one key
 	if code, out := postAs(t, s, "", `{"model":"ag/m1","messages":[{"role":"user","content":"earlier"}]}`); code != 200 {
 		t.Fatalf("%d %s", code, out)

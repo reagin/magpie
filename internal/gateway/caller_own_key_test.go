@@ -40,7 +40,7 @@ func TestOwnKeyValueIsTheKey(t *testing.T) {
 	if _, err := access.Update("add-key", access.Change{Name: "Family", Secret: own}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler()) // as the real server has it
+	h := lanGuard(serverOf(t).Handler()) // as the real server has it
 	call := func(from, key string) int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.RemoteAddr = from
@@ -94,7 +94,7 @@ func TestRotatedOwnValueKeepsTheKeysLimit(t *testing.T) {
 	if _, err := access.Update("rotate-key", access.Change{Key: keys[0].ID, Secret: own}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func(from, key string) int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.RemoteAddr = from

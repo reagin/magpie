@@ -24,7 +24,7 @@ func TestOwnProviderGetsTier(t *testing.T) {
 			t.Run(string(proto)+"/"+tier, func(t *testing.T) {
 				f := &fake{t: t, reply: optionalFieldReply(proto)}
 				setup(t, proto, f)
-				code, reply := postTo(t, New(), "/v1/responses", codexFastAsk(tier))
+				code, reply := postTo(t, serverOf(t), "/v1/responses", codexFastAsk(tier))
 				if code != 200 {
 					t.Fatalf("%d: %s", code, reply)
 				}
@@ -50,7 +50,7 @@ func TestPresetProviderGetsNoTier(t *testing.T) {
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
-	if code, reply := postTo(t, New(), "/v1/responses", codexFastAsk("priority")); code != 200 {
+	if code, reply := postTo(t, serverOf(t), "/v1/responses", codexFastAsk("priority")); code != 200 {
 		t.Fatalf("%d: %s", code, reply)
 	}
 	var sent map[string]any
@@ -77,7 +77,7 @@ func TestOwnProviderRefusingTier(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, proto, f)
-			srv := New()
+			srv := serverOf(t)
 			for i := range 2 {
 				if code, reply := postTo(t, srv, "/v1/responses", codexFastAsk("priority")); code != 200 {
 					t.Fatalf("turn %d: %d: %s", i, code, reply)

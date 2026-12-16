@@ -176,7 +176,7 @@ func TestCodexChatAudio(t *testing.T) {
 func TestCodexAstraListed(t *testing.T) {
 	astraBackend(t)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	var list struct {
 		Data []struct {
 			ID         string `json:"id"`

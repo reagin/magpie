@@ -38,7 +38,7 @@ func TestClaudeDesktopPickedModels(t *testing.T) {
 		req := httptest.NewRequest("GET", "/v1/models?limit=1000", nil)
 		req.Header.Set("x-api-key", TokenFor("claude-desktop"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []desktopRow `json:"data"`
 		}
@@ -93,7 +93,7 @@ func TestClaudeDesktopPickedModels(t *testing.T) {
 	}
 	// another agent's list is its own
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	var other struct{ Data []struct{ ID string } }
 	json.Unmarshal(rec.Body.Bytes(), &other)
 	if len(other.Data) != len(all) {
@@ -136,7 +136,7 @@ func TestClaudeDesktopNamesFollowSuffixMode(t *testing.T) {
 		req := httptest.NewRequest("GET", "/v1/models", nil)
 		req.Header.Set("x-api-key", TokenFor("claude-desktop"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []desktopRow `json:"data"`
 		}
@@ -226,7 +226,7 @@ func TestClaudeDesktopOldBuildModels(t *testing.T) {
 			req.Header.Set("User-Agent", ua)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []desktopRow `json:"data"`
 		}
@@ -342,7 +342,7 @@ func TestClaudeDesktopCatalogNamedSaysProvider(t *testing.T) {
 		req := httptest.NewRequest("GET", "/v1/models?limit=1000", nil)
 		req.Header.Set("x-api-key", TokenFor("claude-desktop"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []desktopRow `json:"data"`
 		}

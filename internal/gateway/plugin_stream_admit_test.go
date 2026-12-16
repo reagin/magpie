@@ -41,7 +41,7 @@ func TestPluginStreamsPastTheBudgetWait(t *testing.T) {
 		io.WriteString(w, `data: {"id":"a","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\n")
 		io.WriteString(w, "data: [DONE]\n\n")
 	}))
-	s := New()
+	s := serverOf(t)
 	// macOS queues at most 128 connections for a listener to accept
 	// (kern.ipc.somaxconn) and resets a dial past that (#3946): a dial
 	// takes a place in pending until the gateway accepts its connection,

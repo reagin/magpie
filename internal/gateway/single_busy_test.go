@@ -70,7 +70,7 @@ func busyProviderWaiting(t *testing.T, u *busyUpstream, patience int) *Server {
 	if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Anthropic: up.URL, Patience: patience}); err != nil {
 		t.Fatal(err)
 	}
-	return New()
+	return serverOf(t)
 }
 
 func singleAsk(stream bool) string {

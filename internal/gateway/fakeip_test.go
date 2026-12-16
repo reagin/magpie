@@ -132,7 +132,7 @@ func TestFakeIPNameGoesToALocalProxyByName(t *testing.T) {
 		"loon.test":   {"198.18.1.57", "fd27:712::c612:139"}, // Loon's AAAA for its own A
 		"inside.test": {"198.18.0.9", "192.168.1.10"},
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	got, isErr := fetchText_(t, h, fetchCall("http://example.com/", ""))
 	if isErr || !strings.Contains(got, "fetched by name") {
 		t.Fatalf("web_fetch of a fake-IP name through a local proxy: %v %q", isErr, got)
@@ -186,7 +186,7 @@ func TestFakeIPNameDialledThroughTheTUN(t *testing.T) {
 	t.Cleanup(page.Close)
 	dialled := tun(t, page)
 	answers(t, map[string][]string{"example.com": {"198.18.0.7"}, "real.test": {"93.184.216.34", "fd27:712::5db8:d822"}})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	got, isErr := fetchText_(t, h, fetchCall("http://example.com/", ""))
 	if isErr || !strings.Contains(got, "through the tun example.com") {
 		t.Fatalf("web_fetch of a fake-IP name with no proxy: %v %q", isErr, got)
@@ -222,7 +222,7 @@ func TestFakeIPWithItsIPv6Answer(t *testing.T) {
 		"example.com": {"fdfe:dcba:9876::7", "198.18.0.7"},
 		"filled.test": {"198.18.0.8", "2001:2::8"},
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	got, isErr := fetchText_(t, h, fetchCall("http://example.com/", ""))
 	if isErr || !strings.Contains(got, "through the tun example.com") {
 		t.Fatalf("web_fetch of a name with a fake A and AAAA, no proxy: %v %q", isErr, got)

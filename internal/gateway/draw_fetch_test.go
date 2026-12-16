@@ -82,7 +82,7 @@ func relayed(t *testing.T, vendor http.HandlerFunc) (*Server, *fileProxy) {
 		t.Fatal(err)
 	}
 	resolveTo(t, map[string]string{"files.test": "93.184.216.34"})
-	return New(), px
+	return serverOf(t), px
 }
 
 type fetchedAnswer struct {
@@ -234,7 +234,7 @@ func TestVendorImageURLAtPrivateAddressNotFetched(t *testing.T) {
 	if err := catalog.SaveLive("relay", up.URL+"/v1", []catalog.Model{{ID: "gpt-image-2.5-sunburst"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	draw := func(u string) fetchedAnswer {
 		t.Helper()
 		next.Lock()

@@ -71,7 +71,7 @@ func TestCodexResumedSubagentKeepsItsSpawnModel(t *testing.T) {
 // A model set for every subagent still holds a resumed one to it.
 func TestCodexResumedSubagentHeldToTheModelSet(t *testing.T) {
 	up := codexSubagentSetup(t)
-	s := New()
+	s := serverOf(t)
 	codexThreadAsks(s, "gpt-5.5", "worker-1", "root-1")
 	if err := provider.SetCodexSubagentModel("codex/gpt-6-astra"); err != nil {
 		t.Fatal(err)

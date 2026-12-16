@@ -88,7 +88,7 @@ func TestCodexReplyHoldsTheCap(t *testing.T) {
 	before := reads
 	mu.Unlock()
 
-	srv := New()
+	srv := serverOf(t)
 	for i := range 2 {
 		if code, body := resetPost(t, srv); code != 200 || !strings.Contains(body, "pong") {
 			t.Fatalf("turn %d: %d %s", i+1, code, body)

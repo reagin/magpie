@@ -25,7 +25,7 @@ func TestCopilotChatChunkObject(t *testing.T) {
 			`data: [DONE]`,
 		))
 	})
-	code, body := postAs(t, New(), "", `{"model":"copilot/gpt-4.1","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"copilot/gpt-4.1","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusOK || !strings.Contains(body, `"content":"Hi"`) {
 		t.Fatalf("%d %s", code, body)
 	}

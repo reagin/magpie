@@ -300,7 +300,7 @@ func TestServeCursor(t *testing.T) {
 	serve := func(from provider.Protocol, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		var u ir.Usage
-		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), from, cursorProvider, "auto", []byte(body), &u)
+		serverOf(t).serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), from, cursorProvider, "auto", []byte(body), &u)
 		return w
 	}
 	reply = bytes.Join([][]byte{
@@ -371,7 +371,7 @@ func TestCursorAgentURL(t *testing.T) {
 	api, global := cursor.API, cursor.Agent
 	cursor.API, cursor.Agent = srv.URL, "https://global.example"
 	defer func() { cursor.API, cursor.Agent = api, global }()
-	s, ctx := New(), context.Background()
+	s, ctx := serverOf(t), context.Background()
 
 	if u := s.cursorAgentURL(ctx, "tok-a", false); u != "https://agent.us.example" || asked != 1 {
 		t.Fatal(u, asked) // privacy mode: agentUrl, not agentnUrl
@@ -433,11 +433,11 @@ func TestServeCursorRegion(t *testing.T) {
 		body := `{"model":"x","messages":[{"role":"user","content":"hi"}]}`
 		w := httptest.NewRecorder()
 		var u ir.Usage
-		New().serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, "auto", []byte(body), &u)
+		serverOf(t).serveCursor(w, httptest.NewRequest("POST", "/", strings.NewReader(body)), provider.Chat, cursorProvider, "auto", []byte(body), &u)
 		return w
 	}
 	// the config kept from before names global; asked again, it says us
-	s := New()
+	s := serverOf(t)
 	s.cursorAgentURL(context.Background(), "tok", false)
 	agent = us.URL
 	if w := serve(); w.Code != 200 || !strings.Contains(w.Body.String(), "Hello") || strings.Join(ran, ",") != "global,us" || asked != 2 {

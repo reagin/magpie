@@ -124,7 +124,7 @@ func TestMovedAnthropicImagesKeepSourceVariant(t *testing.T) {
 				}
 				body, _ := json.Marshal(map[string]any{"model": "factory/fake-claude", "input": input, "max_output_tokens": 32})
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(string(body))))
+				serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(string(body))))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"text":"ok"`) {
 					t.Fatalf("translated image rejected by moved provider: %d %s", rec.Code, rec.Body.String())
 				}

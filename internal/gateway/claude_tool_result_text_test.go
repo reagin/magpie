@@ -107,7 +107,7 @@ func continuing(t *testing.T, body string) (claude.MCPToolResult, []string, []bo
 
 func continuingIn(t *testing.T, proto provider.Protocol, body string) (claude.MCPToolResult, []string, []bool) {
 	t.Helper()
-	s := New()
+	s := serverOf(t)
 	b := s.subscription
 	input, stdin := io.Pipe()
 	stdout, output := io.Pipe()

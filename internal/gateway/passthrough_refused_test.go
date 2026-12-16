@@ -47,7 +47,7 @@ func TestPassthroughMemberLeftOutWhereRefused(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var sent [][]byte
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
@@ -281,7 +281,7 @@ func TestWithoutPassthroughSameAsBefore(t *testing.T) {
 // provider alone.
 func TestNoPassthroughRefusalReadsNothing(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	body := passthroughBody(50, 20)
 	from := passthroughScans.Load()
 	got := s.withoutRefusedPassthrough("chatgpt", provider.Responses, body)

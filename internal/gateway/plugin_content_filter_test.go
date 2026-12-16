@@ -48,7 +48,7 @@ func mixedGroup(t *testing.T, status int, body string) (*Server, *atomic.Int32, 
 	if err := provider.SaveGroup(provider.Group{Name: "Mixed", Members: []string{pid + "/fake-1", "other/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), &plugin, &other
+	return serverOf(t), &plugin, &other
 }
 
 const mixedAsk = `{"model":"group/mixed","messages":[{"role":"user","content":"hi"}]}`

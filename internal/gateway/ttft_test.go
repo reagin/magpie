@@ -191,7 +191,7 @@ func usageKeepsTimeToFirstToken(t *testing.T, late time.Duration) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -220,7 +220,7 @@ func usageKeepsTimeToFirstToken(t *testing.T, late time.Duration) {
 func TestUsageLeavesTTFTOfAWholeReply(t *testing.T) {
 	fresh(t)
 	serveOn(t, "a", "ka", []string{"m"}, &keyed{})
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`); code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -246,7 +246,7 @@ func TestGroupFailoverTimesEachTry(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Mine", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"group/mine","stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 	code, body := rec.Code, rec.Body.String()
 	if code != 200 || !strings.Contains(body, `"hi"`) {
@@ -435,7 +435,7 @@ func TestBurstTellsNoSpeed(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "word") {

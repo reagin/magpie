@@ -210,7 +210,7 @@ func TestPluginFactoryStandardOnlyCaps(t *testing.T) {
 		t.Fatalf("caps kept as %v", p.AccountCaps)
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(t *testing.T, session, model string) (int, http.Header, string, []string) {
 		t.Helper()
 		mu.Lock()

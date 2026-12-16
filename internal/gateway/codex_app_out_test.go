@@ -71,7 +71,7 @@ func TestCodexUsedUpRelayedAsksAtOnce(t *testing.T) {
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1-elsewhere")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(asked) != 0 {

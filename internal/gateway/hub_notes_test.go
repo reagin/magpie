@@ -43,7 +43,7 @@ func hubCallWithToken(name, args, token string) string {
 func TestHubDeclaresLogging(t *testing.T) {
 	fresh(t)
 	withHub(t, &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"claude": {{Server: "s", Tool: "a", Spec: hubSpec("a")}}}})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	init := hubPost(h, "claude", here, hubInit)
 	var r struct {
 		Result struct {
@@ -91,7 +91,7 @@ func TestHubRelaysNotes(t *testing.T) {
 			return json.RawMessage(`{"content":[{"type":"text","text":"done"}]}`), nil
 		}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	for _, tok := range []string{`"mine"`, `42`} {
 		evs := noteEvents(t, hubPost(h, "claude", here, hubCallWithToken("s__a", `{}`, tok)))
@@ -174,7 +174,7 @@ func TestHubRelaysThroughCallToolAndCode(t *testing.T) {
 		}
 		return json.RawMessage(`{"content":[{"type":"text","text":"[]"}]}`), nil
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	evs := noteEvents(t, hubPost(h, "opencode", here, hubCallWithToken(mcpserver.HubCallTool, `{"name":"github__get_issue","arguments":{}}`, `"c"`)))
 	if a := <-seen; !a.note || !a.progress {

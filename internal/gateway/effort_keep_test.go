@@ -67,7 +67,7 @@ func TestAutoEffortGoesAsUpdate(t *testing.T) {
 	if err := provider.SetModelEfforts("codex/gpt-6-luna", []string{"low", "medium", "high", "xhigh"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var said []string
 	for i, c := range []struct {
 		score      float64

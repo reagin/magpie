@@ -106,7 +106,7 @@ func TestRelayStreamErrorFrameSaysItsStatus(t *testing.T) {
 // An error frame that names no status reads as before: the words guess,
 // and a reply whose words name nothing is a 502.
 func TestRelayStreamErrorFrameWithoutStatusAsBefore(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	w := relayAsks(t, s, sse(
 		`data: {"id":"c1","choices":[{"index":0,"delta":{"content":"partial text"}}]}`,
 		`data: {"error":{"type":"server_error","message":"synthetic stream failure"}}`))
@@ -214,7 +214,7 @@ func TestRelayStreamErrorFrameReadByItsCode(t *testing.T) {
 		{"peer loop guard", `data: {"error":{"message":"magpie ended this reply: the model's text was stuck in a loop, its last 400 characters the same over and over without a break (\"rate limit\"), and would have run on to its output limit","type":"api_error"}}`, 200, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s := New()
+			s := serverOf(t)
 			w := relayAsks(t, s, sse(began, c.frame))
 			if w.Code != 200 || !strings.Contains(w.Body.String(), "partial text") {
 				t.Fatalf("the frame was not relayed: %d %s", w.Code, w.Body)

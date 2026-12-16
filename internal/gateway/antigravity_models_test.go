@@ -32,7 +32,7 @@ func TestAntigravityCatalog(t *testing.T) {
 		req := httptest.NewRequest("GET", path, nil)
 		req.Header.Set("Authorization", "Bearer "+TokenFor("antigravity"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
 		}
@@ -180,7 +180,7 @@ func TestAntigravityCatalogFitsTheApp(t *testing.T) {
 			req := httptest.NewRequest("GET", "/v1/models?format="+AntigravityFormat, nil)
 			req.Header.Set("Authorization", "Bearer "+TokenFor("antigravity"))
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			var got struct {
 				List []struct{ ModelID string } `json:"list"`
 			}
@@ -225,7 +225,7 @@ func antigravityListed(t *testing.T) []string {
 	req := httptest.NewRequest("GET", "/v1/models?format="+AntigravityFormat, nil)
 	req.Header.Set("Authorization", "Bearer "+TokenFor("antigravity"))
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var got struct {
 		List []struct{ ModelID string } `json:"list"`
 	}
@@ -273,7 +273,7 @@ func TestAntigravityUnleveledAreTheModelsListedOnce(t *testing.T) {
 		req := httptest.NewRequest("GET", "/v1/models?format="+AntigravityFormat, nil)
 		req.Header.Set("Authorization", "Bearer "+TokenFor("antigravity"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			List []struct{ ModelID, DisplayName string } `json:"list"`
 		}

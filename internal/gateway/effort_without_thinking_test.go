@@ -88,7 +88,7 @@ func TestOutputEffortWithoutThinkingReachesPlugin(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, anthropicWholeOK)
 	}))
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		model, fields    string
 		thinking, effort any

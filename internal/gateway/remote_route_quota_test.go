@@ -87,7 +87,7 @@ func TestRemoteMagpiesWeighedByTheirCards(t *testing.T) {
 
 	// this gateway tells a magpie using it what routing reads of the cards
 	// it has from mac-a and mac-b
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	res, err := http.Get(gw.URL + provider.RemoteCardsPath)
 	if err != nil {

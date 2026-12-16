@@ -39,7 +39,7 @@ func TestSentTellsMagpieFromEarlierTries(t *testing.T) {
 	const hold = 1500 * time.Millisecond
 	up := &busyThenAnswers{hold: hold}
 	slowOn(t, "a", up)
-	s := New()
+	s := serverOf(t)
 	code, body := postTo(t, s, "/v1/responses", `{"model":"a/m","stream":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
 	if code != 200 || !strings.Contains(body, "from b") || up.n.Load() != 2 {
 		t.Fatalf("%d %s (tries %d)", code, body, up.n.Load())

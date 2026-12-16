@@ -27,7 +27,7 @@ func TestPinnedAccountTellsAHeldKeyOnlyItsOwn(t *testing.T) {
 		Key: firstKey, Keys: []provider.KeyAccount{{Key: secondKey, Name: "bob-private"}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	first, second := provider.KeyID(firstKey), provider.KeyID(secondKey)
 	keys, secrets := newCaller(t, "Owner", "Held")
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[1].ID, Accounts: []string{"keyed/" + first}}); err != nil {

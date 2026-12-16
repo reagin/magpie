@@ -27,7 +27,7 @@ func TestTraceNamesCallerKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, secrets := newCaller(t, "Laptop")
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	send := func(remote, secret string) {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))

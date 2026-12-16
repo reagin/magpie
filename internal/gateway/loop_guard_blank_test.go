@@ -214,7 +214,7 @@ func TestBlankArgumentsEndTheReply(t *testing.T) {
 				}
 				letGo <- false
 			})
-			server := httptest.NewServer(New().Handler())
+			server := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(server.Close)
 			got := askStream(t, server.URL+"/v1/responses", `{"model":"codex/gpt-6.1-sol","stream":true,"input":"list the files","tools":[{"type":"function","name":"codemode","parameters":{"type":"object","properties":{"code":{"type":"string"}}}}]}`)
 			if !strings.Contains(got, `"type":"response.failed"`) || !strings.Contains(got, "stuck writing blank space") || strings.Contains(got, `"type":"response.completed"`) {

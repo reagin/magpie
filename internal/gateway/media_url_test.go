@@ -69,7 +69,7 @@ func mediaProvider(t *testing.T, m *mediaRelay, mediaURL, api string) *Server {
 		Models: []string{"gpt-6", "doubao-seedream-4-5-251128", "doubao-seedance-2-0-260128"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New()
+	return serverOf(t)
 }
 
 // A relay whose images are at /v3 in Ark's format, the user having said so

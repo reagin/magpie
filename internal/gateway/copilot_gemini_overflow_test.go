@@ -102,7 +102,7 @@ func TestCopilotGeminiBareReachesAgentAsTooLong(t *testing.T) {
 			text := strings.Repeat("word ", c.words)
 			req := `{"model":"copilot/gemini-3.8-flash","stream":true,"messages":[{"role":"user","content":"` + text + `"}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
 			body := rec.Body.String()
 			if overflowTold(body) != c.long {
 				t.Fatalf("told too long %v, want %v: %d %s", overflowTold(body), c.long, rec.Code, body)

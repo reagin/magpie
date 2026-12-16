@@ -204,7 +204,7 @@ func TestForeignCarriedReasoningAskedAgainWithout(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "grok-codex", Members: []string{"grok1/m", "codex1/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			c := &cl
 
 			// Grok answers, and the call it gave carries its reasoning
@@ -301,7 +301,7 @@ func TestForeignCarriedReasoningAzureOtherResource(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "grok-codex", Members: []string{"grok1/m", "agentrouter/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			c := &carryClient{from: provider.Anthropic, stream: tc.clientStream}
 			if code, body := c.ask(t, s); code != 200 {
 				t.Fatalf("first turn: %d %s", code, body)

@@ -74,7 +74,7 @@ func TestPluginUnlistedModelOnMessagesTakesClaudeRoute(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "claude-opus-5.5", Name: "claude-opus-5.5", Members: []string{pid + "/fake-1"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(name, path, body string) string {
 		t.Helper()
 		mu.Lock()

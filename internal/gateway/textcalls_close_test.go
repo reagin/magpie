@@ -75,7 +75,7 @@ func TestDSMLCloseLeftAfterCalls(t *testing.T) {
 	for _, stream := range []string{"true", "false"} {
 		a.replies = []reply{{200, "text/event-stream", sse(nativeExec, chunkOf(reportedClose), stopChunk, `data: [DONE]`)}}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 			`{"model":"a/m","max_tokens":100,"stream":`+stream+`,"messages":[{"role":"user","content":"go"}],"tools":[{"name":"exec_command","input_schema":{"type":"object"}}]}`)))
 		body := rec.Body.String()
 		if rec.Code != 200 || strings.Contains(body, "DSML") || strings.Contains(body, `"type":"text"`) ||

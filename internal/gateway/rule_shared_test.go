@@ -40,7 +40,7 @@ func TestRuleNamesAGroupSharingModelsWithOneAhead(t *testing.T) {
 		serveOn(t, "a", "ka", []string{"alpha"}, a)
 		serveOn(t, "b", "kb", []string{"beta"}, b)
 		sharedGroups(t, provider.Group{Members: []string{"b/beta", "a/alpha"}})
-		s := New()
+		s := serverOf(t)
 		code, body := postAs(t, s, "one", `{"model":"group/parent","messages":[{"role":"user","content":"hello"}]}`)
 		r := lastRoute(s)
 		want, wantTries := "from kb", 1
@@ -73,7 +73,7 @@ func TestRuleNamesAGroupSharingSomeModels(t *testing.T) {
 	serveOn(t, "b", "kb", []string{"beta"}, b)
 	serveOn(t, "c", "kc", []string{"gamma"}, c)
 	sharedGroups(t, provider.Group{Members: []string{"b/beta", "c/gamma"}})
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "one", `{"model":"group/parent","messages":[{"role":"user","content":"hello"}]}`)
 	r := lastRoute(s)
 	var got []string
@@ -94,7 +94,7 @@ func TestRuleGroupSharingModelsKeepsItsRulesAndTurn(t *testing.T) {
 	serveOn(t, "a", "ka", []string{"alpha"}, a)
 	serveOn(t, "b", "kb", []string{"beta"}, b)
 	sharedGroups(t, provider.Group{Members: []string{"b/beta", "a/alpha"}, Rules: []provider.Rule{{Use: "a/alpha", Tokens: 1}}})
-	s := New()
+	s := serverOf(t)
 	post := func(body string) (string, Route) {
 		t.Helper()
 		code, out := postAs(t, s, "sess", body)

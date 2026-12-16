@@ -105,7 +105,7 @@ func TestChatPassthroughVoidStreamFailsOver(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", chatFromB}}}
 	c := &scripted{replies: []reply{{200, "text/event-stream", chatFromB}}}
 	threeGroup(t, a, b, c)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, "cvoid") || strings.Contains(body, replyread.Empty) {
 		t.Fatalf("%d %q", code, body)

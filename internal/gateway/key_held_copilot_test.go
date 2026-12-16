@@ -44,7 +44,7 @@ func heldCopilotKey(t *testing.T, user string, models ...string) func(path, mode
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	bodies := map[string]string{
 		"/v1/chat/completions": `{"model":"M","messages":[{"role":"user","content":"ping"}]}`,
 		"/v1/messages":         `{"model":"M","max_tokens":20,"messages":[{"role":"user","content":"ping"}]}`,

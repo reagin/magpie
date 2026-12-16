@@ -48,7 +48,7 @@ func TestBodyStalledByFlowControlIsGivenUp(t *testing.T) {
 	was := bodyStall
 	bodyStall = 400 * time.Millisecond
 	t.Cleanup(func() { bodyStall = was })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	body := []byte(`{"messages":[{"role":"user","content":"` + strings.Repeat("a", 512<<10) + `"}]}`)
 	// the cap only keeps a failing run from hanging; a run that works
@@ -99,7 +99,7 @@ func TestBodySlowButMovingIsNotCut(t *testing.T) {
 	was := bodyStall
 	bodyStall = 20 * time.Second
 	t.Cleanup(func() { bodyStall = was })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	body := bytes.Repeat([]byte("a"), 256<<10)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

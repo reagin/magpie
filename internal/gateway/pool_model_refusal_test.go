@@ -58,7 +58,7 @@ func TestPoolModelRefusalRestsTheModelNotTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func(model string) (int, string) {
 		rec := httptest.NewRecorder()
 		body := `{"model":"cpa/` + model + `","messages":[{"role":"user","content":"hi"}]}`

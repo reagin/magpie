@@ -21,7 +21,7 @@ import (
 // replaced by one told the conversation in one message, its tool calls as
 // text, from which the model went on to write its own calls as text.
 func TestToolSearchLoadKeepsTheRun(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	b := s.subscription
 	run := &subscriptionRun{bridge: b, token: "tok", pending: map[string]chan claude.MCPToolResult{}, tools: map[string]bool{"ToolSearch": true}}
 	b.runs["tok"] = run

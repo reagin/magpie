@@ -126,7 +126,7 @@ func TestMCPGenerationResultNamesTheJobsModel(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "art", Name: "Art", Chat: up.URL + "/v1", Key: "key", Models: []string{"gpt-image-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	opened := false
 	open := func() {
 		if !opened {
@@ -173,7 +173,7 @@ func TestMCPHubCallIsARequestRow(t *testing.T) {
 		return json.RawMessage(`{"content":[{"type":"text","text":"done"}]}`), nil
 	}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	readMCP(t, hubPost(h, "claude", here, toolsCall("github__create_issue", `{"q":"secret-plum-title"}`)))
 	readMCP(t, hubPost(h, "claude", here, toolsCall("fs__read", `{"q":"x"}`)))
 	readMCP(t, hubPost(h, "claude", here, toolsList)) // not a call: no row
@@ -199,7 +199,7 @@ func TestMCPSearchCallIsARequestRow(t *testing.T) {
 	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	readMCP(t, mcpPost(h, here, mcpSearchCall))
 	rows := mcpRows(t)
 	if len(rows) != 1 || rows[0].Requested != "web_search" || rows[0].Host != "magpie-web-search" || rows[0].Error != "" {
@@ -249,7 +249,7 @@ func TestMCPCallCountsInNoKeyLimit(t *testing.T) {
 	keys, secrets := newCaller(t, "Capped")
 	lim := &access.Limit{Period: "day", Tokens: 700}
 	setLimit(t, keys[0].ID, lim)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	st := budget.Of(access.Key{ID: keys[0].ID, Limit: lim}, time.Now())
 	if st == nil || st.Calls != 0 {
 		t.Fatalf("before: %+v", st)

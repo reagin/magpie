@@ -343,7 +343,7 @@ func TestMessageStartTellsEstimateAsSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	est, _ := estimateWithImages(req)
-	rec, s := askAsClaudeCodeOn(t, New(), body)
+	rec, s := askAsClaudeCodeOn(t, serverOf(t), body)
 	if rec.Code != 200 || len(seen()) != 1 {
 		t.Fatalf("%d, vendor asked %d times: %s", rec.Code, len(seen()), rec.Body)
 	}

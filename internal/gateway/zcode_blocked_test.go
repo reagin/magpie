@@ -59,7 +59,7 @@ func TestZCodeCountTokensEstimated(t *testing.T) {
 		Account: &provider.Account{Agent: "zcode", User: "trial@example.com", Plan: "Start Plan"}}
 	body := []byte(`{"model":"glm-5.1","messages":[{"role":"user","content":"hello there"}]}`)
 	rec := httptest.NewRecorder()
-	New().countOn(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", nil), p, "glm-5.1", true, body)
+	serverOf(t).countOn(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", nil), p, "glm-5.1", true, body)
 	if n := estimated(t, rec); n == 999 || len(up.asked()) > 0 {
 		t.Fatalf("zcode.z.ai was asked to count: %v, %d", up.asked(), n)
 	}
@@ -70,7 +70,7 @@ func TestMovedZCodeCountTokensEstimated(t *testing.T) {
 	up := &countAsked{}
 	movedFake(t, "zcode", up)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens",
 		strings.NewReader(`{"model":"zcode/fake-claude","messages":[{"role":"user","content":"hello there"}]}`)))
 	if n := estimated(t, rec); n == 999 || len(up.asked()) > 0 {
 		t.Fatalf("the vendor was asked to count: %v, %d", up.asked(), n)
@@ -112,7 +112,7 @@ func TestEdgeBlockedSaidPlainly(t *testing.T) {
 	}
 
 	// alone: the agent is told what happened
-	s := New()
+	s := serverOf(t)
 	code, reply := postAs(t, s, "", `{"model":"za/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusMethodNotAllowed || !strings.Contains(reply, provider.BlockedHint) || strings.Contains(reply, "<") {
 		t.Fatalf("blocked reply: %d %s", code, reply)
@@ -168,7 +168,7 @@ func TestRelayRefusalSaysWhatItWas(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Models: []string{"gpt-5.5"}, Responses: relay.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			code, reply := postTo(t, New(), "/v1/responses", `{"model":"relay/gpt-5.5","input":"hi"}`)
+			code, reply := postTo(t, serverOf(t), "/v1/responses", `{"model":"relay/gpt-5.5","input":"hi"}`)
 			if code != http.StatusForbidden || strings.Contains(reply, "<") || strings.Contains(reply, "&lt;") {
 				t.Fatalf("%d %s", code, reply)
 			}
@@ -238,7 +238,7 @@ func TestChatRelayRefusalSaysWhy(t *testing.T) {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 				req.Header.Set("User-Agent", ua)
-				New().Handler().ServeHTTP(rec, req)
+				serverOf(t).Handler().ServeHTTP(rec, req)
 				if asked != "grok-4.7" || sentUA != ua {
 					t.Fatalf("relay asked for %q as %q", asked, sentUA)
 				}
@@ -265,7 +265,7 @@ func TestChatRelayRefusalSaysWhy(t *testing.T) {
 // failure does.
 func TestZCodeStartPlanBlockRestsRestricted(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "zcode", Name: "ZCode", Account: &provider.Account{Agent: "plugin", User: "u1"}}
 	c := candidate{p: p, model: "GLM-5.3-Flash", rest: p.ID + "#u1"}
 	body := []byte(`{"type":"error","error":{"type":"permission_error","message":"request has been blocked due to unusual activity. (405, code 3012) — ` + workbuddy.ZCodeRestrictedHint + `"}}`)
@@ -321,7 +321,7 @@ func TestZCodeRiskControlNotToldAsFirewall(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"zcode/GLM-5.3", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 {
 				t.Fatalf("group request: %d %s", code, body)
 			}
@@ -495,7 +495,7 @@ func TestZCodeSuspendedGroupFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "agentcompass", Members: []string{"zcode/GLM-5.3", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/agentcompass","messages":[{"role":"user","content":"hi"}]}`)
 	mu.Lock()
 	zc, n := strings.Join(asked, ","), len(asked)

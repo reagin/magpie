@@ -19,7 +19,7 @@ func TestFoundGroupServedByBothIDs(t *testing.T) {
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"glm-5.3"}, a)
 	serveOn(t, "b", "kb", []string{"glm-5.3"}, b)
-	s := New()
+	s := serverOf(t)
 
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
@@ -62,7 +62,7 @@ func TestKeyHeldToAFoundGroupByEitherID(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Other", Members: []string{"a/x"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "k")
 	post := func(model string) int {
 		t.Helper()

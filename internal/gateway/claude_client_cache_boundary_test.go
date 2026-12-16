@@ -150,7 +150,7 @@ func TestClaudeClientCacheKeepsEarlierTranscriptBoundary(t *testing.T) {
 // private header. Its marks must be kept like an opted-in client's (#3835),
 // and the transcript boundary must survive the round's growth.
 func TestClaudeClientCacheClassifierWithoutHeader(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	var rounds [2]*Request
 	for i, grown := range []bool{false, true} {
@@ -191,7 +191,7 @@ func TestClaudeClientCacheClassifierBadMarksServedAsBefore(t *testing.T) {
 	if !bytes.Contains(body, []byte(`"ttl":"5m"`)) {
 		t.Fatal("fixture: no mark turned to 5m")
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	var got *Request
 	r := httptest.NewRequest("POST", "/v1/messages", bytes.NewReader(body))

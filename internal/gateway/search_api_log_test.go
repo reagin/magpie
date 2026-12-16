@@ -57,7 +57,7 @@ func TestSearchAPIAsksAreLogged(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s := New()
+	s := serverOf(t)
 	ctx := context.WithValue(context.Background(), searchForKey{}, &CallFor{Agent: "claude"})
 	search := func(keys string) {
 		t.Helper()
@@ -139,7 +139,7 @@ func TestSearchAPIFailureKeepsNoURL(t *testing.T) {
 	if err := provider.SetSearchAPI(provider.SearchAPI{Vendor: "brave", Key: "brave-k-0001", URL: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := New().apiSearch(context.Background(), query); err == nil {
+	if _, _, err := serverOf(t).apiSearch(context.Background(), query); err == nil {
 		t.Fatal("a closed connection answered")
 	}
 	rows, text := searchRows(t)
@@ -167,13 +167,13 @@ func TestOwnSearchIsLogged(t *testing.T) {
 	}
 	ctx := context.WithValue(websearch.SearchingOn(context.Background(), p), searchForKey{}, &CallFor{Agent: "claude"})
 	const query = "latest go"
-	if _, _, err := New().ownSearch(ctx, p, query); err != nil {
+	if _, _, err := serverOf(t).ownSearch(ctx, p, query); err != nil {
 		t.Fatal(err)
 	}
 	kimi.mu.Lock()
 	kimi.broken = true
 	kimi.mu.Unlock()
-	New().ownSearch(ctx, p, query)
+	serverOf(t).ownSearch(ctx, p, query)
 	rows, _ := searchRows(t)
 	if len(rows) != 2 {
 		t.Fatalf("%d rows: %+v", len(rows), rows)

@@ -18,7 +18,7 @@ func TestSearchAPIOrderAndOff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func() []string {
 		t.Helper()
 		f.mu.Lock()

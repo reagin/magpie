@@ -92,7 +92,7 @@ func ruled(t *testing.T, rules ...provider.Rule) (*Server, *ruleUp, *ruleUp) {
 	if err := provider.SaveGroup(provider.Group{Name: "R", Members: []string{"a/small", "b/big"}, Routing: provider.Ordered, Rules: rules}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), a, b
+	return serverOf(t), a, b
 }
 
 // chat builds a Chat conversation: the user's words, each after the first
@@ -754,7 +754,7 @@ func TestRuleTurnHoldsItsModelOnASharedAccount(t *testing.T) {
 		Rules: []provider.Rule{{Use: "c/big", Tokens: 20000}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, out := postAs(t, s, "sess", chat("hello", nil, 0, "")); code != 200 || !strings.Contains(out, "from small") {
 		t.Fatalf("turn 1: %d %s", code, out)
 	}
@@ -792,7 +792,7 @@ func TestRuleFailsOverToTheNextRule(t *testing.T) {
 		Rules: []provider.Rule{{Use: "b/big", Images: true}, {Use: "c/flash", Images: true}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	b.mu.Lock()
 	b.fail = 429
 	b.mu.Unlock()

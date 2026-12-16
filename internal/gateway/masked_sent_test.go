@@ -41,7 +41,7 @@ func TestMaskedRecordKeepsSentAndBack(t *testing.T) {
 	// the day's counts hold what the package's other tests masked too, so
 	// this request's share is what it added
 	before := maskrec.Sum(1)
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"key `+key+`"}]}`)))
 	p := ph.FindString(string(got))
@@ -89,7 +89,7 @@ func TestMaskedRecordNamesTheProviderThatHadIt(t *testing.T) {
 			if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", x.path, strings.NewReader(x.body)))
 			if rec.Code != 200 || a.n != 1 || b.n != 1 {

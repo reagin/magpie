@@ -422,7 +422,7 @@ func TestTitleLinkGatewayTransports(t *testing.T) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"resp_test","output":[{"type":"message","content":[{"type":"output_text","text":"{\"title\":\"完成标题关联测试\"}"}]}],"usage":{"input_tokens":30,"output_tokens":4}}}`))
 			})
-			s := New()
+			s := serverOf(t)
 			send := func(id, kind, model, path, prompt string) {
 				var body map[string]any
 				rawBody := linkBody(prompt)

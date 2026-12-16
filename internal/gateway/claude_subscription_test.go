@@ -290,7 +290,7 @@ func runsEndWithTest(t *testing.T, dir string) {
 // with its reply changed, gets a Claude Code of its own.
 func TestClaudeRunKeptForTheNextTurn(t *testing.T) {
 	fakeClaude(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(msgs string) string {
@@ -335,7 +335,7 @@ func TestClaudeRunKeptForTheNextTurn(t *testing.T) {
 // turn that won't come; a conversation already going on keeps its run.
 func TestClaudeOneOffAskNotKept(t *testing.T) {
 	fakeClaude(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(msgs string) string {
@@ -379,7 +379,7 @@ func TestClaudeOneOffAskNotKept(t *testing.T) {
 // An agent's run that fails after it began answering ends the stream with
 // the error alone, not with a stop that reads as a finished reply.
 func TestSubscriptionStreamErrorIsTheEnd(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	for _, from := range []provider.Protocol{provider.Anthropic, provider.Chat, provider.Responses} {
 		start := func(ctx context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 			ch := make(chan ir.Event, 3)
@@ -506,7 +506,7 @@ func TestClaudeLimits(t *testing.T) {
 // a Claude Code process more with every switch.
 func TestClaudeRunLetGoWhenTheConversationMovedOn(t *testing.T) {
 	fakeClaude(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(model, msgs string) string {
@@ -677,7 +677,7 @@ done
 `
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	for _, stream := range []string{"true", "false"} {
 		body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":` + stream + `,"messages":[{"role":"user","content":"ping"}]}`
@@ -729,7 +729,7 @@ done
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	runsEndWithTest(t, dir)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(effort, msgs string) string {

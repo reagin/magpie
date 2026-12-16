@@ -145,7 +145,7 @@ func TestModelEffortPickedOnResponses(t *testing.T) {
 	if err := provider.SetModelEffortBy("codex/gpt-6-luna", "ts/jev-latest"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var said []string
 	for i, c := range []struct {
 		score      float64

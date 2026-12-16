@@ -67,7 +67,7 @@ func TestModelNamedLimitRestsTheModelNotTheKey(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			send := func(model string) int {
 				rec := httptest.NewRecorder()
 				body := `{"model":"relay/` + model + `","messages":[{"role":"user","content":"hi"}]}`

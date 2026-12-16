@@ -43,7 +43,7 @@ func TestCodexEditSendsTheMarkup(t *testing.T) {
 	if !imagegen.DrawsCodex(p) {
 		t.Fatal("the provider is not a ChatGPT account")
 	}
-	s := New()
+	s := serverOf(t)
 	r := httptest.NewRequest("POST", "/v1/images/edits", strings.NewReader(
 		`{"model":"art/gpt-image-1","prompt":"apply the annotation","images":[{"image_url":"`+sourceURL()+`"}],"markup":{"image_url":"`+markupURL()+`"}}`))
 	r.Header.Set("Content-Type", "application/json")
@@ -193,7 +193,7 @@ func TestMarkupRefusedWhereNoLayerIsTaken(t *testing.T) {
 	if _, err := imagegen.DashScopeBody("qwen-image-edit", d); err == nil || !strings.Contains(err.Error(), "markup") {
 		t.Errorf("DashScope: %v, want a refusal naming the markup", err)
 	}
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "or", Name: "OpenRouter", Chat: "http://127.0.0.1:1/api/v1", Key: "key"}
 	if _, code, err := imagegen.DrawOpenRouter(context.Background(), s.media(), p, "openai/gpt-image-1", d); code != 400 || err == nil || !strings.Contains(err.Error(), "markup") {
 		t.Errorf("OpenRouter: %d %v, want 400 naming the markup", code, err)

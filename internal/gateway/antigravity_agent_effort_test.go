@@ -63,7 +63,7 @@ func TestAntigravityAgentEffort(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var sent []byte
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()

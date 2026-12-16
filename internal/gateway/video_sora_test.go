@@ -76,7 +76,7 @@ func TestOpenAIKeySoraMakesVideos(t *testing.T) {
 	if slices.Contains(chat, "sora-2") || slices.Contains(chat, "sora-2-pro") {
 		t.Fatalf("the sora models among the chat models: %v", chat)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/sora-2","prompt":"a cat on a fence","seconds":4,"size":"1280x720"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || obj["model"] != "studio/sora-2" || obj["status"] != "queued" {

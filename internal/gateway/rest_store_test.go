@@ -40,7 +40,7 @@ func keyedOpenAI(t *testing.T) candidate {
 // is left, and the next refusal climbs on from its rung.
 func TestKeyCreditRestOutlivesRestart(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	key := keyedOpenAI(t)
 	id := key.restKey()
 	refuse := func() Rest {
@@ -101,7 +101,7 @@ func TestKeyCreditRestOutlivesRestart(t *testing.T) {
 // month ago starts over; a rest that isn't the ladder's isn't kept.
 func TestKeyCreditRestFileForgets(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	key := keyedOpenAI(t)
 	s.restAfter(key, http.StatusPaymentRequired, http.Header{}, []byte(openAICreditsGone))
 	// a rate limit on another key is no ladder rest
@@ -139,7 +139,7 @@ func TestKeyCreditRestFileForgets(t *testing.T) {
 func TestKeyCreditRestFileCorrupt(t *testing.T) {
 	for _, bad := range []string{`{"openai":{"why":"credit","by":"credit","failures":3,"until":"`, "not json", `[1,2]`, `{"openai":{"why":"credit","by":"credit","failures":3,"until":"never"}}`} {
 		fresh(t)
-		s := New()
+		s := serverOf(t)
 		key := keyedOpenAI(t)
 		if err := os.WriteFile(restsPath(), []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
@@ -165,7 +165,7 @@ func TestKeyCreditRestFileCorrupt(t *testing.T) {
 // no rest is read on a guess.
 func TestKeyCreditRestProvidersUnreadable(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	key := keyedOpenAI(t)
 	s.restAfter(key, http.StatusPaymentRequired, http.Header{}, []byte(openAICreditsGone))
 	// a folder where the file was: read, it fails

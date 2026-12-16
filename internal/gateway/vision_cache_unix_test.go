@@ -11,7 +11,7 @@ import (
 
 func TestSightAppendTightensExistingPermissions(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	if err := os.MkdirAll(filepath.Dir(s.sightFile), 0o700); err != nil {
 		t.Fatal(err)
 	}

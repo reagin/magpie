@@ -81,7 +81,7 @@ func TestReplyLimitOverVendorsAskedAgainWithinIt(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "ebao", Name: "ebao", Key: "k", Models: []string{"deepseek-v4.1-flash", "glm-5.3"}, Chat: srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	turn := func(model string) {
 		t.Helper()
 		body := `{"model":"ebao/` + model + `","messages":[{"role":"user","content":"hi"}],"max_tokens":384000}`

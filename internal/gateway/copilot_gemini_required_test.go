@@ -30,7 +30,7 @@ func TestCopilotGeminiTakesToolsFit(t *testing.T) {
 	 {"type":"function","function":{"name":"dup","parameters":{"type":"object","properties":{}}}},
 	 {"type":"function","function":{"name":"nest","parameters":{"type":"object","properties":{"o":{"type":"object","properties":{"x":{"type":"string"}},"required":["deep"]}},"required":["o"]}}}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

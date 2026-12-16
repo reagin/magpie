@@ -41,7 +41,7 @@ func TestClaudeQuotaResetHint(t *testing.T) {
 			reset := time.Now().Add(2 * time.Hour).Truncate(time.Second)
 			refusingClaude(t, reset)
 			capRetryAfterOn(t, 60)
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			for _, name := range []string{"first", "held"} {
 				t.Run(name, func(t *testing.T) {
@@ -73,7 +73,7 @@ func TestQuotaResetHintUsageCap(t *testing.T) {
 	if err := provider.SetAccountCap("claude", "a@example.com", 70); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"claude/claude-sonnet-5","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`)))
@@ -134,7 +134,7 @@ func TestQuotaResetHintPool(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			path := tc.path
 			if path == "" {
 				path = "/v1/messages"
@@ -191,7 +191,7 @@ func TestQuotaResetHintNearCap(t *testing.T) {
 	codexSignedIn(t)
 	b := newNearCapBackend(t, map[string]float64{"acct-1": 89}, map[string]float64{"acct-1": 92}, map[string]float64{"acct-1": 92})
 	nearCapAccounts(t, 90, 89)
-	srv := New()
+	srv := serverOf(t)
 	out := make(chan *httptest.ResponseRecorder, 2)
 	for range 2 {
 		go func() {

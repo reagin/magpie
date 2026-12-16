@@ -229,7 +229,7 @@ func TestSessionCurveFromARealStream(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "live", Name: "Live", Chat: up.URL + "/v1", Key: "k", Models: []string{"m"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	clock := &curveClock{}
 	clock.at.Store(5_000_000)
 	s.curves.now = clock.now
@@ -281,7 +281,7 @@ func TestSessionCurveFromCodexOwnSignIn(t *testing.T) {
 			`data: {"type":"response.output_text.delta","delta":"hello"}`,
 			`data: {"type":"response.completed","response":{"id":"r1","usage":{"input_tokens":9,"output_tokens":5}}}`))
 	})
-	s := New()
+	s := serverOf(t)
 	clock := &curveClock{}
 	clock.at.Store(6_000_000)
 	s.curves.now = clock.now
@@ -343,7 +343,7 @@ func TestSessionAverageIsTheRepliesPace(t *testing.T) {
 			// rated, so the bytes estimate would show: a content byte is
 			// 20 tokens, about what this reply's own bytes teach
 			learnRate("fake", "m1", 1, 20)
-			s := New()
+			s := serverOf(t)
 			clock := &curveClock{}
 			clock.at.Store(7_000_000)
 			s.curves.now = clock.now // every byte in one second

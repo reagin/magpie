@@ -43,7 +43,7 @@ func TestFreeFirstSpendsTheProviderTheUserCountsFree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	first := func() Weighed {
 		t.Helper()
 		code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"x"}]}`)

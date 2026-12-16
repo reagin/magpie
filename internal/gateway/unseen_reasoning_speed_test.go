@@ -120,7 +120,7 @@ func TestUnseenReasoningTimedFromTheRequest(t *testing.T) {
 				if path == "/v1/responses" {
 					body = `{"model":"fake/m1","stream":true,"input":"hi"}`
 				}
-				s := New()
+				s := serverOf(t)
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 				u := lastUsage(t)

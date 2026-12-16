@@ -86,7 +86,7 @@ func TestClaudeUserSessionThroughGateway(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "cc", Name: "CC", Key: "k", Models: []string{"m1"}, Anthropic: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	handler := lanGuard(s.Handler())
 	send := func(userID string, head map[string]string) (*httptest.ResponseRecorder, Route) {
 		t.Helper()

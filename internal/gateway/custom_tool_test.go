@@ -124,7 +124,7 @@ func TestCustomToolTranslatedWhereRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func(model string) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(request, model, stream))))
@@ -217,7 +217,7 @@ func TestCustomToolRefusalInGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(customExecRequest, "group/repro", false))))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(customExecRequest, "group/repro", false))))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"custom_tool_call"`) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

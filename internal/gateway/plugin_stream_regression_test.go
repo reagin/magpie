@@ -31,7 +31,7 @@ func pluginReplyFrame() string {
 func pluginReplyGateway(t *testing.T, vendor http.Handler) (string, string, *http.Client) {
 	t.Helper()
 	pid := besideFake(t, "stream-regression", vendor)
-	gw := httptest.NewUnstartedServer(New().Handler())
+	gw := httptest.NewUnstartedServer(serverOf(t).Handler())
 	gw.Config.ConnContext = func(ctx context.Context, c net.Conn) context.Context {
 		if c, ok := c.(*net.TCPConn); ok {
 			_ = c.SetWriteBuffer(32 << 10)

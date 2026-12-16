@@ -109,7 +109,7 @@ func TestKimiIsSentNoDeferredToolBlocks(t *testing.T) {
 		Models: []string{"k3-256k"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	reporter := `{"model":"kimi-code/k3-256k","max_tokens":32,"messages":[{"role":"user","content":"hi"},` +
 		`{"role":"system","content":[{"type":"text","text":"t"},{"tool":"Read","type":"tool_addition"}]},` +
 		`{"role":"user","content":"ok?"}],"thinking":{"type":"disabled"}}`
@@ -177,7 +177,7 @@ func TestDeferredToolBlocksRefusedOnceLeftOut(t *testing.T) {
 		Models: []string{"deepseek-chat"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -297,7 +297,7 @@ func TestToolResultDefinitionRefusedOnceBecomesReference(t *testing.T) {
 		Models: []string{"deepseek-chat"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(nestedDefBody)))
 	if rec.Code != 200 {
@@ -398,7 +398,7 @@ func TestDeepSeekAnthropicIsStrippedUpFront(t *testing.T) {
 		Models: []string{"deepseek-chat"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(srv.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)

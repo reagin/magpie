@@ -98,7 +98,7 @@ func TestCommandCodeZDRRefusalRestsNothing(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"commandcode-plan/fake-1", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			reset := func() {
 				mu.Lock()
 				asked = nil
@@ -197,7 +197,7 @@ func TestZDRRefusalIsCommandCodesCodeOnly(t *testing.T) {
 // the model.
 func TestZDRRefusalNeverRests(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "commandcode-plan", Name: "Command Code Plan", Key: "k"}, model: "m", rest: "commandcode-plan"}
 	noted := http.Header{}
 	keepRetry(noted, http.Header{}, []byte(zdrGo400))

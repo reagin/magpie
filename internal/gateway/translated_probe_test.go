@@ -53,7 +53,7 @@ func TestAntigravityModelTest(t *testing.T) {
 	var say func(w http.ResponseWriter)
 	oldServer := probeServer
 	probeServer = func() *Server {
-		s := New()
+		s := serverOf(t)
 		s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 			b, _ := io.ReadAll(r.Body)
 			asked = append(asked, r.URL.Path+" "+string(b))

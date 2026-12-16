@@ -158,7 +158,7 @@ func TestProxiedLoopbackRoutes(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	call := func(method, path string, hdr ...string) int {
 		r := httptest.NewRequest(method, path, nil)
 		r.RemoteAddr = "127.0.0.1:51234"

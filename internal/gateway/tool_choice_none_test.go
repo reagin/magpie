@@ -53,7 +53,7 @@ func TestToolsOffWithoutToolsReachesPlugin(t *testing.T) {
 			path := strings.Replace(c.path, "fake/m1", pid+"/fake-resp", 1)
 			body := strings.Replace(c.body, "fake/m1", pid+"/fake-resp", 1)
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -93,7 +93,7 @@ func TestToolsOffWithoutToolsNotSentToOtherPlugins(t *testing.T) {
 			path := strings.Replace(c.path, "fake/m1", pid+"/fake-resp", 1)
 			body := strings.Replace(c.body, "fake/m1", pid+"/fake-resp", 1)
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 			mu.Lock()
 			defer mu.Unlock()
 			if rec.Code != 200 || len(sent) != 1 || strings.Contains(string(sent[0]), `"tool_choice"`) {
@@ -138,7 +138,7 @@ func TestToolsOffWithoutToolsLeftOutForXAI(t *testing.T) {
 			}
 			up := httptest.NewServer(f)
 			t.Cleanup(up.Close)
-			s := New()
+			s := serverOf(t)
 			addr := strings.TrimPrefix(up.URL, "http://")
 			s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return (&net.Dialer{}).DialContext(ctx, network, addr)
@@ -206,7 +206,7 @@ func TestAllowedToolsReachesGrokPlugin(t *testing.T) {
 		io.WriteString(w, noneReply)
 	}))
 	const choice = `{"type":"allowed_tools","mode":"auto","tools":[{"type":"function","name":"read_file"}]}`
-	code, body := postTo(t, New(), "/v1/responses", `{"model":"`+pid+`/fake-resp","stream":true,"input":"hi","tools":[{"type":"function","name":"read_file","parameters":{"type":"object","properties":{}}}],"tool_choice":`+choice+`}`)
+	code, body := postTo(t, serverOf(t), "/v1/responses", `{"model":"`+pid+`/fake-resp","stream":true,"input":"hi","tools":[{"type":"function","name":"read_file","parameters":{"type":"object","properties":{}}}],"tool_choice":`+choice+`}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}

@@ -41,7 +41,7 @@ func TestAgyAgent(t *testing.T) {
 		if c.header != "" {
 			req.Header.Set("x-goog-api-key", c.header)
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "OK") {
 			t.Fatalf("%+v: %d %s", c, rec.Code, rec.Body.String())
 		}
@@ -141,7 +141,7 @@ func TestGooseAgentByKey(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Del("User-Agent")
 	req.Header.Set("Authorization", "Bearer "+TokenFor("goose"))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}

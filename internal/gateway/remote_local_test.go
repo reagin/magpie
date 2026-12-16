@@ -49,7 +49,7 @@ func TestListTellsLocalServer(t *testing.T) {
 		if asMagpie {
 			req.Header.Set(provider.DrawersHeader, "1")
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct {
 				ID    string  `json:"id"`

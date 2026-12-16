@@ -81,7 +81,7 @@ func TestHiddenDrawerLeavesListsButStillDraws(t *testing.T) {
 	if Drawer() != "hd/gpt-image-hidden" || DrawerMissing() != "" {
 		t.Fatalf("a hidden pick isn't what draws: %q missing %q", Drawer(), DrawerMissing())
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "hd/text", "session", "turn", "", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "", "", "turn", "magpie-codex")
 	if code != 200 || answer.Model != "hd/gpt-image-hidden" {

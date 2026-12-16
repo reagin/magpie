@@ -49,7 +49,7 @@ func TestGooglePluginTakesEmbeddingsAndSpeech(t *testing.T) {
 	if p.Base(provider.Chat) != "" {
 		t.Fatalf("the provider has a chat base %q: every model of it should be on Gemini's API", p.Base(provider.Chat))
 	}
-	s := New()
+	s := serverOf(t)
 	code, raw := postRetrieval(t, s, "/v1/embeddings", `{"model":"`+pid+`/gemini-embedding-001","input":"hello"}`)
 	if code != 200 || !strings.Contains(raw, `"embedding":[0.1,-0.2]`) {
 		t.Fatalf("embeddings: %d %s", code, raw)
@@ -144,7 +144,7 @@ func TestPluginSpeechCapabilityDiscovery(t *testing.T) {
 	if !servesKind("speech")(*p, "eleven_v3") {
 		t.Error("the plugin's apiId was not recognized as speech")
 	}
-	s := New()
+	s := serverOf(t)
 	for _, ref := range []string{want[0], "eleven_multilingual_v2", "group/auto-speech:eleven_multilingual_v2"} {
 		t.Run(ref, func(t *testing.T) {
 			code, h, audio := postSpeech(t, s, "/v1/audio/speech", `{"model":"`+ref+`","input":"Hello","voice":"fixture"}`)

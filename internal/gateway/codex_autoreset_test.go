@@ -157,7 +157,7 @@ func TestCodexAutoResetOneAccount(t *testing.T) {
 	if err := providercodex.SetAutoReset("Me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	tried, spent := b.seen()
 	if code != 200 || !strings.Contains(body, "pong") || tried != "acct-1,acct-1" || spent != "acct-1" {
@@ -187,7 +187,7 @@ func TestCodexAutoResetAfterEveryAccount(t *testing.T) {
 	if err := providercodex.SetAutoReset("me@example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	code, body := resetPost(t, srv)
 	tried, spent := b.seen()
 	if code != 200 || !strings.Contains(body, "pong") || spent != "acct-1" || !strings.HasSuffix(tried, ",acct-1") || strings.Count(tried, ",") != 2 {
@@ -231,7 +231,7 @@ func TestCodexAutoResetNot(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			srv := New()
+			srv := serverOf(t)
 			code, body := resetPost(t, srv)
 			tried, spent := b.seen()
 			if code != 429 || !strings.Contains(body, "usage_limit_reached") || tried != "acct-1" || spent != "" {

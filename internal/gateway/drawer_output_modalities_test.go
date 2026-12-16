@@ -17,7 +17,7 @@ func TestDrawerObjectsAdvertiseImageOutputModalities(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 	req.Header.Set(provider.DrawersHeader, "1")
 	res := httptest.NewRecorder()
-	New().Handler().ServeHTTP(res, req)
+	serverOf(t).Handler().ServeHTTP(res, req)
 	var list struct {
 		Data []struct {
 			ID               string   `json:"id"`
@@ -46,7 +46,7 @@ func TestMediaRowsOutputModalities(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
 	res := httptest.NewRecorder()
-	New().Handler().ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/models?kind=image,video", nil))
+	serverOf(t).Handler().ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/v1/models?kind=image,video", nil))
 	var list struct {
 		Data []struct {
 			ID               string   `json:"id"`

@@ -68,7 +68,7 @@ func leadTurn(t *testing.T, body, ua, key string) (int, string) {
 	if ua != "" {
 		req.Header.Set("User-Agent", ua)
 	}
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()
 }
 

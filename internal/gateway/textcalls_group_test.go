@@ -39,7 +39,7 @@ func TestDSMLThroughGroup(t *testing.T) {
 					t.Fatal(err)
 				}
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", route.path, strings.NewReader(route.body)))
+				serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", route.path, strings.NewReader(route.body)))
 				body := rec.Body.String()
 				served := "a"
 				if !first {

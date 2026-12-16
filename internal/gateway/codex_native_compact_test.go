@@ -64,7 +64,7 @@ func TestCodexNativeModelsTakeSetCompact(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("model list: HTTP %d: %s", rec.Code, rec.Body.String())
 		}

@@ -31,7 +31,7 @@ func TestPluginModelRefusingTemperature(t *testing.T) {
 		io.WriteString(w, "data: "+string(b1)+"\n\n")
 		io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(path, body string) (int, string) {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer magpie")

@@ -37,7 +37,7 @@ func TestGatewayKeyModelsHoldAKey(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secret)
@@ -180,7 +180,7 @@ func TestGatewayKeyModelsNameAGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secret)
@@ -274,7 +274,7 @@ func TestGatewayKeyModelsHoldCountTokensAndSystemOne(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"plan/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secret)
@@ -359,7 +359,7 @@ func TestGatewayKeyModelsHoldTheImageAndVideoLists(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[1].ID, Models: []string{"grok/grok-imagine-video"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	listed := func(secret string) (image, video []string) {
 		r := httptest.NewRequest("GET", "/v1/models", nil)
 		if secret != "" {
@@ -421,7 +421,7 @@ func TestGatewayKeyAccountsHoldTheImageAndVideoLists(t *testing.T) {
 	t.Cleanup(func() {
 		_ = provider.SetAccountModels("grok", ref, nil)
 	})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	listed := func(secret string) (image, video []string) {
 		r := httptest.NewRequest("GET", "/v1/models", nil)
 		if secret != "" {
@@ -554,7 +554,7 @@ func TestGatewayKeyGivenAModelIsNotGivenItsGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, path, body string) *httptest.ResponseRecorder {
 		method := "POST"
 		if body == "" {

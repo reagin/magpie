@@ -54,7 +54,7 @@ done
 `)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	body := `{"model":"claude-sonnet-5","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()

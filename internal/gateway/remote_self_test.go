@@ -43,7 +43,7 @@ func TestRemoteMagpieThatIsThisOneIsLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	var passes atomic.Int32 // chat requests this gateway was asked
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			passes.Add(1)

@@ -85,7 +85,7 @@ func TestChatGroupSkipsImageAndVideoMembers(t *testing.T) {
 					Members: []string{"tokenhub/" + hy, "tokenhub/" + img, "tokenhub/" + video}}); err != nil {
 					t.Fatal(err)
 				}
-				code, body := postAs(t, New(), "", `{"model":"group/group-3","messages":[{"role":"user","content":"hi"}]}`)
+				code, body := postAs(t, serverOf(t), "", `{"model":"group/group-3","messages":[{"role":"user","content":"hi"}]}`)
 				asked := v.models()
 				if !slices.Contains(asked, hy) || slices.Contains(asked, img) || slices.Contains(asked, video) {
 					t.Fatalf("%d %s: the vendor was asked %v, an image or video model among them", code, body, asked)

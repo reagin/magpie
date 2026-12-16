@@ -27,7 +27,7 @@ func TestChatGPTBackendTierUnknown(t *testing.T) {
 	tried := tierAccounts(t, &proOut, nil, func(string) (string, string) { return "auto", "default" })
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)
@@ -81,7 +81,7 @@ func TestOpenAIAPITierKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	to, _ := url.Parse(up.URL)
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "api.openai.com" {
 			t.Errorf("request to %s", r.URL)
@@ -150,7 +150,7 @@ func TestCodexRelayRouteSaysTier(t *testing.T) {
 			`data: {"type":"response.created","response":{"id":"r1","service_tier":"auto"}}`,
 			`data: {"type":"response.completed","response":{"id":"r1","service_tier":"default","usage":{"input_tokens":9,"output_tokens":2}}}`))
 	})
-	s := New()
+	s := serverOf(t)
 	for i, tier := range []string{"priority", ""} {
 		body := `{"model":"gpt-5.5","stream":true,"input":"hi"}`
 		if tier != "" {

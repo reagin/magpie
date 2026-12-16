@@ -21,7 +21,7 @@ func TestBareIDIsTheGroups(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "gpt-6-sol", Name: "Sol", Members: []string{"b/gpt-6-sol", "a/gpt-6-sol"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) (int, string, Call, *Route) {
 		t.Helper()
 		a.tried, b.tried = nil, nil

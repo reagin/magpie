@@ -93,7 +93,7 @@ func (f *searchAPIs) api(vendor, key string) provider.SearchAPI {
 func TestSearchAPIsEachAsked(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := newSearchAPIs(t)
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		api  provider.SearchAPI
 		text string
@@ -180,7 +180,7 @@ func TestWebSearchBySearchAPI(t *testing.T) {
 		body := `{"model":"deep/deep-chat","max_tokens":1000,"stream":true,"messages":[{"role":"user","content":"What is the latest Go?"}],
 			"tools":[{"name":"Read","description":"read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
@@ -294,7 +294,7 @@ func TestDeepSeekSearchAPI(t *testing.T) {
 			`]}`)
 	}))
 	t.Cleanup(f.Close)
-	s := New()
+	s := serverOf(t)
 	a := provider.SearchAPI{Vendor: "deepseek", Key: "sk-ds", URL: f.URL}
 	long := strings.Repeat("搜", 200)
 	for _, q := range []string{"latest go", long} {
@@ -385,7 +385,7 @@ func TestVolcengineSearchAPI(t *testing.T) {
 		a(w)
 	}))
 	t.Cleanup(f.Close)
-	s := New()
+	s := serverOf(t)
 	a := provider.SearchAPI{Vendor: "volcengine", Key: "volc-key-123456", URL: f.URL}
 	long := strings.Repeat("搜", 150)
 	for _, q := range []string{"北京最新游玩攻略", long} {
@@ -518,7 +518,7 @@ func TestWSASearchAPI(t *testing.T) {
 		a(w)
 	}))
 	t.Cleanup(f.Close)
-	s := New()
+	s := serverOf(t)
 	a := provider.SearchAPI{Vendor: "wsa", Key: "sk-209b0123456789e23d", URL: f.URL}
 
 	pages, err := s.askSearchAPI(context.Background(), a, "三星堆的由来")
@@ -623,7 +623,7 @@ func TestJinaSearchAPI(t *testing.T) {
 		a(w)
 	}))
 	t.Cleanup(f.Close)
-	s := New()
+	s := serverOf(t)
 	a := provider.SearchAPI{Vendor: "jina", Key: "jina_secret_key_value", URL: f.URL}
 
 	pages, err := s.askSearchAPI(context.Background(), a, "go 1.24 release notes")
@@ -737,7 +737,7 @@ func TestOllamaSearchAPI(t *testing.T) {
 	}))
 	t.Cleanup(f.Close)
 
-	s := New()
+	s := serverOf(t)
 	a := provider.SearchAPI{Vendor: "ollama", Key: "ollama-k", URL: f.URL}
 	pages, err := s.askSearchAPI(withSearchCount(context.Background(), 3), a, "latest go")
 	if err != nil {

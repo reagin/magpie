@@ -41,7 +41,7 @@ func TestSearchMCPCount(t *testing.T) {
 		}
 		return pages, nil
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const here = "127.0.0.1:50000"
 
 	var list struct {
@@ -120,7 +120,7 @@ func TestSearchCountReachesEveryAPI(t *testing.T) {
 		io.WriteString(w, `{}`)
 	}))
 	t.Cleanup(f.Close)
-	s := New()
+	s := serverOf(t)
 	ctx := withSearchCount(context.Background(), 12)
 	for _, c := range []struct{ vendor, want string }{
 		{"tavily", `"max_results":12`},
@@ -193,7 +193,7 @@ func TestSearchCountSetting(t *testing.T) {
 		}
 		return pages, nil
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const here = "127.0.0.1:50000"
 	set := func(n int) {
 		t.Helper()

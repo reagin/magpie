@@ -30,7 +30,7 @@ func routerUp(t *testing.T, picks ...string) (*Server, *eyeUp) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), u
+	return serverOf(t), u
 }
 
 func TestAutoVisionPicksOnlyAnEnabledModel(t *testing.T) {

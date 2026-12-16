@@ -78,7 +78,7 @@ func TestArchiveOff(t *testing.T) {
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
-	s := New()
+	s := serverOf(t)
 	rec := archivePost(t, s)
 	if len(b.objs) != 0 || rec.Header().Get(ArchiveHeader) != "" || s.Recent()[0].Archive != "" {
 		t.Fatalf("archived while off: %v %q %+v", keys(b.objs), rec.Header().Get(ArchiveHeader), s.Recent()[0].Archive)
@@ -94,7 +94,7 @@ func TestArchiveOn(t *testing.T) {
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
-	s := New()
+	s := serverOf(t)
 	rec := archivePost(t, s)
 	id := rec.Header().Get(ArchiveHeader)
 	if !regexp.MustCompile(`^\d{6}-[0-9a-f]{16}$`).MatchString(id) {
@@ -199,7 +199,7 @@ func TestArchiveWholeBodies(t *testing.T) {
 			settings.Save(settings.Settings{RequestArchiveLocal: true, ShowRequestText: true})
 			b := &memBucket{objs: map[string][]byte{}}
 			archiveTo(t, b)
-			s := New()
+			s := serverOf(t)
 			body := `{"model":"fake/m1","stream":` + fmt.Sprint(stream) + `,"messages":[{"role":"user","content":"` + strings.Repeat("sit amet ", 40000) + `REQ-TAIL"}]}`
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
@@ -248,7 +248,7 @@ func TestArchiveLimit(t *testing.T) {
 	settings.Save(settings.Settings{RequestArchiveLocal: true, RequestArchiveMaxMB: 1})
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"fake/m1","messages":[{"role":"user","content":"` + strings.Repeat("sit amet ", 150000) + `"}]}`
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
@@ -270,7 +270,7 @@ func TestArchiveOffUsage(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
 	archiveTo(t, &memBucket{objs: map[string][]byte{}})
-	archivePost(t, New())
+	archivePost(t, serverOf(t))
 	if u := lastUsage(t); u.Archive != "" {
 		t.Errorf("archive %q while off", u.Archive)
 	}

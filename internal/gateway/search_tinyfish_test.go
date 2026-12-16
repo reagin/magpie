@@ -46,7 +46,7 @@ func TestTinyFishSearchAPI(t *testing.T) {
 		w.Write(rep)
 	}))
 	t.Cleanup(f.Close)
-	s := New()
+	s := serverOf(t)
 	const key = "sk-tinyfish-0123456789abcdef"
 	a := provider.SearchAPI{Vendor: "tinyfish", Key: key, URL: f.URL}
 

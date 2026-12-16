@@ -112,7 +112,7 @@ func TestPassthroughSchemaRefusedAskedAsObject(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "xiaomi", Name: "Xiaomi MiMo", Preset: "xiaomi", Key: "tp-k", Models: []string{"mimo-v2.6-flash"}, Responses: srv.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			// the first turn as the reporter's probe, the second where Codex
 			// sends its memory_consolidation
 			for turn, path := range []string{"/v1/responses", codex.Path + "/responses"} {
@@ -158,7 +158,7 @@ func TestPassthroughFormatRefusedChatAndAnthropic(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Replace(sdkChatParse, "%s", "xiaomi/mimo-v2.6-flash", 1))))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Replace(sdkChatParse, "%s", "xiaomi/mimo-v2.6-flash", 1))))
 		if rec.Code != 200 {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
@@ -182,7 +182,7 @@ func TestPassthroughFormatRefusedChatAndAnthropic(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := `{"model":"xiaomi/mimo-v2.6-flash","max_tokens":100,"stream":true,"system":[{"type":"text","text":"Extract the event information."}],"messages":[{"role":"user","content":"Alice and Bob are going to a science fair on Friday."}],"output_config":{"effort":"low","format":{"type":"json_schema","schema":` + calendarSchema + `}}}`
-		h := New().Handler()
+		h := serverOf(t).Handler()
 		for turn := range 2 {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))

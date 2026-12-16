@@ -97,7 +97,7 @@ func TestStreamEffortRefusalRetriesBeforeContent(t *testing.T) {
 				if err := provider.SetModelEfforts("fixture/m1", []string{"none", "minimal", "low", "medium", "high"}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				for turn, want := range [][]string{{client.effort, "low"}, {"low"}} {
 					mu.Lock()
 					efforts = nil
@@ -184,7 +184,7 @@ func TestStreamEffortRefusalRetryBoundaries(t *testing.T) {
 				if path == "/v1/responses" {
 					body = fmt.Sprintf(`{"model":"fake/m1","stream":true,"input":"hi","reasoning":{"effort":%q}}`, c.effort)
 				}
-				s := New()
+				s := serverOf(t)
 				res := httptest.NewRecorder()
 				s.Handler().ServeHTTP(res, httptest.NewRequest("POST", path, strings.NewReader(body)))
 				if f.calls != c.calls || !strings.Contains(res.Body.String(), c.text) {
@@ -251,7 +251,7 @@ func TestStreamOtherFailuresDoNotLearnEffort(t *testing.T) {
 				if path == "/v1/responses" {
 					body = `{"model":"fixture/m1","stream":true,"input":"hi","reasoning":{"effort":"none"}}`
 				}
-				s := New()
+				s := serverOf(t)
 				for turn := range 2 {
 					// A legitimate account rest must not hide the next request's
 					// effort; this check isolates the learned parameter refusal.

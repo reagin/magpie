@@ -45,7 +45,7 @@ func TestCindyOfferedOnlyLevelsItsCodexSends(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+key)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct {
 				ID     string            `json:"id"`
@@ -112,7 +112,7 @@ func TestCindyOfferedOnlyLevelsItsCodexSends(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+TokenFor("cindy"))
 	req.Header.Set("Content-Type", "application/json")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if got := efforts(); rec.Code != 200 || got != "max" {
 		t.Fatalf("max from Cindy: status %d, the backend was sent %q: %s", rec.Code, got, rec.Body)
 	}

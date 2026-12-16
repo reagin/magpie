@@ -70,7 +70,7 @@ func TestClaudeConversationKeepsItsAccountsCache(t *testing.T) {
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	h := s.Handler()
 	sendAs := func(session, agent, msgs string) string {

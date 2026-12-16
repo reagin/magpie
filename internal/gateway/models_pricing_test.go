@@ -36,7 +36,7 @@ func TestModelsListPricing(t *testing.T) {
 		r := httptest.NewRequest("GET", path, nil)
 		r.RemoteAddr = "127.0.0.1:5000"
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, r)
+		serverOf(t).Handler().ServeHTTP(w, r)
 		if w.Code != 200 {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}

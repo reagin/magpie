@@ -71,7 +71,7 @@ func TestSearchAPIAskIsRoutedAndArchived(t *testing.T) {
 	}
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
-	s := New()
+	s := serverOf(t)
 	ctx := context.WithValue(context.Background(), searchForKey{}, &CallFor{Agent: "claude"})
 	search := func() Route {
 		t.Helper()
@@ -148,7 +148,7 @@ func TestSearchAPIKeyInQueryNotArchived(t *testing.T) {
 		!cut || len(answer) > 1<<20+1 {
 		t.Fatalf("taken %v %q %q cut %v %d", ok, sent.URL.RawQuery, sent.Header, cut, len(answer))
 	}
-	s := New()
+	s := serverOf(t)
 	s.logSearch(ctx, usage.Record{Requested: "Brave", Host: "api.search.brave.com"}, "go", time.Now(), 1, nil)
 	archivePending.Wait()
 	got := archivedOf(t, b)["api.search.brave.com"]
@@ -181,7 +181,7 @@ func TestPluginSearchAPIRoutedAndArchived(t *testing.T) {
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
-	s := New()
+	s := serverOf(t)
 	if _, _, err := s.apiSearch(context.Background(), "latest go"); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestKimiPlanSearchRoutedAndArchived(t *testing.T) {
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
 	settings.Save(settings.Settings{Searcher: "kimi", RequestArchiveLocal: true})
-	s := New()
+	s := serverOf(t)
 	if _, hits, err := s.webSearch(context.Background(), "latest go"); err != nil || len(hits) != 1 {
 		t.Fatalf("%+v %v", hits, err)
 	}
@@ -257,7 +257,7 @@ func TestGLMPlanSearchArchivesItsToolsCall(t *testing.T) {
 	b := &memBucket{objs: map[string][]byte{}}
 	archiveTo(t, b)
 	settings.Save(settings.Settings{RequestArchiveLocal: true})
-	s := New()
+	s := serverOf(t)
 	if _, hits, err := s.glmSearch(context.Background(), glm, "latest go"); err != nil || len(hits) != 1 {
 		t.Fatalf("%+v %v", hits, err)
 	}

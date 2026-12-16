@@ -24,7 +24,7 @@ func TestGatewayKeyNamesAFoundGroupLikeItsVendor(t *testing.T) {
 			if _, err := access.Update("aliases-key", access.Change{Key: keys[0].ID, Aliases: map[string]string{"zhipu/glm-5.3": target}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			h := s.Handler()
 			ids := keyListedIDs(t, h, secrets[0], "/v1/models")
 			if !slices.Contains(ids, "zhipu/glm-5.3") || slices.Contains(ids, "auto/glm-5.3") || slices.Contains(ids, "group/auto-glm-5-3") {

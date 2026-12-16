@@ -41,7 +41,7 @@ func TestOpenCodeDeepSeekKeepsMaxCompletionTokens(t *testing.T) {
 	}
 	var sent map[string]any
 	var host string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()

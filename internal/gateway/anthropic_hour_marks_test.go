@@ -136,7 +136,7 @@ func TestHourMarksRefused(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"claude-sonnet-5"}, Anthropic: up.URL}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			for turn := range 2 {
 				calls := f.calls
 				code, body := postTo(t, srv, "/v1/responses", strings.Replace(string(hourTurn("")), `"model":"m"`, `"model":"fake/claude-sonnet-5"`, 1))

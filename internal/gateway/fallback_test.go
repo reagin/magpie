@@ -76,7 +76,7 @@ func TestFallbackRestsTheFailedProvider(t *testing.T) {
 	plan := &fake{t: t, ctype: "application/json", code: 429, reply: `{"error":{"message":"rate limited"}}`}
 	spare := &fake{t: t, ctype: "application/json", reply: `{"id":"from-spare","choices":[]}`}
 	twoProviders(t, plan, spare)
-	s := New()
+	s := serverOf(t)
 	send := func() (int, string) {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq)))
@@ -148,7 +148,7 @@ func TestSeveralKeysOnTakeOverFromEachOther(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func() string {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq)))
@@ -209,7 +209,7 @@ func TestModelNotInPlanRestsTheModelNotTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func(model string) (int, string) {
 		rec := httptest.NewRecorder()
 		body := `{"model":"sensenova/` + model + `","messages":[{"role":"user","content":"hi"}]}`

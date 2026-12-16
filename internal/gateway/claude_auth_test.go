@@ -59,7 +59,7 @@ func askClaudeModel(s *Server, text string) *httptest.ResponseRecorder {
 // to wait out and then fail again: its sign-in is not run again.
 func TestClaudeAuthFailureFallsBackWithoutRetryingTheLogin(t *testing.T) {
 	claudeMadeFirst(t, false)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	calls := filepath.Join(t.TempDir(), "calls")
 	claudeRefuses(t, calls, "tok-a")
@@ -100,7 +100,7 @@ func TestClaudeAllRefusedSaysSignInAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	claudeRefuses(t, filepath.Join(t.TempDir(), "calls"))
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	askClaudeModel(s, "first")
 	if rec := askClaudeModel(s, "second"); rec.Code == 200 || !strings.Contains(rec.Body.String(), "sign in again") {
@@ -164,7 +164,7 @@ func TestClaudeCodeNotLoggedInIsNotAskedAgain(t *testing.T) {
 			claudeAlone(t)
 			calls := filepath.Join(t.TempDir(), "calls")
 			claudeSaysAuth(t, calls, "authentication_failed", words)
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			rec := askClaudeModel(s, "first")
 			if rec.Code == 200 || !strings.Contains(rec.Body.String(), "sign in to this account again in magpie") {
@@ -210,7 +210,7 @@ func TestClaudeCodeTemporaryAuthErrorIsAskedAgain(t *testing.T) {
 			}
 			calls := filepath.Join(t.TempDir(), "calls")
 			claudeSaysAuth(t, calls, "authentication_failed", "Authentication error · This may be a temporary network issue, please try again")
-			s := New()
+			s := serverOf(t)
 			t.Cleanup(s.subscription.abortAll)
 			if rec := askClaudeModel(s, "first"); rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "sign in") {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -244,7 +244,7 @@ func TestSignInWordsFromAnotherVendorRest(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "Two", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := postAs(t, s, "", `{"model":"group/two","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from kb") {
 				t.Fatalf("%d %s", code, body)
 			}

@@ -74,7 +74,7 @@ func TestListedWindowRoutingAndCaps(t *testing.T) {
 			if used, ok := nearCapOf(near, now, 5); !ok || used != 78 {
 				t.Errorf("nearCapOf = %v %v, want 78 true", used, ok)
 			}
-			srv := New()
+			srv := serverOf(t)
 			if used, _, ok := srv.nearCapOf(near, now); !ok || used != 78 {
 				t.Errorf("server nearCapOf = %v %v, want 78 true", used, ok)
 			}

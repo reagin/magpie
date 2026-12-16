@@ -29,7 +29,7 @@ type remapHarness struct {
 }
 
 func newRemapHarness(t *testing.T) *remapHarness {
-	s := New()
+	s := serverOf(t)
 	h := &remapHarness{t: t, s: s, b: s.subscription}
 	t.Cleanup(s.subscription.abortAll)
 	return h

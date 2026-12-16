@@ -61,7 +61,7 @@ func TestPassErrorsAskedOnce(t *testing.T) {
 			}
 			// alone, and as a group's first member
 			for i, model := range []string{"a/m", "group/g"} {
-				code, body := postAs(t, New(), "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
+				code, body := postAs(t, serverOf(t), "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 				if code != c.status || body != c.body || a.n != i+1 || b.n != 0 {
 					t.Fatalf("%s: got %d %s (a %d, b %d), want %d %s asked once", model, code, body, a.n, b.n, c.status, c.body)
 				}
@@ -81,7 +81,7 @@ func TestPassErrorsNotInferred(t *testing.T) {
 	a := &scripted{replies: []reply{{400, "", said}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	passOn(t, "a")
-	code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 400 || body != said || a.n != 1 {
 		t.Fatalf("got %d %s after %d", code, body, a.n)
 	}
@@ -102,7 +102,7 @@ func TestPassErrorsOtherAPI(t *testing.T) {
 			req = `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`
 		}
 		w := httptest.NewRecorder()
-		New().Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
+		serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(req)))
 		b := w.Body.String()
 		if w.Code != 403 || a.n != 1 || gjson.Get(b, "error.type").String() != "upstream_rule" ||
 			gjson.Get(b, "error.code").Raw != "20031" || gjson.Get(b, "error.message").String() != "Request rejected by gateway rule" {

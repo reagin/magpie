@@ -216,7 +216,7 @@ func TestPluginReplyTextPartsHaveAnnotations(t *testing.T) {
 		t.Run(fmt.Sprint("stream ", stream), func(t *testing.T) {
 			body := fmt.Sprintf(`{"model":"%s/fake-resp","stream":%v,"input":"Say hi in one word."}`, pid, stream)
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -249,7 +249,7 @@ func TestRepliesTextPartsHaveAnnotations(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/deepseek-v4.1-flash","stream":false,"input":"hi"}`)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/deepseek-v4.1-flash","stream":false,"input":"hi"}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
@@ -269,7 +269,7 @@ func TestRepliesTextPartsHaveAnnotations(t *testing.T) {
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/deepseek-v4.1-flash","stream":true,"input":"hi"}`)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"relay/deepseek-v4.1-flash","stream":true,"input":"hi"}`)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
@@ -298,7 +298,7 @@ func TestRepliesTextPartsHaveAnnotations(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":"chat/glm-5.3-flash","stream":%v,"input":"hi"}`, stream))))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(fmt.Sprintf(`{"model":"chat/glm-5.3-flash","stream":%v,"input":"hi"}`, stream))))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

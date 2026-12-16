@@ -65,7 +65,7 @@ func keyedRelay(t *testing.T) (*Server, *keyedVendor) {
 	if err := provider.SetAccountModels("relay", provider.KeyID("key-b"), []string{"gpt-image-2", "text-embedding-3-small"}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), v
+	return serverOf(t), v
 }
 
 func postJSON(t *testing.T, s *Server, path, body string) (int, string) {
@@ -125,7 +125,7 @@ func TestCustomVideoGoesToTheKeyThatServesIt(t *testing.T) {
 	if err := provider.SetAccountModels("studio", provider.KeyID("kB"), []string{"vid-1"}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/vid-1","prompt":"a cat"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {
@@ -159,7 +159,7 @@ func TestCustomVideoGoesPastAKeyThatLacksTheModel(t *testing.T) {
 	up := newOpenAIVideos(t)
 	up.lacks = "kA"
 	saveFetched(t, provider.Provider{ID: "studio", Name: "Studio", Chat: up.URL + "/v1", Key: "kA", Keys: []provider.KeyAccount{{Key: "kB"}}})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/vid-1","prompt":"a cat"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {
@@ -192,7 +192,7 @@ func TestDrawGoesPastAKeyTheRelayListsForText(t *testing.T) {
 			Models: []string{"gpt-6-luna", "gpt-image-2"}}); err != nil {
 			t.Fatal(err)
 		}
-		return New()
+		return serverOf(t)
 	}
 
 	t.Run("the relay's list says whose the image model is", func(t *testing.T) {

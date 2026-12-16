@@ -25,7 +25,7 @@ func TestRetriedRequestCountsOnce(t *testing.T) {
 	scriptedOn(t, "b", provider.Anthropic, b)
 	scriptedOn(t, "c", provider.Anthropic, c)
 	refusalGroup(t, "a/m", "b/m", "c/m")
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/responses", codexAsk)
 	if code != 200 || a.n != 1 || b.n == 0 || c.n != 1 {
 		t.Fatalf("%d %s (a %d, b %d, c %d)", code, body, a.n, b.n, c.n)
@@ -97,7 +97,7 @@ func TestGroupMemberFailedTryHasItsRow(t *testing.T) {
 			scriptedOn(t, "a", provider.Anthropic, a)
 			scriptedOn(t, "b", provider.Anthropic, b)
 			refusalGroup(t, "a/m", "b/m")
-			s := New()
+			s := serverOf(t)
 			code, body := sendTo(s, "/v1/responses", codexAsk)
 			if code != 200 || a.n == 0 || b.n != 1 {
 				t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)

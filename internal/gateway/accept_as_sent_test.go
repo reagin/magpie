@@ -52,7 +52,7 @@ func TestAgentAcceptOnARelayedBody(t *testing.T) {
 				}
 				answer(w, r)
 			}))
-			s := New()
+			s := serverOf(t)
 			r := httptest.NewRequest("POST", c.path, strings.NewReader(c.body))
 			// Claude Code 2.1.336's own headers (#8954)
 			r.Header.Set("User-Agent", "claude-cli/2.1.336 (external, cli)")

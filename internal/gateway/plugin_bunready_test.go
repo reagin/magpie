@@ -73,7 +73,7 @@ func TestPluginWhoseBunIsNotReadyFailsOver(t *testing.T) {
 	t.Setenv("MAGPIE_BUN", "")
 	plugin.Restart()
 
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) (int, string) {
 		t.Helper()
 		type reply struct {

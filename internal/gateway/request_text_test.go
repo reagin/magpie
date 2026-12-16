@@ -32,7 +32,7 @@ func TestHiddenRequestTextIsNotKept(t *testing.T) {
 	if err := settings.Save(settings.Settings{ShowRequestText: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(said string) int64 {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -142,7 +142,7 @@ func TestHiddenRequestTextStillArchived(t *testing.T) {
 	if err := settings.Save(settings.Settings{RequestArchiveLocal: true}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := archivePost(t, s)
 	c := s.Recent()[0]
 	if c.RequestBody != "" || c.ResponseBody != "" {

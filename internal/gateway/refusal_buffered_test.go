@@ -46,7 +46,7 @@ func TestRefusalAfterResponseMetadataMovesToNextAccount(t *testing.T) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				io.WriteString(w, sse(append(append([]string{}, x.lead...), bioFailed)...))
 			})
-			s := New()
+			s := serverOf(t)
 			code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`)
 			if code != 200 || !strings.Contains(body, "pong") || strings.Contains(body, "bio_policy") || strings.Join(tried, ",") != "acct-1,acct-2" {
 				t.Fatalf("status %d: %s (tried %v)", code, body, tried)
@@ -103,7 +103,7 @@ func TestRefusalTriesTheModelsOtherAccountFirst(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "b/m", "codex/gpt-5.5")
-	s := New()
+	s := serverOf(t)
 	g, ms, _ := provider.FindGroup(provider.GroupPrefix + "g")
 	cands, _ := s.planGroup(g, ms, provider.Responses)
 	var own candidate

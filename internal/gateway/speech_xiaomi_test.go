@@ -70,7 +70,7 @@ func TestXiaomiASRNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	installMediaPrices(t, `{"xiaomi":{"models":{"mimo-v2.5-asr":{"type":"transcription","canonical_id":"xiaomi/mimo-v2.5-asr","cost":{"audio":{"input":{"unit":"second","price":0.01}}}}}}}`)
-	s := New()
+	s := serverOf(t)
 	if first := FirstServing(catalog.ServesTranscription); first != mimoTranscriber {
 		t.Errorf("automatic transcription = %q", first)
 	}
@@ -116,7 +116,7 @@ func TestXiaomiASRRefusesUnsupportedRequests(t *testing.T) {
 		t.Errorf("invalid ASR request reached %s", r.URL.Path)
 		http.NotFound(w, r)
 	})
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct{ operation, name, format, want string }{
 		{"translations", "clip.wav", "", "no translation"},
 		{"transcriptions", "clip.wav", "srt", "response_format"},
@@ -138,7 +138,7 @@ func TestXiaomiASRRelaysKeepOpenAITranscription(t *testing.T) {
 		io.WriteString(w, `{"text":"relay"}`)
 	})
 	body, ctype := nativeAudioForm(t, "clip.wav", "audio/wav", []byte("sample"), "model", mimoTranscriber)
-	if code, _, out := postAudio(t, New(), "/v1/audio/transcriptions", ctype, body); code != 200 || out != `{"text":"relay"}` {
+	if code, _, out := postAudio(t, serverOf(t), "/v1/audio/transcriptions", ctype, body); code != 200 || out != `{"text":"relay"}` {
 		t.Errorf("relay transcription = %d %s", code, out)
 	}
 }
@@ -160,7 +160,7 @@ func TestXiaomiASRCancelAndSizeLimit(t *testing.T) {
 		}
 	})
 	body, ctype := nativeAudioForm(t, "clip.wav", "audio/wav", []byte("sample"), "model", mimoTranscriber)
-	s := New()
+	s := serverOf(t)
 	s.requestLimits.body = int64(len(body) - 1)
 	if code, _, out := postAudio(t, s, "/v1/audio/transcriptions", ctype, body); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("oversized request = %d %s", code, out)

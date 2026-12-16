@@ -133,7 +133,7 @@ func TestWindowNotBelowWhatWasAnswered(t *testing.T) {
 	answered := `{"id":"ok","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5000,"completion_tokens":1,"total_tokens":5001}}`
 	s := &scripted{replies: []reply{{400, "", long}, {200, "", answered}, {400, "", long}, {400, "", long}}}
 	roomyMember(t, "relay", 2000, s)
-	srv := New()
+	srv := serverOf(t)
 	ask := func(words int) (int, string) {
 		return postAs(t, srv, "", `{"model":"relay/m","messages":[{"role":"user","content":"`+strings.Repeat("word ", words)+`"}]}`)
 	}

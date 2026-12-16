@@ -83,7 +83,7 @@ func TestRefusalRetriesNoneHandsClaudeCodeTheRefusal(t *testing.T) {
 		fresh(t)
 		refusalRetries(t, 0)
 		keys := keyedClaude(t, "k1", "k2", "k3")
-		s := New()
+		s := serverOf(t)
 		ask := messagesAsk
 		if !stream {
 			ask = strings.Replace(ask, `"stream":true,`, "", 1)
@@ -109,7 +109,7 @@ func TestRefusalRetriesCountsTheTries(t *testing.T) {
 	fresh(t)
 	refusalRetries(t, 1)
 	keys := keyedClaude(t, "k1", "k2", "k3")
-	code, body := sendTo(New(), "/v1/messages", messagesAsk)
+	code, body := sendTo(serverOf(t), "/v1/messages", messagesAsk)
 	if !handedBack(code, body) || strings.Join(*keys, ",") != "k1,k2" {
 		t.Fatalf("status %d: %s (keys %v)", code, body, *keys)
 	}
@@ -137,7 +137,7 @@ func TestRefusalRetriesCodexStillTold400(t *testing.T) {
 	fresh(t)
 	refusalRetries(t, 0)
 	keys := keyedClaude(t, "k1")
-	code, body := sendTo(New(), "/v1/responses", `{"model":"a/m","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
+	code, body := sendTo(serverOf(t), "/v1/responses", `{"model":"a/m","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"hi"}]}]}`)
 	if code != 400 || !strings.Contains(body, "refused this request") || strings.Join(*keys, ",") != "k1" {
 		t.Fatalf("status %d: %s (keys %v)", code, body, *keys)
 	}
@@ -158,7 +158,7 @@ func TestRefusalRetriesGroup(t *testing.T) {
 		scriptedOn(t, "a", provider.Anthropic, a)
 		scriptedOn(t, "b", provider.Anthropic, b)
 		refusalGroup(t, "a/m", "b/m")
-		s := New()
+		s := serverOf(t)
 		code, body := sendTo(s, "/v1/messages", strings.Replace(messagesAsk, "a/m", "group/g", 1))
 		if none && (!handedBack(code, body) || a.n != 1 || b.n != 0) {
 			t.Fatalf("none: status %d: %s (a %d, b %d)", code, body, a.n, b.n)
@@ -178,7 +178,7 @@ func TestRefusalRetriesGroup(t *testing.T) {
 func TestRefusalRetriesClaudeSubscription(t *testing.T) {
 	log := claudeSubscriptionRefusing(t)
 	refusalRetries(t, 0)
-	s := New()
+	s := serverOf(t)
 	for _, ask := range []string{
 		`{"model":"claude/claude-sonnet-5","max_tokens":50,"stream":true,"messages":[{"role":"user","content":"ping"}]}`,
 		`{"model":"claude/claude-sonnet-5","max_tokens":50,"messages":[{"role":"user","content":"ping again"}]}`,

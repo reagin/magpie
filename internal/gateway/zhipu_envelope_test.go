@@ -49,7 +49,7 @@ func TestZhipuResponsesRefusalIsRefusal(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			s.client = &http.Client{Transport: zhipuResponses{}}
 			codex := func(id string) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()

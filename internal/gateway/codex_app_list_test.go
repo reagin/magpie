@@ -46,7 +46,7 @@ func TestCodexModelListKeepsUsedModelsInTheAppsHundred(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var got struct {
 			Models []map[string]any `json:"models"`
 		}
@@ -103,7 +103,7 @@ func TestCodexCatalogKeepsTheKeysUsedModelsFirst(t *testing.T) {
 	usage.Append(usage.Record{Time: time.Now().Add(-time.Hour), Agent: "codex", Provider: "many", Requested: "many/model-110", Status: 200})
 	usage.Append(usage.Record{Time: time.Now().Add(-time.Hour), Agent: "codex", Provider: "many", Requested: "many/model-111", CallerKeyID: "someone-else", Status: 200})
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version=0.166.0", nil))
+	serverOf(t).Handler().ServeHTTP(w, httptest.NewRequest("GET", codex.CatalogPath+"?client_version=0.166.0", nil))
 	var list struct {
 		Models []map[string]any `json:"models"`
 	}
@@ -154,7 +154,7 @@ func TestCodexModelListKeepsOwnModelsInTheAppsHundred(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var got struct {
 		Models []map[string]any `json:"models"`
 	}

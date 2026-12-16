@@ -37,7 +37,7 @@ func TestCodexBackendFailureOutsideResponsesIsRecorded(t *testing.T) {
 					w.WriteHeader(tc.status)
 					io.WriteString(w, tc.body)
 				})
-				s := New()
+				s := serverOf(t)
 				req := httptest.NewRequest(http.MethodPost, codex.Path+endpoint, strings.NewReader(`{"model":"gpt-6.1-sol","input":[]}`))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("Session_id", "backend-failure-session")
@@ -92,7 +92,7 @@ func TestCodexBackendNonResponseAPIKeyFailureKeepsVendorMessage(t *testing.T) {
 	was := codex.APIBase
 	codex.APIBase = up.URL + "/v1"
 	t.Cleanup(func() { codex.APIBase = was })
-	s := New()
+	s := serverOf(t)
 	req := httptest.NewRequest(http.MethodPost, codex.Path+"/responses/compact", strings.NewReader(`{"model":"gpt-6.1-sol","input":[]}`))
 	req.Header.Set("Authorization", "Bearer sk-synthetic")
 	rec := httptest.NewRecorder()
@@ -117,7 +117,7 @@ func TestCodexBackendNonResponseSuccessIsNotAChatCall(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, reply)
 	})
-	s := New()
+	s := serverOf(t)
 	req := httptest.NewRequest(http.MethodPost, codex.Path+"/responses/compact", strings.NewReader(`{"model":"gpt-6.1-sol","input":[]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	rec := httptest.NewRecorder()
@@ -135,7 +135,7 @@ func TestCodexBackendNonResponseSuccessIsNotAChatCall(t *testing.T) {
 
 func TestCodexBackendNonResponseTransportFailureIsRecorded(t *testing.T) {
 	setup(t, provider.Chat, &fake{t: t})
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Body != nil {
 			r.Body.Close()
@@ -165,7 +165,7 @@ func TestCodexBackendResponseFailureIsRecordedOnce(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		io.WriteString(w, `{"error":{"message":"cannot complete this request","type":"invalid_request_error"}}`)
 	})
-	s := New()
+	s := serverOf(t)
 	req := httptest.NewRequest(http.MethodPost, codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6.1-sol","input":[]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	rec := httptest.NewRecorder()
@@ -209,7 +209,7 @@ func TestCodexBackendNonResponseFailureKeepsAccountAndKeyHolds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	post := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, codex.Path+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[]}`))
 		req.Header.Set("Authorization", "Bearer "+secrets[0])

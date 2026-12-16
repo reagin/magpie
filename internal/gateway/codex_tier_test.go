@@ -19,7 +19,7 @@ import (
 // backend's route.
 func TestCodexServiceTierSet(t *testing.T) {
 	tried := tierAccounts(t, nil, nil)
-	s := New()
+	s := serverOf(t)
 	last := func() string {
 		t.Helper()
 		got := tried()

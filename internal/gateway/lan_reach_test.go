@@ -113,7 +113,7 @@ func TestGroupPassesOverRemoteMagpieOnAnotherNetwork(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"office/m", "home/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	// on A's network: home answers, office is never sent the request
 	for range 3 {
@@ -181,7 +181,7 @@ func TestRemoteMagpieConnectFailureIsNotRested(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"office/m", "home/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if got := askLANGroup(t, h); !strings.Contains(got, "from home") {
 		t.Fatalf("first: %s", got)
 	}

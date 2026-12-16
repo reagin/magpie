@@ -58,7 +58,7 @@ func TestPluginThinkingOff(t *testing.T) {
 			mu.Lock()
 			sent = nil
 			mu.Unlock()
-			postProto(t, New(), tt.path, tt.body)
+			postProto(t, serverOf(t), tt.path, tt.body)
 			mu.Lock()
 			defer mu.Unlock()
 			if len(sent) != 1 || sent[0] != tt.want {

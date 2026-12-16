@@ -79,13 +79,13 @@ func TestGrokPluginDraws(t *testing.T) {
 	if vs := Videomakers(*p); len(vs) == 0 {
 		t.Fatal("the Grok plugin makes no videos")
 	}
-	code, a, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"`+pid+`/grok-imagine-image","prompt":"a magpie","size":"1792x1024"}`)
+	code, a, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"`+pid+`/grok-imagine-image","prompt":"a magpie","size":"1792x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
 	}
 	// a newer image model by its bare name, as with the built-in (#1857,
 	// TestGrokDrawsANewerModelByItsBareName)
-	code, a, raw = postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"grok-imagine-image-2.0","prompt":"a magpie"}`)
+	code, a, raw = postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"grok-imagine-image-2.0","prompt":"a magpie"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("bare grok-imagine-image-2.0: %d %s", code, raw)
 	}
@@ -130,7 +130,7 @@ func TestGrokPluginGetsNamespacedTools(t *testing.T) {
 		{"type":"function_call","call_id":"c1","name":"spawn_agent","namespace":"collaboration","arguments":"{}"},
 		{"type":"function_call_output","call_id":"c1","output":"ok"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -168,7 +168,7 @@ func TestPluginBesideBuiltinCountsByEstimate(t *testing.T) {
 	up := &countAsked{}
 	pid := besideFake(t, "kiro", up)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens",
 		strings.NewReader(`{"model":"`+pid+`/fake-claude","messages":[{"role":"user","content":"hello there"}]}`)))
 	if n := estimated(t, rec); n == 999 || len(up.asked()) > 0 {
 		t.Fatalf("the vendor was asked to count: %v, %d", up.asked(), n)
@@ -213,7 +213,7 @@ func TestGrokPluginGetsAgentMessageAsUser(t *testing.T) {
 			`event: response.completed`+"\n"+`data: {"type":"response.completed","response":`+done+`}`))
 	}))
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"`+pid+`/fake-resp","stream":true,`+agentMessageTurn+`}`)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"`+pid+`/fake-resp","stream":true,`+agentMessageTurn+`}`)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -264,7 +264,7 @@ func TestGrokPluginNonStreamKeepsHostedTools(t *testing.T) {
 	}))
 	body := `{"model":"` + pid + `/fake-resp","stream":false,"tools":[{"type":"x_search"}],"input":"What do people say about magpie?"}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -322,7 +322,7 @@ func TestGrokPluginNonStreamEndedShort(t *testing.T) {
 	}))
 	body := `{"model":"` + pid + `/fake-resp","stream":false,"input":"hi"}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 	if rec.Code != 502 || !strings.Contains(rec.Body.String(), "ended before it was complete") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -342,7 +342,7 @@ func TestGrokPluginNonStreamLastLineUnended(t *testing.T) {
 	}))
 	body := `{"model":"` + pid + `/fake-resp","stream":false,"input":"hi"}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Found it.") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

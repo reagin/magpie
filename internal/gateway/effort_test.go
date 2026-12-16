@@ -34,7 +34,7 @@ func TestModelEffortOverrideReachesUpstream(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "flash", Name: "Flash", Members: []string{relay}}); err != nil {
 		t.Fatal(err)
 	}
-	server := New()
+	server := serverOf(t)
 	check := func(target, want string) {
 		t.Helper()
 		code, body := postTo(t, server, "/v1/responses", `{"model":"`+target+`","stream":true,"input":"hi","reasoning":{"effort":"none"}}`)
@@ -109,7 +109,7 @@ func TestModelEffortOverrideReachesAnthropic(t *testing.T) {
 	if err := provider.SetModelSpec(target, provider.SpecChange{ReasoningOverride: new("none,low,medium,high,xhigh,max")}); err != nil {
 		t.Fatal(err)
 	}
-	server := New()
+	server := serverOf(t)
 	check := func(want string) {
 		t.Helper()
 		code, body := postTo(t, server, "/v1/responses", `{"model":"`+target+`","stream":true,"input":"hi","reasoning":{"effort":"none"}}`)
@@ -315,7 +315,7 @@ func TestTraceRecordsTheEffortSent(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "volc", Name: "Volc", Key: "k", Chat: up.URL + "/v1", Models: []string{"glm-5.3-flash", "other"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct{ path, body, asked, sent string }{
 		{"/v1/responses", `{"model":"volc/glm-5.3-flash","stream":true,"input":"hi","reasoning":{"effort":"medium"}}`, "medium", "high"},
 		{"/v1/chat/completions", `{"model":"volc/other","stream":true,"messages":[{"role":"user","content":"hi"}],"reasoning_effort":"xhigh"}`, "xhigh", "xhigh"},

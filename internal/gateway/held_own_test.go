@@ -45,7 +45,7 @@ func TestHeldReportSaysWhereItStood(t *testing.T) {
 		Chat: remote.URL + "/v1", Models: []string{"auto/gpt-6.1-sol"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	sticks.Lock()

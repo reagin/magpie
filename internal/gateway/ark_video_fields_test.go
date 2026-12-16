@@ -30,7 +30,7 @@ func arkVideoProvider(t *testing.T) (*Server, *arkKeyVideos) {
 		Models: []string{"doubao-seedance-2-0-260128", "doubao-seedream-4-5-251128"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), a
+	return serverOf(t), a
 }
 
 func (a *arkKeyVideos) sentBody(t *testing.T, i int) map[string]any {
@@ -114,7 +114,7 @@ func TestOnlyArkTakesItsOwnVideoAsks(t *testing.T) {
 	fresh(t)
 	up := newFakeMiniMax(t)
 	minimaxProvider(t, "minimax", "minimax", up)
-	s := New()
+	s := serverOf(t)
 	for _, body := range []string{
 		`{"model":"minimax/MiniMax-H3-Lite","prompt":"a magpie","seconds":"-1"}`,
 		`{"model":"minimax/MiniMax-H3-Lite","input_reference":"data:image/png;base64,iVBORw0KGgo="}`,

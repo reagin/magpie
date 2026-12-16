@@ -45,7 +45,7 @@ func TestCodexNativeTurnTakesCodexWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	turn := func() *Route {
 		t.Helper()

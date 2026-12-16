@@ -81,7 +81,7 @@ func TestCodexCompactUnsupportedInputItemAsksAgainAsText(t *testing.T) {
 				return 0, ""
 			}
 			setup(t, provider.Responses, f)
-			s := New()
+			s := serverOf(t)
 			// more than the guard's count: none of them is held
 			for i := range codex.CompactFailsMost + 1 {
 				rec := codexPostTo(s, compactSubagentRequest)

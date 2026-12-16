@@ -22,7 +22,7 @@ import (
 func TestGatewayConversationCapture(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
-	s := New()
+	s := serverOf(t)
 	post := func(id string) {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hello"}]}`))
 		r.Header.Set("User-Agent", "claude-cli/2.1.0")
@@ -67,7 +67,7 @@ func TestGatewayConversationCodexDirectRelay(t *testing.T) {
 	r.Header.Set("User-Agent", "codex/1")
 	r.Header.Set("session_id", "codex-thread")
 	w := httptest.NewRecorder()
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	id := w.Header().Get(SessionHeader)
 	tr, err := sessions.GatewayTranscript("codex", id)
 	if w.Code != 200 || err != nil || tr.Captured != 1 || len(tr.Parts) != 2 || tr.Parts[1].Text != "direct answer" {
@@ -85,7 +85,7 @@ func TestGatewayConversationNeedsTheClientsSession(t *testing.T) {
 	fresh(t)
 	serveOn(t, "fake", "k", []string{"m1"}, archiveVendor{})
 	_, secrets := newCaller(t, "NAS client")
-	server := lanGuard(New().Handler())
+	server := lanGuard(serverOf(t).Handler())
 	post := func(header, id string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hello"}]}`))
 		r.RemoteAddr = "192.168.1.19:12345"
@@ -136,7 +136,7 @@ func TestGatewayConversationClientRequestPrefixedSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	const id = "request-7f3a"
-	s := New()
+	s := serverOf(t)
 	for range 2 {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hello"}]}`))
 		r.Header.Set("User-Agent", "review-client/1")

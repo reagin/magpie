@@ -124,7 +124,7 @@ func TestSpawnAgentNamesEveryModel(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexSpawnRequest(t, "fake/m2")))
 		req.Header.Set("User-Agent", "codex_cli_rs/0.162.0")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
@@ -235,7 +235,7 @@ func TestSpawnAgentNamesEveryModelAfterToolSearch(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(request(t, "fake/m1")))
 		req.Header.Set("User-Agent", "codex_cli_rs/0.162.1")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

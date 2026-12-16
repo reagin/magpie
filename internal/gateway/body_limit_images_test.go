@@ -74,7 +74,7 @@ func TestOverLimitSaysWhoseAndWhatToDo(t *testing.T) {
 	}
 	zw.Write([]byte(`{"model":"gpt-5.5","input":"` + strings.Repeat("x", 4096) + `"}`))
 	zw.Close()
-	s := New()
+	s := serverOf(t)
 	s.requestLimits.body = 1024
 	r := httptest.NewRequest("POST", codex.Path+"/responses", &compressed)
 	r.Header.Set("Content-Encoding", "zstd")
@@ -178,7 +178,7 @@ func TestCodexGeneratedImagesPastOldLimit(t *testing.T) {
 		req := httptest.NewRequest("POST", codex.Path+"/responses", bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec
 	}
 	start := time.Now()

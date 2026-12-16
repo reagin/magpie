@@ -146,7 +146,7 @@ func TestComputerUseTurnTiming(t *testing.T) {
 	start := time.Now()
 	shots := computerUseShots(n+3, 2940, 1912)
 	t.Logf("%d screenshots made in %v", n+3, time.Since(start))
-	s := New()
+	s := serverOf(t)
 	for turn := 1; turn <= 4; turn++ {
 		// each turn adds a screenshot to those sent before
 		body := computerUseTurn("codex/gpt-5.5", shots[:n+turn-1])
@@ -195,7 +195,7 @@ func TestCopilotLongTurnTiming(t *testing.T) {
 	if _, err := p.Fetch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, words := range []int{2_000, 30_000, 150_000} {
 		body := gwtest.LargeConversation(provider.Responses, "copilot/gpt-6.1-sol", words)
 		for turn := 1; turn <= 3; turn++ {

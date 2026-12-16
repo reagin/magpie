@@ -71,7 +71,7 @@ export async function onResponse(body,ctx){await fetch(ctx.options.url,{method:"
 	if err := plugin.SetOptions(abs, map[string]any{"url": observer.URL, "gatewayTimeoutMs": 5000}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer func() {
 		close(generated)
 		gw.CloseClientConnections()
@@ -182,7 +182,7 @@ export async function onRequest(body,ctx) {
 	if err := plugin.SetOptions(abs, map[string]any{"serverUrl": contextService.URL, "authorization": "Bearer context-test"}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	send := func(path, body, session string) []byte {
 		t.Helper()
@@ -458,7 +458,7 @@ export async function onResponse(reply,ctx){await fetch(ctx.options.url,{method:
 	if err := plugin.SetOptions(abs, map[string]any{"url": observer.URL, "gatewayTimeoutMs": 5000}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	ctx, hangUp := context.WithCancel(t.Context())
 	defer hangUp()
@@ -602,7 +602,7 @@ export async function onResponse(body,ctx){await fetch(ctx.options.url,{method:"
 	if err := plugin.SetOptions(abs, map[string]any{"url": observer.URL, "gatewayTimeoutMs": 5000}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	ask := func(h map[string]string) string {
 		t.Helper()
@@ -693,7 +693,7 @@ export async function onResponse(body,ctx){await fetch(ctx.options.url,{method:"
 	if err := plugin.SetOptions(abs, map[string]any{"url": observer.URL, "gatewayTimeoutMs": 5000}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	ask := func(h map[string]string) string {
 		t.Helper()

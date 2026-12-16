@@ -85,7 +85,7 @@ func TestCodexListsOneGPTImage(t *testing.T) {
 	if m, ok := drawer(); !ok || m != "codex/gpt-image-2.5" {
 		t.Fatalf("drawer = %q %v", m, ok)
 	}
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}

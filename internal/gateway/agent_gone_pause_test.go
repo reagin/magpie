@@ -59,7 +59,7 @@ func TestAgentGoneInTheRetryPause(t *testing.T) {
 				}
 				model, want = "group/g", 2
 			}
-			s := New()
+			s := serverOf(t)
 			gw := httptest.NewServer(s.Handler())
 			t.Cleanup(gw.Close)
 			ctx, cancel := context.WithCancel(context.Background())

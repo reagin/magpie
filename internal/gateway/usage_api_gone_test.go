@@ -12,7 +12,7 @@ import (
 func TestGoneUsageReaderReadsNothing(t *testing.T) {
 	fresh(t)
 	t.Setenv("MAGPIE_ADDR", "")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, path := range []string{
 		"/v1/magpie/usage/requests?period=all",
 		"/v1/magpie/usage/requests?cursor=start",

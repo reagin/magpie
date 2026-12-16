@@ -33,7 +33,7 @@ func TestRequiredEmptyAllowlistTranslation(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
 			if rec.Code != 400 || sent != 0 || !strings.Contains(rec.Body.String(), "callable") {
 				t.Fatalf("status=%d sent=%d body=%s", rec.Code, sent, rec.Body.String())
 			}
@@ -76,7 +76,7 @@ func TestRequiredAllowlistStillPermitsSearchAndPassthrough(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
 			// A web-search request may ask the fake provider more than once;
 			// its own fake reply is not a valid streamed search response. The
 			// important contract is that the request wasn't rejected as an empty
@@ -119,7 +119,7 @@ func TestUnfilteredRequiredChoicesStillForward(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
 			if rec.Code == 400 || sent == 0 {
 				t.Fatalf("status=%d sent=%d body=%s", rec.Code, sent, rec.Body.String())
 			}
@@ -143,7 +143,7 @@ func TestEmptyGeminiAllowlistRejectedBySubscriptionPaths(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)
 			rec := httptest.NewRecorder()
-			s := New()
+			s := serverOf(t)
 			u := ir.Usage{}
 			code, _ := tc.call(s, rec, httptest.NewRequest("POST", "/", strings.NewReader(body)), &u)
 			if code != 400 || rec.Code != 400 || !strings.Contains(rec.Body.String(), "callable") {

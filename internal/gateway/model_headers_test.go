@@ -45,7 +45,7 @@ func TestModelHeadersReachTheirModelOnEveryRoute(t *testing.T) {
 				t.Helper()
 				rec := httptest.NewRecorder()
 				r := httptest.NewRequest("POST", c.path, strings.NewReader(strings.Replace(c.body, "MODEL", model, 1)))
-				New().Handler().ServeHTTP(rec, r)
+				serverOf(t).Handler().ServeHTTP(rec, r)
 				if rec.Code != 200 {
 					t.Fatalf("%s: %d %s", model, rec.Code, rec.Body)
 				}
@@ -87,7 +87,7 @@ func TestModelHeadersStayWithTheirProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"ag/sol","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"ag/sol","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -120,7 +120,7 @@ func TestModelHeadersReachSystemOne(t *testing.T) {
 	if err := provider.SetModelHeaders("jev/jev-latest", map[string]string{"X-Route": "model"}); err != nil {
 		t.Fatal(err)
 	}
-	code, out := sendTo(New(), "/v1/systemone", `{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{}}`)
+	code, out := sendTo(serverOf(t), "/v1/systemone", `{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{}}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, out)
 	}
@@ -154,7 +154,7 @@ func TestModelSetToSystemOneAskedThere(t *testing.T) {
 	if err := provider.SetModelAPI("ark/ep-decide", "decide"); err != nil {
 		t.Fatal(err)
 	}
-	code, out := sendTo(New(), "/v1/systemone", `{"model":"ark/ep-decide","state":{"message":"hi"},"questions":{}}`)
+	code, out := sendTo(serverOf(t), "/v1/systemone", `{"model":"ark/ep-decide","state":{"message":"hi"},"questions":{}}`)
 	if code != 200 {
 		t.Fatalf("System One: %d %s", code, out)
 	}

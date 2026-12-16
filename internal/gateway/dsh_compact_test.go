@@ -113,7 +113,7 @@ func TestDshCompactMoved(t *testing.T) {
 			if err := provider.SetDshCompactModel("fake/m2"); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			dshAsk(t, s, path, "fake/m1", dshCompactAsk, TokenFor("dsh"))
 			if got, _ := u.seen(); got != "m2" {
 				t.Fatalf("compaction sent %q, want m2", got)
@@ -151,7 +151,7 @@ func TestDshCompactLeft(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			dshAsk(t, s, "/v1/chat/completions", "fake/m1", dshCompactAsk, tc.key)
 			if got, _ := u.seen(); got != "m1" {
 				t.Fatalf("sent %q, want m1", got)

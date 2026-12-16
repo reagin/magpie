@@ -248,7 +248,7 @@ func TestMessagesRelayedToolUseIDsUniqueAcrossTurns(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "bridge", Name: "Bridge", Key: "k", Models: []string{"ds-v4"}, Anthropic: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	first, second, answered := callAndResults(t, New().Handler(), up, "bridge/ds-v4")
+	first, second, answered := callAndResults(t, serverOf(t).Handler(), up, "bridge/ds-v4")
 	if first != "fc_0" {
 		t.Fatalf("the first turn's id %q was changed; an id the client has seen no more goes as it came", first)
 	}
@@ -274,7 +274,7 @@ func TestMessagesRelayedToolUseIDsUniqueInATurn(t *testing.T) {
 	body := `{"model":"bridge/ds-v4","max_tokens":100,"stream":true,` +
 		`"tools":[{"name":"Bash","description":"run","input_schema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}],` +
 		`"messages":[{"role":"user","content":"Call the Bash tool twice"}]}`
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -297,7 +297,7 @@ func TestMessagesRelayedOwnToolUseIDsUntouched(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "bridge", Name: "Bridge", Key: "k", Models: []string{"ds-v4"}, Anthropic: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	first, second, answered := callAndResults(t, New().Handler(), up, "bridge/ds-v4")
+	first, second, answered := callAndResults(t, serverOf(t).Handler(), up, "bridge/ds-v4")
 	one, two := "toolu_01A09q90qw90lq917801lq9", "toolu_01A09q90qw90lq917802lq9"
 	if first != one || second != two || answered != one+" "+one {
 		t.Fatalf("an upstream's own ids went out %q and %q and were answered %q; they go as they came", first, second, answered)
@@ -323,7 +323,7 @@ func TestMessagesTranslatedToolUseIDsUniqueAcrossTurns(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "litellm", Name: "LiteLLM", Key: "k", Models: []string{"ds-v4"}, Responses: srv.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			s := New().Handler()
+			s := serverOf(t).Handler()
 			post := func(prompt string) string {
 				rec := httptest.NewRecorder()
 				body := `{"model":"litellm/ds-v4","max_tokens":100,"stream":true,` +
@@ -354,7 +354,7 @@ func TestMessagesRelayedWholeToolUseIDsUniqueAcrossTurns(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "bridge", Name: "Bridge", Key: "k", Models: []string{"ds-v4"}, Anthropic: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	s := New().Handler()
+	s := serverOf(t).Handler()
 	ask := func(prompt string, history string) string {
 		rec := httptest.NewRecorder()
 		body := `{"model":"bridge/ds-v4","max_tokens":100,` +
@@ -413,7 +413,7 @@ func TestMessagesRelayedSharedIDBothAnswered(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "bridge", Name: "Bridge", Key: "k", Models: []string{"ds-v4"}, Anthropic: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	tools := `"tools":[{"name":"Bash","description":"run","input_schema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}]`
 	post := func(messages string) string {
 		rec := httptest.NewRecorder()

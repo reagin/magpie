@@ -96,7 +96,7 @@ func TestLocalModelIDAtAPlugin(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))
 	var l struct{ Data []struct{ ID string } }
@@ -190,7 +190,7 @@ echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reas
 echo '{"type":"stream_event","event":{"type":"message_stop"}}'
 `)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	srv := New()
+	srv := serverOf(t)
 	t.Cleanup(srv.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	if own := p.OwnModelID("my-sonnet"); own != "claude-sonnet-5" {

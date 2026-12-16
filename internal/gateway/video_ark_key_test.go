@@ -89,7 +89,7 @@ func TestArkKeyMakesSeedanceVideos(t *testing.T) {
 		t.Fatalf("Ark key's video models: %+v", ms)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json",
 		`{"model":"ark/doubao-seedance-2-0-260128","prompt":"一只喜鹊飞过","seconds":"5","size":"1280x720","input_reference":"data:image/png;base64,iVBORw0KGgo="}`)
 	if code != 200 || obj["status"] != "queued" || obj["model"] != "ark/doubao-seedance-2-0-260128" {
@@ -165,7 +165,7 @@ func TestArkVideoTakesLastFrameAndItsOwnFields(t *testing.T) {
 		part.Write(pngBytes)
 	}
 	mw.Close()
-	code, _, raw, _ := request(t, New(), http.MethodPost, "/v1/videos", mw.FormDataContentType(), buf.String())
+	code, _, raw, _ := request(t, serverOf(t), http.MethodPost, "/v1/videos", mw.FormDataContentType(), buf.String())
 	if code != 200 {
 		t.Fatalf("create: %d %s", code, raw)
 	}

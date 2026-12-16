@@ -175,7 +175,7 @@ func TestDesktopAliasLeftOutRoute(t *testing.T) {
 	if err := SetDesktopTier("opus", opus); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	send := func(model string) *Route {
 		t.Helper()

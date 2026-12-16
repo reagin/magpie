@@ -32,7 +32,7 @@ func TestGroupImageSizeRefusalFailsOverWithoutCoolingMember(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := postAs(t, s, "", request(image(8))); code != 200 || !strings.Contains(body, "from-a") || a.n != 1 || b.n != 0 {
 				t.Fatalf("small image: %d %s (a %d, b %d)", code, body, a.n, b.n)
 			}
@@ -112,7 +112,7 @@ func TestImageSizeRefusalSkipsTheProvidersOtherKeys(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":[{"type":"text","text":"read"},{"type":"image_url","image_url":{"url":"data:image/png;base64,`+strings.Repeat("A", 1<<20)+`"}}]}]}`)
 	mu.Lock()
 	defer mu.Unlock()

@@ -109,7 +109,7 @@ func TestEmptyCallIDRelayedWithOne(t *testing.T) {
 	f := &fake{t: t, reply: chatStreamHello, refuse: workBuddyPairing}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "wb", Models: []string{"deepseek-v4.1-flash"}})
-	srv := New()
+	srv := serverOf(t)
 	var first string
 	for i := range 2 {
 		code, body := postTo(t, srv, "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "wb/deepseek-v4.1-flash"))
@@ -130,7 +130,7 @@ func TestEmptyCallIDRelayedWithOne(t *testing.T) {
 func TestEmptyCallIDReachesPluginWithOne(t *testing.T) {
 	f := &fake{t: t, reply: chatStreamHello, refuse: workBuddyPairing}
 	movedFake(t, "workbuddy-ai", f)
-	code, body := postTo(t, New(), "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "workbuddy-ai/fake-1"))
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "workbuddy-ai/fake-1"))
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -146,7 +146,7 @@ func TestEmptyCallIDTranslatedWithOne(t *testing.T) {
 			"event: message_delta\n"+`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}`,
 			"event: message_stop\n"+`data: {"type":"message_stop"}`)}
 		setup(t, provider.Anthropic, f)
-		code, body := postTo(t, New(), "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "fake/m1"))
+		code, body := postTo(t, serverOf(t), "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "fake/m1"))
 		if code != 200 {
 			t.Fatalf("%d %s", code, body)
 		}
@@ -180,7 +180,7 @@ func TestEmptyCallIDTranslatedWithOne(t *testing.T) {
 			`data: {"type":"response.created","response":{"id":"r1","model":"m1"}}`,
 			`data: {"type":"response.completed","response":{"id":"r1","output":[],"usage":{"input_tokens":5,"output_tokens":2}}}`)}
 		setup(t, provider.Responses, f)
-		code, body := postTo(t, New(), "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "fake/m1"))
+		code, body := postTo(t, serverOf(t), "/v1/chat/completions", fmt.Sprintf(emptyCallIDTurns, "fake/m1"))
 		if code != 200 {
 			t.Fatalf("%d %s", code, body)
 		}
@@ -237,7 +237,7 @@ func TestStreamedCallGivenAnID(t *testing.T) {
 	f := &fake{t: t, reply: reply}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "zen", Models: []string{"deepseek-v4.1-flash-free"}})
-	code, body := postTo(t, New(), "/v1/chat/completions", `{"model":"zen/deepseek-v4.1-flash-free","stream":true,"messages":[{"role":"user","content":"ls"}]}`)
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"zen/deepseek-v4.1-flash-free","stream":true,"messages":[{"role":"user","content":"ls"}]}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -272,7 +272,7 @@ func TestWholeReplyCallGivenAnID(t *testing.T) {
 	f := &fake{t: t, ctype: "application/json", reply: `{"id":"c1","object":"chat.completion","model":"m1","choices":[{"index":0,"message":{"role":"assistant","content":null,"tool_calls":[{"id":"","type":"function","function":{"name":"bash","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "zen", Models: []string{"deepseek-v4.1-flash-free"}})
-	code, body := postTo(t, New(), "/v1/chat/completions", `{"model":"zen/deepseek-v4.1-flash-free","stream":false,"messages":[{"role":"user","content":"ls"}]}`)
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"zen/deepseek-v4.1-flash-free","stream":false,"messages":[{"role":"user","content":"ls"}]}`)
 	var got struct {
 		Choices []struct {
 			Message struct {

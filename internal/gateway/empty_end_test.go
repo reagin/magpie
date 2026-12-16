@@ -57,7 +57,7 @@ func TestEmptyStopFailsOverToTheNextMember(t *testing.T) {
 			b := &scripted{replies: []reply{{200, "text/event-stream", chatFromB}}}
 			c := &scripted{replies: []reply{{200, "text/event-stream", chatFromB}}}
 			threeGroup(t, a, b, c)
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", x.path, strings.NewReader(x.body)))
 			code, body := rec.Code, rec.Body.String()
@@ -85,7 +85,7 @@ func TestEmptyWholeReplyFailsOverToTheNextMember(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "", chatOK}}}
 	c := &scripted{replies: []reply{{200, "", chatOK}}}
 	threeGroup(t, a, b, c)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") || b.n != 1 || c.n != 0 {
 		t.Fatalf("%d %s (a %d, b %d, c %d)", code, body, a.n, b.n, c.n)
@@ -105,7 +105,7 @@ func TestEmptyStopEndsAtTheLastMember(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", emptyStop}}}
 	c := &scripted{replies: []reply{{200, "text/event-stream", emptyStop}}}
 	threeGroup(t, a, b, c)
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, `"finish_reason":"stop"`) || strings.Contains(body, replyread.Empty) {
 		t.Fatalf("%d %s", code, body)
@@ -117,7 +117,7 @@ func TestEmptyStopEndsAtTheLastMember(t *testing.T) {
 	fresh(t)
 	a = &scripted{replies: []reply{{200, "text/event-stream", emptyStop}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	code, body = postAs(t, New(), "", `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body = postAs(t, serverOf(t), "", `{"model":"a/m","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, `"finish_reason":"stop"`) || a.n != 1 {
 		t.Fatalf("alone: %d %s (asked %d)", code, body, a.n)
 	}
@@ -135,7 +135,7 @@ func TestReasonedThenStoppedStaysTheAnswer(t *testing.T) {
 	b := &scripted{replies: []reply{{200, "text/event-stream", chatFromB}}}
 	c := &scripted{replies: []reply{{200, "text/event-stream", chatFromB}}}
 	threeGroup(t, a, b, c)
-	code, body := postAs(t, New(), "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "thinking it over") || b.n != 0 {
 		t.Fatalf("%d %s (b asked %d)", code, body, b.n)
 	}
@@ -223,7 +223,7 @@ func TestEmptyEndFromEachUpstreamFailsOver(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 			if code != 200 || !strings.Contains(body, "from b") || a.n != 1 || b.n != 1 {
 				t.Fatalf("%d %s (a %d, b %d) %+v", code, body, a.n, b.n, s.trace.routes[len(s.trace.routes)-1].Tries)

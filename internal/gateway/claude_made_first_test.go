@@ -102,7 +102,7 @@ done
 // a Claude Code of A's own, on A's sign-in, and A's 5 hours are A's.
 func TestClaudeMadeFirstKeepsTheOtherAccountItsOwn(t *testing.T) {
 	claudeMadeFirst(t, false)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	ask := func(p provider.Provider, msgs string) string {
 		t.Helper()
@@ -179,7 +179,7 @@ func TestClaudeMadeFirstSpentGoesToTheOther(t *testing.T) {
 	if p, err := provider.Find("claude"); err != nil || p.Routing != "" {
 		t.Fatalf("routing %q (want Smart, the default): %v", p.Routing, err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	h := s.Handler()
 	send := func(msgs string) (int, string) {

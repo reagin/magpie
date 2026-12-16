@@ -134,7 +134,7 @@ func TestUnsaidVendorsStillOverflow(t *testing.T) {
 func TestQoderPluginUnsaidOverflow(t *testing.T) {
 	f := &fake{t: t, code: 400, ctype: "application/json", reply: `{"error":{"message":"Error in upstream response"}}`}
 	movedFake(t, "qoder", f)
-	s := New()
+	s := serverOf(t)
 	code, body := postTo(t, s, "/v1/chat/completions", `{"model":"qoder/fake-gemini","messages":[{"role":"user","content":"`+strings.Repeat("word ", 3200)+`"}]}`)
 	if code != 400 || !strings.Contains(body, "context_length_exceeded") {
 		t.Fatalf("past the window: %d %s", code, body)

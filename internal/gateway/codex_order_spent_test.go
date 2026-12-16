@@ -95,7 +95,7 @@ func TestCodexSpentFirstStaysOutInOrder(t *testing.T) {
 					t.Fatal(err)
 				}
 				b := newSpentFirst(t)
-				srv := New()
+				srv := serverOf(t)
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				provider.ReadUsageNow(ctx, "codex", "me@example.com", "spare@example.com")

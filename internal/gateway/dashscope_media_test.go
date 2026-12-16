@@ -196,7 +196,7 @@ func TestTokenPlansNameEveryKind(t *testing.T) {
 func TestTokenPlanSpeaks(t *testing.T) {
 	up := newFakeDashScopeMedia(t)
 	tokenPlan(t, "qwen-token-plan", up)
-	s := New()
+	s := serverOf(t)
 	code, h, got := postSpeech(t, s, "/v1/audio/speech", `{"model":"qwen/qwen-audio-3.0-tts-plus","input":"欢迎使用喜鹊。","voice":"alloy","instructions":"用开心的语气","speed":3}`)
 	if code != 200 || string(got) != "ID3-mp3-bytes" || h.Get("Content-Type") != "audio/mpeg" {
 		t.Fatalf("%d %v %q", code, h, got)
@@ -259,7 +259,7 @@ func TestTokenPlanSpeaks(t *testing.T) {
 func TestTokenPlanTranscribes(t *testing.T) {
 	up := newFakeDashScopeMedia(t)
 	tokenPlan(t, "bailian-token-plan", up)
-	s := New()
+	s := serverOf(t)
 	body, ctype := audioFormBody(t, "model", "qwen/qwen-audio-3.0-asr-flash", "language", "zh", "prompt", "喜鹊")
 	code, h, got := postAudio(t, s, "/v1/audio/transcriptions", ctype, body)
 	if code != 200 || got != `{"text":"欢迎使用喜鹊。"}` || !strings.HasPrefix(h.Get("Content-Type"), "application/json") {
@@ -336,7 +336,7 @@ func anyStrings(v any) []string {
 func TestTokenPlanMakesVideos(t *testing.T) {
 	up := newFakeDashScopeMedia(t)
 	tokenPlan(t, "qwencloud-token-plan", up)
-	s := New()
+	s := serverOf(t)
 	png := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("png"))
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"qwen/wan3.0-video","prompt":"一只喜鹊落在枝头","seconds":"8","size":"1280x720","input_reference":{"image_url":"`+png+`"}}`)
 	if code != 200 || obj["status"] != "queued" || obj["model"] != "qwen/wan3.0-video" {
@@ -422,7 +422,7 @@ func TestTokenPlanMakesTheVideoModelTheUserMarks(t *testing.T) {
 	if !videogen.MakesDashScope(p, "happywan") || videogen.MakesDashScope(p, "decision-model") {
 		t.Fatal("a marked video model isn't made at DashScope, or an unmarked chat model is")
 	}
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"qwen/happywan","prompt":"一只喜鹊落在枝头"}`)
 	if code != 200 || obj["status"] != "queued" || obj["model"] != "qwen/happywan" {
 		t.Fatalf("create: %d %s", code, raw)

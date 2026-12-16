@@ -33,7 +33,7 @@ func TestUsageRowsKeepTheClientsAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, secrets := newCaller(t, "Laptop")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, from string, body io.Reader, hdr ...string) (int, string) {
 		r := httptest.NewRequest(method, path, body)
 		r.RemoteAddr = from

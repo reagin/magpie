@@ -59,7 +59,7 @@ var pinPaths = map[string]string{"/v1/responses": "codex/gpt-5.5", codex.Path + 
 // Codex's; the header isn't sent on, and the trace says it was pinned.
 func TestAccountPinned(t *testing.T) {
 	heads := twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	for path, model := range pinPaths {
 		*heads = nil
 		code, body := pinnedPost(t, s, path, model, "Spare@example.com")
@@ -90,7 +90,7 @@ func TestPinnedAccountLocalModelList(t *testing.T) {
 	if err := provider.SetAccountModels("codex", who, []string{"gpt-5.4-mini"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, on := range []bool{true, false} {
 		if !on {
 			if err := provider.SetLoginOn("codex", who, false); err != nil {
@@ -110,7 +110,7 @@ func TestPinnedAccountLocalModelList(t *testing.T) {
 // An account magpie doesn't have is an error, not another account's reply.
 func TestAccountPinnedUnknown(t *testing.T) {
 	heads := twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	for path, model := range pinPaths {
 		code, body := pinnedPost(t, s, path, model, "nobody@example.com")
 		if code != 404 || !strings.Contains(body, "nobody@example.com") || !strings.Contains(body, "spare@example.com") {
@@ -136,7 +136,7 @@ func TestAccountPinnedResting(t *testing.T) {
 		delete(restingUntil.note, "codex@me@example.com")
 		restingUntil.Unlock()
 	})
-	s := New()
+	s := serverOf(t)
 	for path, model := range pinPaths {
 		code, body := pinnedPost(t, s, path, model, "me@example.com")
 		if code != 429 || !strings.Contains(body, "rests until") {
@@ -163,7 +163,7 @@ func TestAccountPinnedResting(t *testing.T) {
 func TestAccountPinnedPercentEncoded(t *testing.T) {
 	heads := twoAccounts(t)
 	codexSignedIn(t, "北冥")
-	s := New()
+	s := serverOf(t)
 	for path, model := range pinPaths {
 		*heads = nil
 		code, body := pinnedPost(t, s, path, model, url.PathEscape("北冥"))

@@ -49,7 +49,7 @@ func TestClaudeDesktopLongestOnly(t *testing.T) {
 		req := httptest.NewRequest("GET", "/v1/models?limit=1000", nil)
 		req.Header.Set("x-api-key", TokenFor("claude-desktop"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct{ Data []row }
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
@@ -138,7 +138,7 @@ func TestClaudeDesktopLongestOnly(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"`+id+`","max_tokens":10,"stream":true,"tools":[{"name":"t","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("x-api-key", TokenFor("claude-desktop"))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var sent struct{ Model string }
 		want := "deepseek-v4-pro"
 		if strings.HasPrefix(id, exo) {

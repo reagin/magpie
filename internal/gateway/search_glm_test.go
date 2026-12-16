@@ -185,7 +185,7 @@ func TestGLMCodingPlanSearchesForItsModels(t *testing.T) {
 		body := `{"model":"glm/glm-4.6","max_tokens":1000,"stream":true,"messages":[{"role":"user","content":"What is the latest Go?"}],
 			"tools":[{"name":"Read","description":"read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
@@ -276,7 +276,7 @@ func TestGLMCodingPlanSearchesForItsModels(t *testing.T) {
 	if searchesOwn(p) {
 		t.Fatal("a pay-as-you-go key searches by the plan's server")
 	}
-	if _, _, err := New().glmSearch(context.Background(), p, "latest go"); err == nil || len(g.mcp) != 0 {
+	if _, _, err := serverOf(t).glmSearch(context.Background(), p, "latest go"); err == nil || len(g.mcp) != 0 {
 		t.Fatalf("err %v, MCP %q", err, g.mcp)
 	}
 }
@@ -299,7 +299,7 @@ func TestGLMSearchOnMagpiesKey(t *testing.T) {
 	if p, _ := provider.Find("glm"); p != nil {
 		glm = *p
 	}
-	s := New()
+	s := serverOf(t)
 	if _, hits, err := s.glmSearch(context.Background(), glm, "latest go"); err != nil || len(hits) != 1 {
 		t.Fatalf("unset: %v %v", hits, err)
 	}

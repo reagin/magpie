@@ -42,7 +42,7 @@ func TestKeyLimitSaysFull(t *testing.T) {
 	if err := access.ConfigureLAN(true, false); err != nil { // shared, as a hub is
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	issued := issuedFrom(t, keysCall(h, "POST", KeysPath, fromThere, secrets[7], `{"ttl":"1h"}`))
 
 	full := func(from, secret string) (bool, int, string) {

@@ -66,7 +66,7 @@ func TestBodyArrivalTimeoutRetriesTheSameMember(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				code, body := postAs(t, New(), "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
+				code, body := postAs(t, serverOf(t), "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 				if code != tc.code || up.n != tc.calls {
 					t.Fatalf("status %d after %d calls, want %d after %d: %s", code, up.n, tc.code, tc.calls, body)
 				}
@@ -85,7 +85,7 @@ func TestBodyArrivalTimeoutFromMessagesIsTriedAgain(t *testing.T) {
 		{200, "", `{"id":"msg-ok","type":"message","role":"assistant","model":"m","content":[{"type":"text","text":"hello"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`},
 	}}
 	scriptedOn(t, "a", provider.Anthropic, up)
-	code, body := postAs(t, New(), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || up.n != 2 || !strings.Contains(body, "hello") {
 		t.Fatalf("status %d after %d calls, want a reply after 2 calls: %s", code, up.n, body)
 	}

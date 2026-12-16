@@ -88,8 +88,8 @@ func TestSharedCallerToldModelsOnly(t *testing.T) {
 		b, _ := io.ReadAll(res.Body)
 		return res.StatusCode, b
 	}
-	lan := lanServer(t, New())
-	here := httptest.NewServer(lanGuard(New().Handler()))
+	lan := lanServer(t, serverOf(t))
+	here := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(here.Close)
 	key := []string{"Authorization", "Bearer " + secrets[0]}
 	shared := map[string]struct {

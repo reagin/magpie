@@ -80,7 +80,7 @@ func TestRemoteMagpieServesItsAudioAndRetrievalModels(t *testing.T) {
 	t.Cleanup(vendor.Close)
 	// the other computer's provider
 	saveFetched(t, provider.Provider{ID: "oa", Name: "OpenAI", Chat: vendor.URL + "/v1", Key: "key"})
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	office := saveFetched(t, provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Chat: remote.URL, Key: "remote-key"})
 
@@ -116,7 +116,7 @@ func TestRemoteMagpieServesItsAudioAndRetrievalModels(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, h, got := postSpeech(t, s, "/v1/audio/speech", `{"model":"office/oa/tts-1","input":"Hello from the magpie.","voice":"coral"}`)
 	if code != 200 || !bytes.Equal(got, mp3) || h.Get("Content-Type") != "audio/mpeg" {
 		t.Fatalf("speech through the other magpie: %d %q %.200s", code, h.Get("Content-Type"), got)
@@ -157,7 +157,7 @@ func TestModelsListSpeechAndTranscriptionKinds(t *testing.T) {
 	vendor := httptest.NewServer(up)
 	t.Cleanup(vendor.Close)
 	saveFetched(t, provider.Provider{ID: "oa", Name: "OpenAI", Chat: vendor.URL + "/v1", Key: "key"})
-	s := New()
+	s := serverOf(t)
 	kinds := func(q string) map[string]string {
 		t.Helper()
 		code, obj, raw, _ := request(t, s, "GET", "/v1/models"+q, "", "")

@@ -69,7 +69,7 @@ func TestCheckSpeechSaysTheVendorsError(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "voice", Name: "Voice", Chat: up.URL + "/v1", Key: "key", Models: []string{"tts-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	c := New().CheckPipeline(context.Background(), PipelineSpeech)
+	c := serverOf(t).CheckPipeline(context.Background(), PipelineSpeech)
 	if c.OK || c.Unset || c.Status != 400 || !strings.Contains(c.Error, "voice alloy isn't one of this model's") {
 		t.Fatalf("%+v", c)
 	}
@@ -97,7 +97,7 @@ func TestCheckUnsetPipelines(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "chat", Name: "Chat", Chat: "http://127.0.0.1:1/v1", Key: "key", Models: []string{"gpt-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, k := range []string{PipelineTranscription, PipelineSpeech} {
 		if c := s.CheckPipeline(context.Background(), k); c.OK || !c.Unset || c.Error == "" || c.Status != 0 {
 			t.Errorf("%s: %+v", k, c)
@@ -341,7 +341,7 @@ func TestCheckSearchAsksOnce(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if c := s.CheckPipeline(context.Background(), PipelineSearch); c.OK || !c.Unset {
 		t.Fatalf("no search API: %+v", c)
 	}
@@ -386,7 +386,7 @@ func TestCheckSearchAsksEveryAPI(t *testing.T) {
 	f.mu.Lock()
 	f.broken = true // tavily, the second
 	f.mu.Unlock()
-	b, _ := json.Marshal(New().CheckPipeline(context.Background(), PipelineSearch))
+	b, _ := json.Marshal(serverOf(t).CheckPipeline(context.Background(), PipelineSearch))
 	var got struct {
 		OK       bool
 		Unset    bool
@@ -436,7 +436,7 @@ func TestCheckSearchAPIAsksOnlyIt(t *testing.T) {
 		f.asked = nil
 		return a
 	}
-	s := New()
+	s := serverOf(t)
 	c := s.CheckSearchAPI(context.Background(), "exa")
 	if !c.OK || c.Error != "" || len(c.Searches) != 1 || c.Searches[0].Name != "Exa" || !c.Searches[0].OK {
 		t.Fatalf("exa: %+v", c)

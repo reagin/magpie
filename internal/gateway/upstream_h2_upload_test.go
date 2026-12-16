@@ -123,7 +123,7 @@ func TestUploadStillUnderwayIsNotCutByHealthPing(t *testing.T) {
 	// apart, as they do at 2KB/s in the report
 	path := newSlowUplink(t, vendor.Listener.Addr().String(), 64<<10)
 	quickPings(t, vendor)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -162,7 +162,7 @@ func TestSlowUplinkSkipsTheLostTry(t *testing.T) {
 	})
 	path := newSlowUplink(t, vendor.Listener.Addr().String(), 64<<10)
 	quickPings(t, vendor)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	send := func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -207,7 +207,7 @@ func TestLargeBodyOnSilentConnectionIsSentAgain(t *testing.T) {
 	})
 	path := newSilentPath(t, vendor.Listener.Addr().String())
 	quickPings(t, vendor)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	u := "https://" + path.ln.Addr().String() + "/v1/chat/completions"
 	ask := func() (string, error) {

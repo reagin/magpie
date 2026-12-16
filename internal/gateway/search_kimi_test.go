@@ -130,7 +130,7 @@ func TestKimiCodePlanSearchesForItsModels(t *testing.T) {
 		body := `{"model":"kimi/kimi-for-coding","max_tokens":1000,"stream":true,"messages":[{"role":"user","content":"What is the latest Go?"}],
 			"tools":[{"name":"Read","description":"read","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
@@ -227,7 +227,7 @@ func TestKimiCodePlanNamedToSearch(t *testing.T) {
 	if !canSearch() || Searcher() != "Kimi Code" || SearcherUnused() != "" {
 		t.Fatalf("named: can %v, %q, unused %q", canSearch(), Searcher(), SearcherUnused())
 	}
-	said, hits, err := New().webSearch(context.Background(), "latest go")
+	said, hits, err := serverOf(t).webSearch(context.Background(), "latest go")
 	if err != nil || len(hits) != 1 || hits[0].URL != "https://go.dev/dl/" || !strings.Contains(said, "go1.27.1") {
 		t.Fatalf("%q %+v %v", said, hits, err)
 	}

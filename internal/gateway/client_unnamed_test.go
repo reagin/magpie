@@ -195,7 +195,7 @@ func TestAppTitleNamesItsRecord(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "plan", Name: "Plan", Key: "upstream-secret", Chat: up.URL + "/v1", Models: []string{"m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, hdr := range []map[string]string{
 		{"User-Agent": chromeUA, "Origin": "tauri://localhost", "X-Title": "Local Chat", "HTTP-Referer": "https://localchat.example"},
 		{"User-Agent": chromeUA, "Origin": "tauri://localhost"},

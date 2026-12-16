@@ -105,7 +105,7 @@ func TestCodexReplyBrokenOffLogged(t *testing.T) {
 		rw.WriteString(strconv.FormatInt(int64(len(events)+64), 16) + "\r\n" + events)
 		rw.Flush()
 	})
-	server := httptest.NewServer(New().Handler())
+	server := httptest.NewServer(serverOf(t).Handler())
 	defer server.Close()
 	req, _ := http.NewRequest("POST", server.URL+codex.Path+"/responses",
 		strings.NewReader(`{"model":"gpt-6.1-sol","stream":true,"input":"hi"}`))
@@ -154,7 +154,7 @@ func TestCodexClientGoneLogged(t *testing.T) {
 			w.(http.Flusher).Flush()
 		}
 	})
-	server := httptest.NewServer(New().Handler())
+	server := httptest.NewServer(serverOf(t).Handler())
 	defer server.Close()
 	tr := &http.Transport{}
 	defer tr.CloseIdleConnections()

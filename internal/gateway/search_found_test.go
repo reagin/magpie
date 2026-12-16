@@ -140,7 +140,7 @@ func searchAsClaudeCode(t *testing.T) []map[string]any {
 	t.Helper()
 	body := `{"model":"glm/glm-flash","max_tokens":3000,"stream":true,"messages":[{"role":"user","content":"用 web_search 工具搜索：今天上海天气"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -258,7 +258,7 @@ func TestSearchFallbackSkipsARelaySaidToSearch(t *testing.T) {
 		provider.Provider{ID: "good", Name: "Good", Key: "k", Anthropic: good.URL + "/anthropic", Models: []string{"m1"}},
 		provider.Provider{ID: "relay", Name: "Relay", Key: "k", Searches: true, Anthropic: relay.URL + "/anthropic", Models: []string{"m1"}})
 
-	if said, _, err := New().modelSearch(context.Background(), "latest go"); err != nil || !strings.Contains(said, "Go 1.27.1") {
+	if said, _, err := serverOf(t).modelSearch(context.Background(), "latest go"); err != nil || !strings.Contains(said, "Go 1.27.1") {
 		t.Fatalf("search = %q %v", said, err)
 	}
 	if got := blindAsked(); !slices.Contains(got, "/anthropic/v1/messages") {

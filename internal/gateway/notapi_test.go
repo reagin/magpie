@@ -115,7 +115,7 @@ func TestNotAnAPIReplyFailsOver(t *testing.T) {
 					if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 						t.Fatal(err)
 					}
-					s := New()
+					s := serverOf(t)
 					rec := askOn(s, proto, "group/g", stream)
 					if rec.Code != 200 || !strings.Contains(rec.Body.String(), "from b") || strings.Contains(rec.Body.String(), "Just a moment") || a.n != 1 || b.n != 1 {
 						t.Fatalf("%d %s (a %d, b %d)", rec.Code, rec.Body.String(), a.n, b.n)
@@ -136,7 +136,7 @@ func TestNotAnAPIReplyAlone(t *testing.T) {
 	fresh(t)
 	a := &scripted{replies: []reply{{200, "text/html; charset=utf-8", cloudflarePage}}}
 	notAPIOn(t, "a", provider.Responses, a)
-	s := New()
+	s := serverOf(t)
 	rec := askOn(s, provider.Responses, "a/m", true)
 	body := rec.Body.String()
 	if strings.Contains(body, "<html") || !strings.Contains(body, "A: answered 200 OK with a web page (text/html), not an API reply: “Just a moment...”") {
@@ -191,7 +191,7 @@ func TestCodexBackendWebPage(t *testing.T) {
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":[]}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "<html") || !strings.Contains(rec.Body.String(), "OpenAI: answered 200 OK with a web page") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

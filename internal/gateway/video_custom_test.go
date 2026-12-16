@@ -124,7 +124,7 @@ func TestCustomProviderMakesVideos(t *testing.T) {
 	if len(ms) != 1 || ms[0].ID != "vid-1" || ms[0].Provider != "studio" {
 		t.Fatalf("videomakers %v: the list marks vid-1 alone a video model", ms)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/vid-1","prompt":"a cat on a fence","seconds":4,"size":"1280x720"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || !strings.HasPrefix(id, "video_studio.") || obj["model"] != "studio/vid-1" || obj["status"] != "queued" {
@@ -176,7 +176,7 @@ func TestCustomProviderVideoNeedsTheListsWord(t *testing.T) {
 	fresh(t)
 	up := newOpenAIVideos(t)
 	saveFetched(t, provider.Provider{ID: "studio", Name: "Studio", Chat: up.URL + "/v1", Key: "sk-studio"})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, model := range []string{"studio/agnes-video-2.5-flash", "studio/gpt-5.5", "studio/grok-imagine-video"} {
 		code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"`+model+`","prompt":"a cat"}`)
 		if code != 400 || !strings.Contains(errorOf(obj), "can't make videos") {
@@ -199,7 +199,7 @@ func TestCustomProviderVideoOnAResponsesBase(t *testing.T) {
 	fresh(t)
 	up := newOpenAIVideos(t)
 	saveFetched(t, provider.Provider{ID: "relay", Name: "Relay", Responses: up.URL + "/v1", Key: "sk-relay"})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"relay/vid-1","prompt":"a kite"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {
@@ -236,7 +236,7 @@ func TestCustomProviderVideoKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, secrets[0], "POST", "/v1/videos", `{"model":"studio/vid-1","prompt":"a cat"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {
@@ -307,7 +307,7 @@ func TestGrokVideoPollHeldByKeyModels(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[1].ID, Models: []string{"grok/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, obj, raw := asKey(t, h, secrets[1], "POST", "/v1/videos", `{"model":"grok/grok-imagine-video","prompt":"a kite"}`)
 	id, _ := obj["id"].(string)
 	if code != 200 || id == "" {
@@ -360,7 +360,7 @@ func TestCustomProviderVideoTheUserMarks(t *testing.T) {
 	if got := ids(Drawers(p)); !slices.Equal(got, []string{"gpt-5.5", "vid-1"}) {
 		t.Fatalf("drawers %v", got)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for i, model := range []string{"agnes-video-2.5-flash", "typed-video-1"} {
 		code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/`+model+`","prompt":"waves on a rock"}`)
 		if id, _ := obj["id"].(string); code != 200 || !strings.HasPrefix(id, "video_studio.") {
@@ -407,7 +407,7 @@ func TestCustomProviderVideoKeepsTheCallersFields(t *testing.T) {
 	if err := provider.SetModelKind("agnes-cn/agnes-video-2.5-flash", "video"); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	code, _, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model": "agnes-cn/agnes-video-2.5-flash","mode": "text","aspect_ratio": "16:9","size":"720P","seconds":"10","prompt": "海浪拍打礁石，慢镜头"}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
@@ -450,7 +450,7 @@ func TestVideoGenPicksAMarkedModel(t *testing.T) {
 	if err := provider.SetModelKind(pick, provider.KindVideo); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	made := func() string {
 		t.Helper()
 		n := len(up.bodies)

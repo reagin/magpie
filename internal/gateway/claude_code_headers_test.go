@@ -42,7 +42,7 @@ func TestClaudeCodeHeadersReachAnthropicRelay(t *testing.T) {
 		for k, v := range h {
 			req.Header[k] = v
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}

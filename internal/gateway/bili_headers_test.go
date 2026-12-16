@@ -36,7 +36,7 @@ func TestForwardOnceCarriesBiliHeaders(t *testing.T) {
 	in.Set("X-Custom-Whatever", "never")
 	in.Set("Authorization", "Bearer client-key")
 
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{Responses: up.URL + "/bili/http://127.0.0.1:8317/v1", Key: "provider-key"}
 	res, err := s.forwardOnce(context.Background(), p, provider.Responses, "/responses", []byte(`{"model":"gpt-5.5","input":"hi"}`), in)
 	if err != nil {
@@ -82,7 +82,7 @@ func TestForwardOnceKeepsBiliHeadersFromOthers(t *testing.T) {
 	in.Set("x-bili-plugin", "pi")
 	in.Set("x-bili-plugin-conversation", "test-123")
 
-	s := New()
+	s := serverOf(t)
 	for _, p := range []provider.Provider{
 		{Responses: up.URL + "/v1", Key: "provider-key"},
 		{Responses: up.URL + "/v1/bili/x", Key: "provider-key"},

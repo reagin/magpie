@@ -33,7 +33,7 @@ func TestMistralPartsStreamFlattened(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "text/event-stream", mistralThinkingStream()}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","stream":true,"messages":[{"role":"user","content":"Reply with just: ok"}]}`)))
 	body := rec.Body.String()
 	if rec.Code != 200 {
@@ -84,7 +84,7 @@ func TestMistralPartsWholeFlattened(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "application/json", up}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","messages":[{"role":"user","content":"Reply with just: ok"}]}`)))
 	var got struct {
 		Choices []struct {
@@ -116,7 +116,7 @@ func TestChatRelayWithoutPartsUntouched(t *testing.T) {
 	a := &scripted{replies: []reply{{200, "application/json", up}}}
 	scriptedOn(t, "a", provider.Chat, a)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)))
 	if rec.Code != 200 || rec.Body.String() != up {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -137,7 +137,7 @@ func TestMistralPartsTranslated(t *testing.T) {
 		a := &scripted{replies: []reply{{200, "text/event-stream", mistralThinkingStream()}}}
 		scriptedOn(t, "a", provider.Chat, a)
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 		body := rec.Body.String()
 		if rec.Code != 200 || !strings.Contains(body, c.think) || !strings.Contains(body, "The user has") ||
 			!strings.Contains(body, " asked for ok.") || !strings.Contains(body, `"o"`) || !strings.Contains(body, `"k"`) {

@@ -205,7 +205,7 @@ func TestOpenRouterSharedPoolRateLimitRestsOneModel(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"group/free","messages":[{"role":"user","content":"hi"}]}`
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
@@ -242,7 +242,7 @@ func TestOpenRouterSharedPoolDirectReplyHidesRoutingHeader(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"orf/x/a:free","messages":[{"role":"user","content":"hi"}]}`)))
 	if rec.Code != http.StatusTooManyRequests {
@@ -271,7 +271,7 @@ func TestOpenRouterFreeAccountRateLimitKeepsProviderRest(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"group/free","messages":[{"role":"user","content":"hi"}]}`); code != http.StatusOK || !strings.Contains(body, "from b") {
 		t.Fatalf("group reply: %d %s", code, body)
 	}
@@ -306,7 +306,7 @@ func TestRoutingGroups(t *testing.T) {
 		t.Fatalf("resolve: %v %s %s", ok, p.ID, m)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/mine","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from ka") || strings.Join(b.tried, ",") != "kb" {
 		t.Fatalf("group: %d %s, b tried %v", code, body, b.tried)
@@ -464,7 +464,7 @@ func TestKeyPoolsByProtocol(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for range 4 {
 		postAs(t, s, "", `{"model":"mix/m","messages":[{"role":"user","content":"hi"}]}`)
 	}
@@ -489,7 +489,7 @@ func TestGeminiFallbackSessionAffinity(t *testing.T) {
 	v := &geminiKeyed{}
 	serveOn(t, "aff", "k1", []string{"m"}, v, "k2")
 	provider.SetAffinity("aff", provider.AffinitySession)
-	s := New()
+	s := serverOf(t)
 	for _, body := range []string{
 		`{"contents":[{"role":"user","parts":[{"text":"fix the bug"}]}]}`,
 		`{"systemInstruction":{"parts":[{"text":"help"}]},"contents":[{"role":"user","parts":[{"text":"fix the bug"}]},{"role":"model","parts":[{"text":"done"}]},{"role":"user","parts":[{"text":"thanks"}]}]}`,
@@ -539,7 +539,7 @@ func TestRotateSpreadsSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 		routes.Forget(provider.GroupPrefix + "pair")
-		return a, b, New()
+		return a, b, serverOf(t)
 	}
 	// which of the two the request went to
 	went := func(a, b *keyed, post func()) string {

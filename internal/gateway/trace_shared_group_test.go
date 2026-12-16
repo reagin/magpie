@@ -48,7 +48,7 @@ func TestTraceKeepsACompletelySharedRuleGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "review", `{"model":"group/task","messages":[{"role":"user","content":"review this code"}]}`)
 	if code != 200 || !strings.Contains(body, "from kcodex-relay") {
 		t.Fatalf("%d %s", code, body)
@@ -97,7 +97,7 @@ func TestTraceSharedGroupKeepsItsNestedRulePath(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "nested", `{"model":"group/outer","messages":[{"role":"user","content":"review this code"}]}`)
 	if code != 200 || !strings.Contains(body, "from ka") {
 		t.Fatalf("%d %s", code, body)

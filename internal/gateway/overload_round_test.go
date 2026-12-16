@@ -46,7 +46,7 @@ func TestGroupAsksAMemberBackAfterTheRound(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			code, body := postAs(t, New(), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
+			code, body := postAs(t, serverOf(t), "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 			if code != 200 || !strings.Contains(body, "hello") || a.n != 2 || b.n > overloadAsks {
 				t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
 			}

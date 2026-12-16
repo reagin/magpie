@@ -61,7 +61,7 @@ func TestOpenCodeGoModelsGoOnTheirOwnAPI(t *testing.T) {
 		"muse-spark-1.3-contributor": "/zen/go/v1/responses", "minimax-m2.7": "/zen/go/v1/messages"}
 	var mu sync.Mutex
 	asked := map[string][]string{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()

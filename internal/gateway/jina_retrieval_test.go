@@ -101,7 +101,7 @@ func TestJinaEmbeddingAndRerankModels(t *testing.T) {
 	http.DefaultClient.Transport = up
 	t.Cleanup(func() { http.DefaultClient.Transport = old })
 	saveFetched(t, provider.Provider{ID: "jina", Name: "Jina AI", Chat: "https://api.jina.ai/v1", Key: "jina_k"})
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 
 	list2 := func(q string) map[string]string {

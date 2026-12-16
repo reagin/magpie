@@ -67,7 +67,7 @@ func TestIssuedKeyExpiresOnEveryRoute(t *testing.T) {
 	budget.Forget()
 	calls := limitedUpstream(t, 0)
 	newCaller(t, "Laptop")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	k := issuedFrom(t, keysCall(h, "POST", KeysPath, fromHere, "", `{"name":"sandbox-1","ttl":"1h","models":["plan/m1"]}`))
 	if k.Name != "sandbox-1" || len(k.Models) != 1 || time.Until(k.Expires) > time.Hour || time.Until(k.Expires) < 59*time.Minute {
@@ -118,7 +118,7 @@ func TestKeysEndpointWhoMayIssue(t *testing.T) {
 	budget.Forget()
 	limitedUpstream(t, 0)
 	keys, secrets := newCaller(t, "Orchestrator")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	body := `{"ttl":"1h"}`
 
 	for name, w := range map[string]*httptest.ResponseRecorder{
@@ -191,7 +191,7 @@ func TestIssuedKeysSpendTheirIssuersLimit(t *testing.T) {
 	if _, err := access.Update("issuer-key", access.Change{Key: keys[0].ID, Issues: true}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	a := issuedFrom(t, keysCall(h, "POST", KeysPath, fromThere, secrets[0], `{"ttl":"1h"}`))
 	b := issuedFrom(t, keysCall(h, "POST", KeysPath, fromThere, secrets[0], `{"ttl":"1h"}`))
 	for _, k := range []string{a.Key, b.Key} {

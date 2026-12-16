@@ -354,7 +354,7 @@ func TestPluginWrittenResetRests(t *testing.T) {
 	restingUntil.Unlock()
 
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"fakeco/fake-1","messages":[{"role":"user","content":"hello"}]}`)))
 	if rec.Code != 429 {
 		t.Fatalf("answered %d %s", rec.Code, rec.Body.String())

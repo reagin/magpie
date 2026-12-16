@@ -155,7 +155,7 @@ func TestBoundThinkingLeftOut(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	postProto(t, s, "/v1/messages", boundConversation("relay/claude-opus-5-5"))
 	sent := up.sent()
 	if len(sent) != 2 {
@@ -205,7 +205,7 @@ func TestOtherRefusalKeepsThinking(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(boundConversation("ds/claude-opus-5-5")))
 	req.Header.Set("anthropic-version", "2023-06-01")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code == 200 {
 		t.Fatalf("status 200, want the refusal")
 	}
@@ -233,7 +233,7 @@ func TestWithoutThinkingBlocks(t *testing.T) {
 func TestPluginBoundThinkingLeftOut(t *testing.T) {
 	up := &boundClaude{foreign: []string{"other-20"}, stream: true, said: "messages.%d.content.%d: Invalid signature in thinking block. The block is bound to a different conversation."}
 	pid := besideFake(t, "commandcode", up)
-	postProto(t, New(), "/v1/messages", boundConversation(pid+"/fake-claude"))
+	postProto(t, serverOf(t), "/v1/messages", boundConversation(pid+"/fake-claude"))
 	sent := up.sent()
 	if len(sent) != 2 {
 		t.Fatalf("plugin asked %d times, want once more after the refusal", len(sent))

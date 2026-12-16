@@ -22,7 +22,7 @@ func TestOpenCodeFastVariantReachesCodex(t *testing.T) {
 	// reaching the fake backend
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)

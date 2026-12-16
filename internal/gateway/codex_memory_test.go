@@ -40,7 +40,7 @@ func TestCodexMemoryCallsGoWhereItsTurnsGo(t *testing.T) {
 			`data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1}}`,
 			`data: [DONE]`)
 	}
-	s := New()
+	s := serverOf(t)
 
 	// no turn of Codex's answered yet: nothing to go to
 	if rec := codexCall(t, s, "gpt-5.6-terra", "memory_consolidation"); rec.Code != 404 {
@@ -78,7 +78,7 @@ func TestCodexMemoryCallsGoWhereItsTurnsGo(t *testing.T) {
 
 	// magpie restarted: the ledger has the turn
 	f.reply = reply()
-	if rec := codexCall(t, New(), "gpt-5.6-terra", "memory_consolidation"); rec.Code != 200 {
+	if rec := codexCall(t, serverOf(t), "gpt-5.6-terra", "memory_consolidation"); rec.Code != 200 {
 		t.Fatalf("after a restart: %d %q", rec.Code, rec.Body.String())
 	}
 

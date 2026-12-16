@@ -30,7 +30,7 @@ func TestTraceTellsTheRoute(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func() {
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		req.Header.Set("session_id", "native-session")
@@ -103,7 +103,7 @@ func TestRetryAfterRests(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"ra/m1","messages":[{"role":"user","content":"hi"}]}`)))
 	rs := s.Trace(context.Background(), 0, 0).Routes
@@ -120,7 +120,7 @@ func TestRetryAfterRests(t *testing.T) {
 // Routing page reads it as a list, and a null one left a refused request
 // that couldn't be opened (Discord, mythfish on v0.1.810).
 func TestTraceOrderIsAList(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	r := s.trace.begin(Route{Model: "workbuddy-ai/deepseek-v4.1-flash"})
 	s.trace.update(r, func(r *Route) {
 		r.Tries = append(r.Tries, Try{ID: "workbuddy-ai", Status: 400, Error: "WorkBuddy AI: Invalid request parameters"})

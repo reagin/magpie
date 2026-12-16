@@ -28,20 +28,20 @@ func TestAnthropicPrefixedModel(t *testing.T) {
 	}
 	for _, id := range []string{"fake/m1", "anthropic/fake/m1"} {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/"+id, nil))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/"+id, nil))
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"fake/m1"`) {
 			t.Fatalf("GET /v1/models/%s: %d %s", id, rec.Code, rec.Body)
 		}
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("HEAD", "/api/hello", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("HEAD", "/api/hello", nil))
 	if rec.Code != 200 {
 		t.Fatalf("HEAD /api/hello: %d", rec.Code)
 	}
 	req := httptest.NewRequest("GET", "/v1/models", nil)
 	req.Header.Set("x-api-key", Token+"-claude-desktop")
 	rec = httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if !strings.Contains(rec.Body.String(), `"id":"`+aliasFor("fake/m1")+`"`) {
 		t.Fatalf("Claude Desktop's list: %s", rec.Body)
 	}
@@ -81,7 +81,7 @@ func TestClaudeDesktopAliases(t *testing.T) {
 	req.Header.Set("x-api-key", Token)
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/2.9939.2 Chrome/138.0.0.0 Electron/37.0.0 Safari/537.36")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var list struct {
 		Data []desktopRow `json:"data"`
 	}
@@ -109,7 +109,7 @@ func TestClaudeDesktopAliases(t *testing.T) {
 		}
 	}
 	rec = httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/"+alias, nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/"+alias, nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"fake/m1"`) {
 		t.Fatalf("GET /v1/models/%s: %d %s", alias, rec.Code, rec.Body)
 	}

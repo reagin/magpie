@@ -63,7 +63,7 @@ func TestKeyGroupWithNothingLeaksNothing(t *testing.T) {
 		}
 		return out
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, method, path, body string) (int, string) {
 		t.Helper()
 		var r *http.Request

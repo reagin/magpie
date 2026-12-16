@@ -32,7 +32,7 @@ func TestClaudeDesktopClassifierOnRemoteMagpie(t *testing.T) {
 		Models: []string{"claude-opus-5-5", "claude-sonnet-5", "claude-haiku-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	var mu sync.Mutex
 	var hops []string // the models the other magpie was asked for
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

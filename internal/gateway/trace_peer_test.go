@@ -12,7 +12,7 @@ import (
 // It answers this computer alone: the trace names accounts and what they
 // served, and the magpie that reads it is on the same machine.
 func TestGatewayTraceIsLoopbackOnly(t *testing.T) {
-	h := New().Handler()
+	h := serverOf(t).Handler()
 
 	t.Run("this computer", func(t *testing.T) {
 		w := httptest.NewRecorder()

@@ -56,7 +56,7 @@ func TestKeySpendCapPassesTheKeyOver(t *testing.T) {
 	// $6 spent on Team since its cap was set, $1 before it
 	usage.Append(usage.Record{Time: time.Now().Add(-30 * time.Minute), Agent: "codex", Provider: "plan", Model: "m1", ProviderKeyID: provider.KeyID("sk-team"), Input: 6e6, Status: 200})
 	usage.Append(usage.Record{Time: since.Add(-time.Hour), Agent: "codex", Provider: "plan", Model: "m1", ProviderKeyID: provider.KeyID("sk-spare"), Input: 1e6, Status: 200})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func() (int, string, []string) {
 		t.Helper()
 		mu.Lock()

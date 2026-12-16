@@ -16,7 +16,7 @@ func TestChatAudioReachesGemini(t *testing.T) {
 	noVision(t)
 	gem, gemUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "gem", Name: "Gem", Gemini: gemUp.URL + "/v1beta", Key: "k", Models: []string{"v", "t", "u"}}, gemUp.URL+"/v1beta")
-	s := New()
+	s := serverOf(t)
 	const audio = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="
 	for _, c := range []struct{ format, mime string }{{"wav", "audio/wav"}, {"mp3", "audio/mp3"}} {
 		gem.reset()
@@ -54,7 +54,7 @@ func TestChatToolAudioReachesGemini(t *testing.T) {
 	noVision(t)
 	gem, gemUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "gem", Name: "Gem", Gemini: gemUp.URL + "/v1beta", Key: "k", Models: []string{"v", "t", "u"}}, gemUp.URL+"/v1beta")
-	s := New()
+	s := serverOf(t)
 	const audio = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="
 	rec := serveVideo(s, "/v1/chat/completions", toolAudioChat("gem/u", audio))
 	bodies, _ := gem.sent()

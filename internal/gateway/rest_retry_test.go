@@ -71,7 +71,7 @@ func onceChain(t *testing.T, o *onceRefused, keys ...string) *Server {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New()
+	return serverOf(t)
 }
 
 func postAgg(t *testing.T, srv *Server) *httptest.ResponseRecorder {

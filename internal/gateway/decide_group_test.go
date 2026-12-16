@@ -85,7 +85,7 @@ func TestSystemOneDecisionGroupFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "jevs", Name: "Jevs", Members: []string{"ja/jev-latest", "jb/jev-latest"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	call := func(path, body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
@@ -164,7 +164,7 @@ func TestDecisionGroupClassifierFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "judges", Name: "Judges", Members: []string{"jc/jev-latest", "jd/jev-latest"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if v, err := s.askClassifier("group/judges", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil || v.Intent != "bug" {
 		t.Fatalf("classify: %+v %v", v, err)
 	}
@@ -201,7 +201,7 @@ func TestDecisionProviderKeysFailOver(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			call := func() *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(`{"model":"jev/jev-latest","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`))
@@ -280,7 +280,7 @@ func TestDecisionTriesShareTheClassifierWait(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "jw", Name: "JW", Key: "w1", Keys: []provider.KeyAccount{{Key: "w2"}, {Key: "w3"}}, Decide: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	_, err := s.askClassifier("jw/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this")
 	if err == nil || !strings.Contains(err.Error(), "no answer in 300ms") {
 		t.Fatalf("a decision model that never answers: %v", err)
@@ -320,7 +320,7 @@ func TestGatewayKeyNamingADecisionGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(secret, model string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/systemone", strings.NewReader(`{"model":"`+model+`","state":{"message":"hi"},"questions":{"intent":{"type":"choice"}}}`))
 		r.Header.Set("Authorization", "Bearer "+secret)

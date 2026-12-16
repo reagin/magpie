@@ -63,7 +63,7 @@ func TestAnthropicMaxTokensIsTheModels(t *testing.T) {
 	if err := provider.SetModelOutput("a/set", 65536); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	maxTokens := func(path, body string) (int, map[string]any) {
 		t.Helper()
 		mu.Lock()

@@ -46,7 +46,7 @@ func TestClassifierModelHeldToItsGroupsAccount(t *testing.T) {
 			if err := provider.SaveGroup(g); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := range 3 {
 				noRests()
 				code, out := postAs(t, s, fmt.Sprint("s", i), `{"model":"group/`+id+`","messages":[{"role":"user","content":"add feature `+fmt.Sprint(i)+`"}]}`)
@@ -82,7 +82,7 @@ func TestClassifierModelHeldToTheKeysAccount(t *testing.T) {
 		Classifier: "codex/gpt-6-luna", Rules: []provider.Rule{{Use: "codex/gpt-6-luna:high", Intent: "feature"}}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	keys, secrets := newCaller(t, "Held")
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[0].ID, Accounts: []string{"codex/spare@example.com"}}); err != nil {
 		t.Fatal(err)

@@ -149,7 +149,7 @@ func TestClassifierAsksThinkingOff(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fresh(t)
 			u := thinkVendor(t, c.p, c.model, c.levels)
-			classifyOnce(t, New(), c.p.ID+"/"+c.model)
+			classifyOnce(t, serverOf(t), c.p.ID+"/"+c.model)
 			if !c.check(u.last()) {
 				t.Fatalf("sent %s", u.last())
 			}
@@ -194,7 +194,7 @@ func TestClassifierThinkingAsEachVendorTakes(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			classifyOnce(t, New(), c.p.ID+"/"+c.model)
+			classifyOnce(t, serverOf(t), c.p.ID+"/"+c.model)
 			if !c.check(u.last()) {
 				t.Fatalf("sent %s", u.last())
 			}
@@ -210,7 +210,7 @@ func TestClassifierThinkingAsEachVendorTakes(t *testing.T) {
 			}
 			return ""
 		}
-		s := New()
+		s := serverOf(t)
 		for i := range 2 {
 			n := u.count()
 			classifyOnce(t, s, "rf/gpt6.1-sol")

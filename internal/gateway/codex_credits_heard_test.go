@@ -64,7 +64,7 @@ func TestCodexCreditsHeardOnTheRefusal(t *testing.T) {
 		b := newResetBackend(t, "acct-1")
 		b.credits["acct-1"], b.edge["acct-1"], b.sayCredits = true, 1, true
 		heardUsage(t, map[string]float64{"me@example.com": 100})
-		code, body := resetPost(t, New())
+		code, body := resetPost(t, serverOf(t))
 		if tried, _ := b.seen(); code != 200 || !strings.Contains(body, "pong") || tried != "acct-1,acct-1" {
 			t.Fatalf("%d %s tried %s", code, body, tried)
 		}
@@ -77,7 +77,7 @@ func TestCodexCreditsHeardOnTheRefusal(t *testing.T) {
 		b := newResetBackend(t, "acct-1")
 		b.credits["acct-1"], b.edge["acct-1"], b.sayCredits = true, 2, true
 		heardUsage(t, map[string]float64{"me@example.com": 100})
-		if code, _ := resetPost(t, New()); code != 429 {
+		if code, _ := resetPost(t, serverOf(t)); code != 429 {
 			t.Fatalf("refused twice: %d", code)
 		}
 		h, ok := codexHeld("me@example.com", time.Now())

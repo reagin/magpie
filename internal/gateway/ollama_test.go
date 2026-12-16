@@ -45,7 +45,7 @@ func ollamaPlan(t *testing.T, chat string) {
 func TestOllamaModelRoutes(t *testing.T) {
 	fresh(t)
 	ollamaPlan(t, "http://127.0.0.1:1/v1")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -139,7 +139,7 @@ func TestOllamaRoutesHoldAKey(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"plan/plain"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -185,7 +185,7 @@ func TestOllamaRoutesGuarded(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Setenv("MAGPIE_TRUST_PROXY", "")
 	ollamaPlan(t, ollamaUpstream(t, nil).URL+"/v1")
-	srv := lanGuard(New().Handler())
+	srv := lanGuard(serverOf(t).Handler())
 	routes := []struct{ method, path, body string }{
 		{"GET", "/api/version", ""},
 		{"GET", "/api/tags", ""},
@@ -274,7 +274,7 @@ func TestOllamaClientChats(t *testing.T) {
 	}))
 	defer up.Close()
 	ollamaPlan(t, up.URL+"/v1")
-	srv := lanGuard(New().Handler())
+	srv := lanGuard(serverOf(t).Handler())
 	var tags struct{ Models []struct{ Model string } }
 	r := httptest.NewRequest("GET", "/api/tags", nil)
 	r.RemoteAddr, r.Host = "127.0.0.1:50123", "127.0.0.1:3425"

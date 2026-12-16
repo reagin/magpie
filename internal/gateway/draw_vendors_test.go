@@ -77,7 +77,7 @@ func TestVendorImagesAPIs(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			// every vendor host is the fake, reached as the vendor's own
 			addr := strings.TrimPrefix(up.URL, "http://")
 			s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {

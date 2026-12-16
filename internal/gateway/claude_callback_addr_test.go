@@ -55,7 +55,7 @@ func TestClaudeToolCallbackOnANonLoopbackAddress(t *testing.T) {
 	if err != nil {
 		t.Skip("can't listen on", ip, err)
 	}
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewUnstartedServer(lanGuard(s.Handler()))
 	srv.Listener.Close()
 	srv.Listener = ln
@@ -119,7 +119,7 @@ func TestOnlyALiveRunsCallbackSkipsTheKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	newCaller(t, "Host")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	token := backend.RandomToken()
 	addCallback(token)
 	t.Cleanup(func() { dropCallback(token) })

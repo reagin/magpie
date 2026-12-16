@@ -81,7 +81,7 @@ func TestCodexEOFOnTwoAccountsAskedAgain(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = old })
 
-	s := New()
+	s := serverOf(t)
 	turn := func() (int, string) {
 		t.Helper()
 		// Cindy's Codex's subagent turn, as it sends it

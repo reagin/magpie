@@ -45,7 +45,7 @@ func askAt(t *testing.T, path, body string) (int, string) {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", path, strings.NewReader(body))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	return rec.Code, rec.Body.String()
 }
 
@@ -83,7 +83,7 @@ func TestUntickedLeavesTheRest(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, b := tickedOf(t)
-			code, body := postAs(t, New(), "", `{"model":"`+c.model+`","messages":[{"role":"user","content":"hi"}]}`)
+			code, body := postAs(t, serverOf(t), "", `{"model":"`+c.model+`","messages":[{"role":"user","content":"hi"}]}`)
 			got := a
 			if c.from == "b" {
 				got = b
@@ -101,7 +101,7 @@ func TestUntickedServedOnceTicked(t *testing.T) {
 	if err := provider.SetModels("a", []string{"m1", "m2", "m3", "m4", "m5"}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postAs(t, New(), "", `{"model":"a/m5","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"a/m5","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || len(a.tried) != 1 {
 		t.Fatalf("a/m5 ticked: %d %s, a tried %v", code, body, a.tried)
 	}

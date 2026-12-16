@@ -16,7 +16,7 @@ func TestVerifyRefusalRestsTheLastOne(t *testing.T) {
 	fresh(t)
 	a := &scripted{replies: []reply{{403, "application/json", verifyLinked}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	s := New()
+	s := serverOf(t)
 	req := `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`
 	code, body := postAs(t, s, "", req)
 	msg := provider.APIError([]byte(body), "")
@@ -65,7 +65,7 @@ func TestVerifyRefusalFallsBack(t *testing.T) {
 	scriptedOn(t, "a", provider.Chat, a)
 	scriptedOn(t, "b", provider.Chat, b)
 	provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered})
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || a.n != 1 || b.n != 1 {
 		t.Fatalf("%d (a %d, b %d): %s", code, a.n, b.n, body)
@@ -90,7 +90,7 @@ func TestVerifyLinkWhole(t *testing.T) {
 		body := `{"error":{"code":403,"message":"Verify your account to continue.","status":"PERMISSION_DENIED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"VALIDATION_REQUIRED","domain":"cloudcode-pa.googleapis.com","metadata":{"validation_error_message":"Verify your account to continue.","validation_url_link_text":"Verify your account","validation_url":"` + u + `"}},{"@type":"type.googleapis.com/google.rpc.Help","links":[{"description":"Further action is required to use this service. Navigate to the following URL to complete verification:\n\n` + u + `\n\nLearn more:\n\nhttps://support.google.com/accounts?p=al_alert\n","url":"` + u + `"},{"description":"Learn more","url":"https://support.google.com/accounts?p=al_alert"}]}]}}`
 		a := &scripted{replies: []reply{{403, "application/json", body}}}
 		scriptedOn(t, "a", provider.Chat, a)
-		s := New()
+		s := serverOf(t)
 		_, got := postAs(t, s, "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 		if msg := provider.APIError([]byte(got), ""); !strings.Contains(msg, " open "+link+" in a browser") {
 			t.Fatalf("%s: %s", amp, msg)
@@ -121,7 +121,7 @@ func TestAgyCLIVerifyWords(t *testing.T) {
 		body := `{"type":"error","error":{"type":"permission_error","message":"` + said + c.tail + `"}}`
 		a := &scripted{replies: []reply{{403, "application/json", body}}}
 		scriptedOn(t, "a", provider.Chat, a)
-		s := New()
+		s := serverOf(t)
 		code, got := postAs(t, s, "", `{"model":"a/m","messages":[{"role":"user","content":"hi"}]}`)
 		msg := provider.APIError([]byte(got), "")
 		if code != 403 || strings.Count(msg, "needs to be verified") != 1 || !strings.Contains(msg, c.tail) {

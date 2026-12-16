@@ -68,7 +68,7 @@ func TestKeyLimitRefusesBeforeUpstream(t *testing.T) {
 	calls := limitedUpstream(t, 0)
 	keys, secrets := newCaller(t, "Capped", "Other")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func(secret, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))
 		if secret != "" {
@@ -171,7 +171,7 @@ func TestKeyLimitHoldsParallelRequests(t *testing.T) {
 	calls := limitedUpstream(t, 80*time.Millisecond)
 	keys, secrets := newCaller(t, "Busy")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "month", Tokens: 2000})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	// a body of about the 300 tokens the call uses
 	body := `{"model":"plan/m1","messages":[{"role":"user","content":"` + strings.Repeat("x", 1130) + `"}]}`
 	call := func() int {
@@ -221,7 +221,7 @@ func TestKeyLimitWindowResets(t *testing.T) {
 	setLimit(t, keys[0].ID, lim)
 	// yesterday's call
 	budget.Append(usage.Record{Time: now.AddDate(0, 0, -1), Provider: "plan", Model: "m1", Input: 5000, Status: 200, CallerKeyID: keys[0].ID})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func() int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -359,7 +359,7 @@ func TestKeyLimitDaysCycleAndReset(t *testing.T) {
 	t.Cleanup(func() { access.Now = time.Now })
 	setLimit(t, keys[0].ID, &access.Limit{Period: "days", Days: 1, Tokens: 100000, Cost: 0.5})
 	access.Now = time.Now
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func() *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -441,7 +441,7 @@ func TestKeyLimitCalendarReset(t *testing.T) {
 	limitedUpstream(t, 0)
 	keys, secrets := newCaller(t, "Monthly")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "month", Tokens: 350})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func() int {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -485,7 +485,7 @@ func TestKeyLimitHoursCycle(t *testing.T) {
 	t.Cleanup(func() { access.Now = time.Now })
 	setLimit(t, keys[0].ID, &access.Limit{Period: "hours", Hours: 5, Cost: 0.5})
 	access.Now = time.Now
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -553,7 +553,7 @@ func TestKeyLimitSeveralLimits(t *testing.T) {
 	}
 	at(0, &access.Limit{Period: "day", Tokens: 700})
 	at(1, &access.Limit{Period: "week", Tokens: 5000})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	call := func(method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secrets[0])
@@ -737,7 +737,7 @@ func TestKeyModelLimitHoldsGeminiCallsAtOnce(t *testing.T) {
 	}
 	keys, secrets := newCaller(t, "Capped")
 	setLimit(t, keys[0].ID, &access.Limit{Period: "day", Tokens: 700, Models: []string{"plan/*"}})
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	// ~290 tokens a call: three are let in under 700, the rest refused
 	body := `{"contents":[{"role":"user","parts":[{"text":"` + strings.Repeat("x", 1130) + `"}]}]}`
 	var wg sync.WaitGroup

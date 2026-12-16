@@ -166,7 +166,7 @@ func TestSearchCitedAsAnthropics(t *testing.T) {
 				"messages":[{"role":"user","content":"What is the latest Go?"}],
 				"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":8}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}

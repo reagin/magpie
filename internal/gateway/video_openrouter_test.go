@@ -82,7 +82,7 @@ func TestOpenRouterMakesVideos(t *testing.T) {
 		t.Fatal("Gemini Omni, a chat model too, left the chat models")
 	}
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	start := `{"model":"openrouter/google/veo-3.1","prompt":"a cat on a fence","seconds":8,"size":"1280x720","input_reference":"data:image/png;base64,iVBORw0KGgo=","generate_audio":true}`
 	code, obj, raw := asKey(t, h, "", "POST", "/v1/videos", start)
 	id, _ := obj["id"].(string)

@@ -108,7 +108,7 @@ func TestRevokedSignInPassedOverTillSignedInAgain(t *testing.T) {
 	turn := func(name, input string, want string) {
 		t.Helper()
 		tried(true)
-		s := New()
+		s := serverOf(t)
 		rec := codexPostTo(s, `{"model":"gpt-5.5","stream":true,"input":"`+input+`"}`)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") {
 			t.Fatalf("%s: status %d: %s", name, rec.Code, rec.Body.String())
@@ -170,7 +170,7 @@ func TestRevokedWordsFromAKeyRestAsBefore(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Two", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "", `{"model":"group/two","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from kb") {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -215,7 +215,7 @@ func TestRevokedSignInNotCompactedOnAgain(t *testing.T) {
 		req := httptest.NewRequest("POST", codex.Path+"/responses/compact", strings.NewReader(`{"model":"gpt-5.5","input":[{"type":"message","role":"user","content":"ping"}]}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")
 		req.Header.Set("chatgpt-account-id", "acct-1")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		mu.Lock()
 		defer mu.Unlock()
 		return rec.Code, strings.Join(tried, ",")

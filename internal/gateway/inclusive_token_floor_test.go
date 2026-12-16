@@ -48,7 +48,7 @@ func TestInclusiveTokenFloorRetriesAtTheStatedMinimum(t *testing.T) {
 			}
 			var asked []int64
 			stubborn := false
-			s := New()
+			s := serverOf(t)
 			s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				if r.URL.Host != "relay.test" || r.URL.Path != "/v1/responses" {
 					t.Errorf("probe reached %s, want configured Responses endpoint", r.URL)

@@ -23,7 +23,7 @@ func TestKeyRedactSetting(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	gw := lanServer(t, New())
+	gw := lanServer(t, serverOf(t))
 	send := func(secret, model string) string {
 		t.Helper()
 		body := `{"model":"` + model + `","messages":[{"role":"user","content":"a note about acmecorp"}]}`

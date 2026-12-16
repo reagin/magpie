@@ -50,7 +50,7 @@ func TestRequestsParseUnchangedSettingsOnce(t *testing.T) {
 	if err := os.WriteFile(settings.Path(), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	ask := func() {
 		t.Helper()

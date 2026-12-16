@@ -78,7 +78,7 @@ func TestFallbackGivesTheConversationBackOnceTheMainIsReady(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := postAs(t, s, "s1", first); code != 200 || !strings.Contains(body, "from spare-key") {
 				t.Fatalf("first turn %d %s, want the fallback's answer", code, body)
 			}
@@ -133,7 +133,7 @@ func TestGroupMemberGivesTheConversationBackOnceTheOneAheadIsBack(t *testing.T) 
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"pa/m", "pb/m"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "s1", first); code != 200 || !strings.Contains(body, "from b-key") {
 		t.Fatalf("first turn %d %s, want b's answer", code, body)
 	}

@@ -175,7 +175,7 @@ func TestToolSearchKeepsThePrefixOnCodex(t *testing.T) {
 	codexSignedIn(t)
 	up := &searchUpstream{}
 	chatgptBase(t, up)
-	postTurns(t, New(), toolSearchTurns("codex/gpt-5.5"))
+	postTurns(t, serverOf(t), toolSearchTurns("codex/gpt-5.5"))
 	sent := up.sent()
 	if len(sent) != 3 {
 		t.Fatalf("upstream asked %d times, want 3", len(sent))

@@ -63,7 +63,7 @@ func TestDrawingSendsTheWireName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	edit := imagegen.Drawing{Prompt: "edit", N: 1, Images: []media.Picture{{Mime: "image/png", Data: []byte("png")}}}
 	for _, c := range []struct {
 		name string

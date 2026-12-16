@@ -103,7 +103,7 @@ func TestLegal451FailsOverAndRestsNobody(t *testing.T) {
 					if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: routing}); err != nil {
 						t.Fatal(err)
 					}
-					s := New()
+					s := serverOf(t)
 					code, body := sendTo(s, ask.path, ask.body)
 					if code != http.StatusOK || b.asked() != 1 || a.n != 1 {
 						t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.asked())
@@ -136,7 +136,7 @@ func TestLegal451StreamEventFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusOK || !strings.Contains(body, "from b") || a.n != 1 || b.asked() != 1 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.asked())
@@ -161,7 +161,7 @@ func TestLegal451LastMemberTold(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != replyread.RefusedStatus || a.n != 1 || b.n != 1 || !strings.Contains(body, "HTTP 451") || !strings.Contains(body, "Unavailable For Legal Reasons") {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
@@ -182,7 +182,7 @@ func TestLegal451OfARegionFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusOK || a.n != 1 || b.asked() != 1 {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.asked())
@@ -197,7 +197,7 @@ func TestLegal451OfARegionFailsOver(t *testing.T) {
 // (restAfter). Each fails over, and none rests.
 func TestLegal451ReadEverywhere(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{ID: "v", Name: "V", Key: "k"}
 	c := candidate{p: p, model: "m", rest: "v"}
 	for _, said := range legal451Bodies {
@@ -243,7 +243,7 @@ func TestLegal451PluginMemberFailsOver(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"zcode/GLM-5.3", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	mu.Lock()
 	n := asked

@@ -52,7 +52,7 @@ func TestSessionRoute(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "R", Members: []string{"ra/m", "rb/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	get := func(from, target string, hdr ...string) (int, map[string]any) {
 		t.Helper()

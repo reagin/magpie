@@ -39,7 +39,7 @@ func TestAudioReachesAPluginModelThatTakesIt(t *testing.T) {
 	block := `{"type":"audio","source":{"type":"base64","media_type":"audio/wav","data":"` + wavData + `"}}`
 
 	// the provider's own, through the gateway: no plugin, so words
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"anth/a", "anth/t", "anth/u"} {
 		anth.reset()
 		rec := serveVideo(s, "/v1beta/models/"+model+":generateContent", inline)

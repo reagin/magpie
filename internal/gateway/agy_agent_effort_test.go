@@ -50,7 +50,7 @@ func TestAgyAgentEffort(t *testing.T) {
 	if p, _ := provider.Find("relay"); !p.Thinks(flash) || !p.Thinks(pro) {
 		t.Fatal("the relay's models don't reason")
 	}
-	s := New()
+	s := serverOf(t)
 	// agy's own request, as captured from agy 1.5.3 against a stub
 	body := `{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"generationConfig":{"thinkingConfig":{"includeThoughts":true,"thinkingBudget":-1}}}`
 	// the thinkingConfig the relay was sent
@@ -197,7 +197,7 @@ func TestAgyProviderLevelsAboveHigh(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if proto == "chat" {
 				addr := strings.TrimPrefix(up.URL, "http://")
 				s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -304,7 +304,7 @@ func TestAgyLevelAboveHighReachesChat(t *testing.T) {
 	if err := provider.SetAgentEffort("agy", "high"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)

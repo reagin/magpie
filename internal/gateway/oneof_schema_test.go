@@ -33,7 +33,7 @@ func TestToolOneOfAsAnyOf(t *testing.T) {
 		}
 	}
 	got := map[string]string{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		got[r.URL.Host] = string(b)

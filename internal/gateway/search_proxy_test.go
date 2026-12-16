@@ -224,7 +224,7 @@ func TestSearchFollowsTheSearchersProxy(t *testing.T) {
 	}
 	setSearcher("srch/m1")
 
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: netproxy.Dispatch(&http.Transport{
 		Proxy: netproxy.Func, DialContext: dial, ForceAttemptHTTP2: true,
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, ResponseHeaderTimeout: 10 * time.Second,

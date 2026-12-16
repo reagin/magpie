@@ -133,7 +133,7 @@ func serveOmniRoute(t *testing.T, o *omniRoute) func(model, reasoning string) (i
 	if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	return func(model, reasoning string) (int, string) {
 		return postTo(t, s, "/v1/responses", `{"model":"home-c/`+model+`","stream":true,`+reasoning+`
 			"input":[{"role":"user","content":"Use built-in web search once for IANA example domains, then give me one sourced fact."}],
@@ -236,7 +236,7 @@ func TestChatCallsAfterGoogleRefused(t *testing.T) {
 		Models: []string{"poe/gemini-4-hydrogen"}, Chat: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"home-c/poe/gemini-4-hydrogen","stream":true,"messages":[
 		{"role":"user","content":"Search IANA example domains."},
 		{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"web_search","arguments":"{\"query\":\"IANA example domains\"}"}}]},

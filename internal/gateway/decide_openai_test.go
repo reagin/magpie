@@ -142,7 +142,7 @@ func (u *openaiUp) got() ([]string, []map[string]any) {
 // a chat model of its own.
 func openaiClassified(t *testing.T, classifier string, rules ...provider.Rule) (*Server, *openaiUp, *openaiUp) {
 	t.Helper()
-	s, _, _ := ruled(t)
+	ruled(t)
 	decisionsOffForTest(t)
 	for _, k := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY", "no_proxy"} {
 		t.Setenv(k, "")
@@ -164,7 +164,9 @@ func openaiClassified(t *testing.T, classifier string, rules ...provider.Rule) (
 	if err := provider.SaveGroup(g); err != nil {
 		t.Fatal(err)
 	}
-	return s, up, relay
+	// a gateway of its own, called twice in a test: one that has learned
+	// nothing of the last setup's refusals
+	return New(), up, relay
 }
 
 // zyh6036 on X: with an OpenAI API key in magpie, gpt-6-luna as a routing

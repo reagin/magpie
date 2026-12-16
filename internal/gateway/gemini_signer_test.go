@@ -223,7 +223,7 @@ func TestCorruptedSignatureTriedWithout(t *testing.T) {
 	fresh(t)
 	u := &studioUp{}
 	studioServe(t, u)
-	s := New()
+	s := serverOf(t)
 	ids := []string{wire.SignedID("call_1", "c2lnbmF0dXJlLW9uZQ=="), "call_2"}
 	body := strings.Replace(piTurn(ids), "group/g", "google-aistudio-paid/gemini-3.8-flash", 1)
 	if code, out := postAs(t, s, "", body); code != http.StatusOK {
@@ -248,7 +248,7 @@ func TestCorruptedSignatureNotTheAccount(t *testing.T) {
 		t.Error("an invalid signature isn't taken as the request's shape")
 	}
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "google-aistudio-paid", Key: "k"}, model: "gemini-3.8-flash", rest: "google-aistudio-paid"}
 	if r := s.restAfter(c, http.StatusBadRequest, http.Header{}, []byte(studioCorrupted)); r.By != "off" || r.Until.After(time.Now()) {
 		t.Errorf("a corrupted signature rests the account by %q until %v", r.By, r.Until)

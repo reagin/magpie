@@ -201,7 +201,7 @@ func TestSearchedConversationOnCodexSignIn(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"type":"compaction"`) {
 		t.Fatalf("Lite: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -232,7 +232,7 @@ func TestSearchedConversationUnderWebRun(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("chatgpt-account-id", "acct-1")
 	req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "response.completed") {
 		t.Fatalf("Lite on Codex's sign-in: status %d: %s", rec.Code, rec.Body.String())
 	}

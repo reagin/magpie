@@ -73,7 +73,7 @@ func TestCopilotAutoThroughGateway(t *testing.T) {
 	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
 	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
-	s := New()
+	s := serverOf(t)
 	for range 2 {
 		code, body := postAs(t, s, "", `{"model":"copilot/auto","messages":[{"role":"user","content":"hi"}]}`)
 		if code != 200 || !strings.Contains(body, "hello from auto") {

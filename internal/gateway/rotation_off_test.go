@@ -23,7 +23,7 @@ func TestRotationOnAndOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		routes.Forget("ra")
-		s := New()
+		s := serverOf(t)
 		turn := false
 		for _, sess := range []string{"s1", "s2", "s3"} {
 			if code, body := postAs(t, s, sess, `{"model":"ra/m","messages":[{"role":"user","content":"hi `+sess+`"}]}`); code != 200 {

@@ -44,7 +44,7 @@ func TestSearchQueryMasked(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"` + query + `"}}}`
-	m := readMCP(t, mcpPost(lanGuard(New().Handler()), "127.0.0.1:50000", call))
+	m := readMCP(t, mcpPost(lanGuard(serverOf(t).Handler()), "127.0.0.1:50000", call))
 	mu.Lock()
 	if len(asked) != 1 || strings.Contains(asked[0], phone) || !strings.Contains(asked[0], "{{PHONE_") {
 		t.Fatalf("the search API was asked %q", asked)

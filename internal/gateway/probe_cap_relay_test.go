@@ -166,7 +166,7 @@ func TestRelayedProbeCapEndsAtLength(t *testing.T) {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				var calls atomic.Int32
-				s := New()
+				s := serverOf(t)
 				s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					calls.Add(1)
 					if r.URL.Host != "relay-probe.invalid" || r.URL.Path != path {
@@ -287,7 +287,7 @@ func TestRelayedGeminiProbeStillCut(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			var calls atomic.Int32
 			s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				calls.Add(1)

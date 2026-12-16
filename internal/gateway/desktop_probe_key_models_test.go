@@ -43,7 +43,7 @@ func TestClaudeDesktopProbeRefusalNamesTheModelChecked(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"prova/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	send := func(secret, model string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"`+model+`","max_tokens":1,"messages":[{"role":"user","content":"."}]}`))
 		req.Header.Set("Authorization", "Bearer "+secret)
@@ -96,7 +96,7 @@ func TestClaudeDesktopProbeRefusalNamesTheModelNotTheProbe(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"other/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"claude-opus-4-6","max_tokens":1,"messages":[{"role":"user","content":"."}]}`))
 	req.Header.Set("Authorization", "Bearer "+secrets[0])
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh) Claude/2.7032.0 Chrome/140.0 Electron/38.0")

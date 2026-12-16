@@ -69,7 +69,7 @@ func TestLocalCompactionSaysLocal(t *testing.T) {
 			req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
 			req.Header.Set("originator", "Codex Desktop")
 			req.Header.Set(codex.TurnMetadataHeader, turn)
-			New().Handler().ServeHTTP(rec, req)
+			serverOf(t).Handler().ServeHTTP(rec, req)
 			if rec.Code != 200 || f.calls == 0 || !strings.Contains(rec.Body.String(), `"type":"compaction"`) {
 				t.Fatalf("%d %s\nupstream got %.300s", rec.Code, rec.Body.String(), f.got)
 			}
@@ -113,7 +113,7 @@ func TestNativeCompactionKeepsItsMetadata(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("User-Agent", "Codex Desktop/26.1007 (Mac OS 26.2.0; arm64)")
 	req.Header.Set(codex.TurnMetadataHeader, turn)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !bytes.Contains(f.got, []byte(`"compaction_trigger"`)) {
 		t.Fatalf("%d %s\nupstream got %s", rec.Code, rec.Body.String(), f.got)
 	}

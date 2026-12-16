@@ -34,7 +34,7 @@ func codeHub(t *testing.T, call func(ctx context.Context, server, tool string) (
 		{Name: "web-fetch", Known: true, Tools: []mcpserver.HubToolNote{{Name: "fetch"}}},
 	}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	return f, func(code string) mcpReply {
 		args, _ := json.Marshal(map[string]string{"code": code})
 		return readMCP(t, hubPost(h, "opencode", here, toolsCall(mcpserver.HubCodeTool, string(args))))
@@ -70,7 +70,7 @@ func TestHubCodeRunsTools(t *testing.T) {
 		}
 		return json.RawMessage(`{"content":[{"type":"text","text":"plain words"}]}`), nil
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Contains(got, mcpserver.HubCodeTool) || len(got) != 4 {
 		t.Fatalf("listed %v", got)
 	}
@@ -238,7 +238,7 @@ func TestHubCodeOff(t *testing.T) {
 		s.RouterNoCode = false
 		settings.Save(s)
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); slices.Contains(got, mcpserver.HubCodeTool) {
 		t.Fatalf("listed %v", got)
 	}

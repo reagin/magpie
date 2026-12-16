@@ -207,11 +207,11 @@ func TestDeepSeekByteCapTurn(t *testing.T) {
 			fresh(t)
 			up := &capped{proto: proto, most: 0, status: 413, ctype: "text/plain; charset=utf-8", body: deepseekBodyCap}
 			cappedOn(t, up)
-			code, ctype, body := askCodexStream(t, New(), "fake/m1", codexUA, nil)
+			code, ctype, body := askCodexStream(t, serverOf(t), "fake/m1", codexUA, nil)
 			if code != 200 || !strings.HasPrefix(ctype, "text/event-stream") || failedCode(body) != "context_length_exceeded" {
 				t.Fatalf("Codex wasn't told to compact: %d %s %s", code, ctype, body)
 			}
-			code, _, body = askCodexStream(t, New(), "fake/m1", "opencode/1.4.0 ai-sdk/openai", nil)
+			code, _, body = askCodexStream(t, serverOf(t), "fake/m1", "opencode/1.4.0 ai-sdk/openai", nil)
 			if code != 413 || !strings.Contains(body, "request_too_large") {
 				t.Fatalf("another client's 413: %d %s", code, body)
 			}

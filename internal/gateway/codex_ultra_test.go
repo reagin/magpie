@@ -116,7 +116,7 @@ func copilotSol(t *testing.T) *copilotUp {
 // Copilot as max, relayed as it came or made again (Codex's web_search on).
 func TestCopilotSolOffersUltra(t *testing.T) {
 	c := copilotSol(t)
-	s := New()
+	s := serverOf(t)
 
 	levels := map[string][]string{}
 	rec := httptest.NewRecorder()
@@ -195,7 +195,7 @@ func TestCopilotSolOffersUltra(t *testing.T) {
 // itself), the task as MultiAgentV2's agent_message as Codex sent it.
 func TestCopilotUltraSubagentWithWebSearch(t *testing.T) {
 	c := copilotSol(t)
-	s := New()
+	s := serverOf(t)
 	const task = "Find the release date of Codex 0.159 and report it."
 	tools := `"tools":[{"type":"namespace","name":"collaboration","description":"Sub-agents.","tools":[
 		{"type":"function","name":"spawn_agent","strict":false,"description":"Spawns an agent.",
@@ -267,7 +267,7 @@ func TestCopilotUltraSubagentWithWebSearch(t *testing.T) {
 // since Copilot seals that argument and can't open it on the next turn.
 func TestCopilotRelayedUnlessAskedToSeal(t *testing.T) {
 	c := copilotSol(t)
-	s := New()
+	s := serverOf(t)
 	spawn := `{"type":"namespace","name":"collaboration","description":"Sub-agents.","tools":[
 		{"type":"function","name":"spawn_agent","strict":false,"description":"Spawns an agent.",
 		 "parameters":{"type":"object","properties":{"message":{"type":"string","encrypted":true}},"required":["message"]}}]}`

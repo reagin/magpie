@@ -34,7 +34,7 @@ func TestCodexEffortChangeShownAndSent(t *testing.T) {
 		`data: {"type":"response.created","response":{"id":"r1","model":"m1"}}`,
 		`data: {"type":"response.completed","response":{"id":"r1","output":[],"usage":{"input_tokens":5,"output_tokens":2}}}`)}
 	setup(t, provider.Responses, f)
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexTurnAt("fake/m1")))
 	s.Handler().ServeHTTP(rec, req)

@@ -69,7 +69,7 @@ func TestGeminiLevelLoggedAsSent(t *testing.T) {
 		Gemini: up.URL + "/v1beta", Models: []string{"gemini-4-neon", "gemini-4-argon", "gemini-2.5-flash", "gemini-3-pro-preview"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		path, model, effort string
 		sent, went          string // sent: the thinkingLevel Gemini got, "" for a budget
@@ -134,7 +134,7 @@ func TestGeminiRelayLevelLoggedAsSent(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return (&net.Dialer{}).DialContext(ctx, network, addr)
 			}}}
@@ -167,7 +167,7 @@ func TestGeminiCompatLevelLoggedAsSent(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "gc", Name: "Gemini", Key: "k", Chat: up.URL + "/v1", Models: []string{"gemini-3.8-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
 		strings.NewReader(`{"model":"gc/gemini-3.8-flash","stream":true,"input":"hi","reasoning":{"effort":"xhigh","summary":"auto"}}`)))

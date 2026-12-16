@@ -81,7 +81,7 @@ func TestClaudeTUIAdvisorAnsweredHere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.run.adviseOn(context.Background(), q, New().adviceRound)
+	c.run.adviseOn(context.Background(), q, serverOf(t).adviceRound)
 	first := c.run.segment
 	// a message's blocks are each a row of their own, by its id
 	c.write(tuiRow("msg_a0", `{"type":"text","text":"Let me ask."}`, "tool_use", 4))
@@ -169,7 +169,7 @@ func TestClaudeTUIAdvisorHeldToTheCallersKey(t *testing.T) {
 		t.Fatalf("the advisor is %q", q.Advisor)
 	}
 	held := access.WithIdentity(context.Background(), access.Identity{KeyID: "friend", KeyName: "Friend", Models: []string{"claude/claude-sonnet-5-5"}})
-	c.run.adviseOn(held, q, New().adviceRound)
+	c.run.adviseOn(held, q, serverOf(t).adviceRound)
 	c.write(tuiRow("msg_a0", `{"type":"text","text":"Let me ask."}`, "tool_use", 4))
 	c.write(tuiRow("msg_a1", `{"type":"tool_use","id":"toolu_adv0","name":"mcp__magpie__advisor","input":{}}`, "tool_use", 2))
 	res := c.adviceCall("toolu_adv0")
@@ -198,7 +198,7 @@ func TestClaudeRunSearchAskedAsTheCaller(t *testing.T) {
 	b := &subscriptionBridge{runs: map[string]*subscriptionRun{"run": run}, calls: map[string]*subscriptionRun{}}
 	friend := access.Identity{KeyID: "friend", KeyName: "Friend", Limit: &access.Limit{Period: "day", Tokens: 700}}
 	q := &Request{Request: ir.Request{Model: "claude/claude-sonnet-5-5"}}
-	run.adviseOn(access.WithIdentity(context.Background(), friend), q, New().adviceRound)
+	run.adviseOn(access.WithIdentity(context.Background(), friend), q, serverOf(t).adviceRound)
 	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"tool_call_id":"toolu_s","name":"web_search","arguments":{"query":"magpie"}}`))
 	r.SetPathValue("token", "run")
 	rec := httptest.NewRecorder()
@@ -224,7 +224,7 @@ func TestClaudeTUIAdvisorInTheCallersSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	c.run.adviseOn(withAdviseFor(in.Context(), in.Header), q, s.adviceRound)
 	c.write(tuiRow("msg_a0", `{"type":"text","text":"Let me ask."}`, "tool_use", 4))
 	c.write(tuiRow("msg_a1", `{"type":"tool_use","id":"toolu_adv0","name":"mcp__magpie__advisor","input":{}}`, "tool_use", 2))
@@ -325,7 +325,7 @@ func TestClaudeTUIAdvisorTimeoutUsesSideDeadline(t *testing.T) {
 	}
 
 	c := newTUICalls(t)
-	s := New()
+	s := serverOf(t)
 	q, err := bridgeRequest(httptest.NewRequest("POST", "/v1/messages", nil), provider.Anthropic, "Claude Code", []byte(advisorTurn("claude/claude-sonnet-5-5", "adv/adv-pro")))
 	if err != nil {
 		t.Fatal(err)

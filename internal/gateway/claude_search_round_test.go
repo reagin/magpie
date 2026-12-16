@@ -160,7 +160,7 @@ func TestClaudeThinkingAroundMagpieSearchGoesBackAsWritten(t *testing.T) {
 		if err := provider.SetSearchAPI(apis.api("tavily", "tvly-k")); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		user := `{"type":"message","role":"user","content":[{"type":"input_text","text":"What is the latest Go?"}]}`
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(codexSearchAsk(stream, "["+user+"]"))))

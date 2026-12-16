@@ -24,7 +24,7 @@ func TestFoundGroupGoneGoesToItsModel(t *testing.T) {
 	serveOn(t, "b", "kb", []string{"gpt-6.1-sol", "gpt-5.6-sol"}, b)
 	ask := func(model string) (int, string) {
 		t.Helper()
-		return postAs(t, New(), "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
+		return postAs(t, serverOf(t), "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 	}
 	for _, m := range []string{"group/auto-gpt-6-1-sol", "auto/gpt-6.1-sol"} {
 		if code, out := ask(m); code != 200 {
@@ -96,7 +96,7 @@ func TestCodexLeavingGoneGroupCompactsLocally(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
 	req.Header.Set(codex.TurnMetadataHeader, meta)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "response.completed") {
 		t.Fatalf("compaction on a gone group: %d %s", rec.Code, rec.Body.String())
 	}

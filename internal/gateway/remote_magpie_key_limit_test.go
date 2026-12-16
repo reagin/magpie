@@ -48,7 +48,7 @@ func TestRemoteMagpieRestsTheModel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	id, err := provider.Add(provider.Provider{ID: "office", Name: "Remote magpie", Preset: provider.RemoteMagpiePreset, Chat: strings.TrimPrefix(remote.URL, "http://")})
 	if err != nil {
@@ -62,7 +62,7 @@ func TestRemoteMagpieRestsTheModel(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec
 	}
 	if rec := send(id + "/cc/claude-opus-5-5"); rec.Code != http.StatusTooManyRequests {
@@ -145,7 +145,7 @@ func anotherMagpieAddedByHand(t *testing.T, held bool) {
 			t.Fatal(err)
 		}
 	}
-	remote := httptest.NewServer(New().Handler())
+	remote := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(remote.Close)
 	// as it is added by hand: an OpenAI-compatible endpoint, a key, the
 	// other magpie's model ids
@@ -157,7 +157,7 @@ func anotherMagpieAddedByHand(t *testing.T, held bool) {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		return rec
 	}
 	if held {
@@ -244,7 +244,7 @@ func TestRemoteMagpieKeyLimitRestsTheRemote(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"office/kimi/kimi-k3", "office/glm/glm-5", "office/qwen/qwen-3", "other/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	// Kimi's model limit leaves GLM ready. GLM's timed key limit skips
 	// Qwen and sends the turn to the next provider (#10022).
 	if code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`); code != 200 || !strings.Contains(body, "from ko") {
@@ -300,7 +300,7 @@ func TestRemoteMagpieKeyLimitMarkerStaysHere(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"office/glm/glm-5","messages":[{"role":"user","content":"hi"}]}`)))
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

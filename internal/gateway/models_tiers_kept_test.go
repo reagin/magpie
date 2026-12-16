@@ -19,7 +19,7 @@ func TestModelsListTiersKeptWhileCatalogIs(t *testing.T) {
 	if err := provider.Save(relay); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	tiers := func() map[string]string {
 		t.Helper()
 		rec := httptest.NewRecorder()

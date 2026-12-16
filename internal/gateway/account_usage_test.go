@@ -15,7 +15,7 @@ import (
 // magpie's endpoint and on Codex's own, and never a token of the account's.
 func TestUsageNamesPinnedAccount(t *testing.T) {
 	twoAccounts(t)
-	s := New()
+	s := serverOf(t)
 	for path, model := range pinPaths {
 		for _, who := range []string{"spare@example.com", "me@example.com"} {
 			if code, body := pinnedPost(t, s, path, model, who); code != 200 {
@@ -53,7 +53,7 @@ func TestUsageNamesAccountThatTookOver(t *testing.T) {
 	}
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
-	s := New()
+	s := serverOf(t)
 	if code, body := codexAskOn(s, `{"model":"gpt-5.5","stream":true,"input":"ping"}`); code != 200 {
 		t.Fatalf("status %d: %s", code, body)
 	}

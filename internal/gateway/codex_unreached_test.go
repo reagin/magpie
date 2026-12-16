@@ -22,7 +22,7 @@ func TestCodexOwnModelUnreached(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","input":"hi","stream":true}`))
 	req.Header.Set("Authorization", "Bearer sk-relay-key")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	body := rec.Body.String()
 	if rec.Code != 502 || !strings.Contains(body, "OpenAI can't be reached") || !strings.Contains(body, "gpt-5.5 is one of Codex's own models") ||
 		!strings.Contains(body, "pick one of magpie's models") {

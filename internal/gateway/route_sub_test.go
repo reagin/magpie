@@ -27,7 +27,7 @@ func TestRouteSaysItsSubagent(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "plan", Name: "Plan", Chat: srv.URL + "/v1", Models: []string{"m1"}, Key: "k"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	body := `{"model":"plan/m1","stream":true,"max_tokens":100,"system":"You are Claude Code.","tools":[{"name":"Bash","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`
 	for _, sub := range []string{"", "agent-a1b2c3"} {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

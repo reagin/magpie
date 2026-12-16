@@ -47,7 +47,7 @@ func TestHeldKeyToldNoAccounts(t *testing.T) {
 	if _, err := access.Update("accounts-key", access.Change{Key: keys[3].ID, Accounts: []string{"plan/" + as[0].ID}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, from, secret string, hdr ...string) (int, string) {
 		var body io.Reader
 		if method == "POST" && strings.HasPrefix(path, "/v1/chat") {

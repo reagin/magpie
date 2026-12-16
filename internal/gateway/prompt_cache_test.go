@@ -115,7 +115,7 @@ func TestPromptCacheKeyRefused(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := &fake{t: t, reply: deepseekReply, refuse: c.refuse}
 			setup(t, provider.Chat, f)
-			srv := New()
+			srv := serverOf(t)
 			for turn := range 2 {
 				calls := f.calls
 				code, body := postTo(t, srv, "/v1/responses", codexTurn(""))

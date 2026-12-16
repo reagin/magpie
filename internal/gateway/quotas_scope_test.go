@@ -61,7 +61,7 @@ func TestHeldKeyToldItsOwnQuotas(t *testing.T) {
 		set("quotas-key", access.Change{Key: k.ID, Quotas: true})
 	}
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, secret string) (int, string) {
 		r := httptest.NewRequest(method, path, nil)
 		r.RemoteAddr = "192.168.1.9:5000"
@@ -285,7 +285,7 @@ func TestRemoteMagpieShowsHeldKeyItsQuotas(t *testing.T) {
 			t.Fatal(c.action, err)
 		}
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	ctx := t.Context()
 	shown := func(secret string) []string {

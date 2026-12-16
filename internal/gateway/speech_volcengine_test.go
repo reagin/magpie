@@ -225,7 +225,7 @@ func agentPlan(t *testing.T) (*Server, *fakeOpenSpeech, func() int) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New(), up, func() int { mu.Lock(); defer mu.Unlock(); return arkHits }
+	return serverOf(t), up, func() int { mu.Lock(); defer mu.Unlock(); return arkHits }
 }
 
 // The Agent Plan names its speech models, and only an Ark host's

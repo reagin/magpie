@@ -73,7 +73,7 @@ func TestFactoryPolicyRefusalReachesAgentsAsARefusal(t *testing.T) {
 				fresh(t)
 				f := &scripted{replies: []reply{{403, "application/json", factoryPolicy403(up == provider.Anthropic)}}}
 				scriptedOn(t, "f", up, f)
-				s := New()
+				s := serverOf(t)
 				code, out := sendTo(s, ask.path, ask.body)
 				if code != http.StatusBadRequest {
 					t.Fatalf("status %d, want 400: %s", code, out)

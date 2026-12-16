@@ -40,7 +40,7 @@ func TestClaudeFolderHeldToItsOwnAccount(t *testing.T) {
 	if err := provider.SetAgentAccount("relay", "claude", provider.KeyID("sk-B")); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(key, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest("POST", path, strings.NewReader(body))
@@ -153,7 +153,7 @@ func TestClaudeFolderHeldOnTheClaudeSubscription(t *testing.T) {
 	if err := provider.SetAgentAccount("claude", "claude", ids["a@example.com"]); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	h := s.Handler()
 	send := func(key, text string) (int, string) {

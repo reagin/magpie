@@ -83,7 +83,7 @@ func TestCallArgsStreamWhenTranslated(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "rel", Name: "Rel", Key: "k", Responses: vendor.URL + "/v1", Models: []string{"m"}}); err != nil {
 				t.Fatal(err)
 			}
-			srv := httptest.NewServer(New().Handler())
+			srv := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(srv.Close)
 			body := `{"model":"rel/m","stream":true,"input":[{"role":"user","content":"add a.go"}],
 				"tools":[{"type":"function","name":"exec_command","description":"Runs a command.","strict":false,

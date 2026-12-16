@@ -63,7 +63,7 @@ func TestGatewayKeyAccountsOnlyHoldTheModels(t *testing.T) {
 	if ks, _ := access.List(); len(ks[len(ks)-2].Models) != 0 {
 		t.Fatalf("the key's own models were written: %+v", ks[len(ks)-2])
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	do := func(secret, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+secret)

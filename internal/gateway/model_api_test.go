@@ -66,7 +66,7 @@ data: {"type":"message_stop"}`))
 	if err := provider.SetModelAPI("relay/mixed", "anthropic"); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	for _, c := range []struct{ model, want, hit string }{
 		{"mixed", "from messages", "/v1/messages mixed"},
@@ -144,7 +144,7 @@ data: {"type":"response.completed","response":{"id":"r","object":"response","sta
 		mu.Lock()
 		hits, refused = nil, false
 		mu.Unlock()
-		srv := New()
+		srv := serverOf(t)
 		gw := httptest.NewServer(srv.Handler())
 		for i := range 2 {
 			res, err := http.Post(gw.URL+c.path, "application/json", strings.NewReader(c.body))
@@ -218,7 +218,7 @@ func TestModelAPIGemini(t *testing.T) {
 	if err := provider.SetModelPrefs("relay", map[string]provider.ModelPref{"gm": {API: &gem}}); err != nil {
 		t.Fatalf("Gemini picked for a model: %v", err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	const toGemini = "/v1beta/models/gm:streamGenerateContent?alt=sse gm k-1"
 	for _, c := range []struct{ path, body, want, hit string }{

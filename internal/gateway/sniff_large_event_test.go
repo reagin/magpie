@@ -103,7 +103,7 @@ func TestCodexTurnWithALongLastEventCountsItsTokens(t *testing.T) {
 		io.WriteString(w, stream)
 	})
 	codexChatGPTAuth(t, "me@example.com")
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")

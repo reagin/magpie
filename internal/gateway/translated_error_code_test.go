@@ -69,7 +69,7 @@ func TestTranslatedErrorKeepsItsCode(t *testing.T) {
 			t.Run(c.name+"/"+string(cl.proto), func(t *testing.T) {
 				fresh(t)
 				scriptedOn(t, "a", c.up, &scripted{replies: []reply{{200, "text/event-stream", c.frame}}})
-				s := New()
+				s := serverOf(t)
 				_, body := sendRefusalError(t, s, cl.path, cl.ask)
 				tries := lastRoute(s).Tries
 				if len(tries) == 0 {

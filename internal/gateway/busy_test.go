@@ -33,7 +33,7 @@ func TestBusy(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "up", Name: "Up", Key: "k", Chat: up.URL + "/v1", Models: []string{"m"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	defer gw.Close()
 	// deferred after both Closes, so it runs first: each waits for the held
@@ -114,7 +114,7 @@ func TestConcurrencyTellsTheWholeGateway(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "one", Name: "One", Key: "k", Chat: up.URL + "/v1", Models: []string{"m"}, MaxConcurrency: &one}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	defer gw.Close()
 	let := sync.OnceFunc(func() { close(release) })
@@ -213,7 +213,7 @@ func TestConcurrencyListsEachRequest(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "one", Name: "One", Key: "k", Chat: up.URL + "/v1", Models: []string{"m"}, MaxConcurrency: &one}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	defer gw.Close()
 	let := sync.OnceFunc(func() { close(release) })

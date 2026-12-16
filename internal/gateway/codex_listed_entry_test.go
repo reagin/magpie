@@ -80,7 +80,7 @@ func newRelay(t *testing.T) (*relayList, string) {
 func codexEntry(t *testing.T, id string) map[string]any {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", codex.CatalogPath+"?client_version=0.164.0", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", codex.CatalogPath+"?client_version=0.164.0", nil))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

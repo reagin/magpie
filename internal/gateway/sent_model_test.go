@@ -58,7 +58,7 @@ func TestUpstreamNameSentIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(model string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
@@ -163,7 +163,7 @@ func TestPluginSentModelIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct{ said, want string }{
 		{"fake-1-high", "fake-1-high"},
 		// a plugin saying the model it was asked for sent nothing else

@@ -59,7 +59,7 @@ func goRefusing(t *testing.T, zen func() (*http.Response, error)) (*Server, func
 	}
 	var mu sync.Mutex
 	var reached []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()

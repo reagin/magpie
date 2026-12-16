@@ -179,7 +179,7 @@ func cycleGateway(t *testing.T, v *loopingVendor) string {
 	if err := provider.Save(provider.Provider{ID: "ds", Name: "DeepSeek", Key: "k", Chat: vendor.URL + "/v1", Models: []string{"deepseek-v4-max"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Front())
+	gw := httptest.NewServer(serverOf(t).Front())
 	t.Cleanup(gw.Close)
 	return gw.URL
 }

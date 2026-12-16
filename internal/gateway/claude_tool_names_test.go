@@ -102,7 +102,7 @@ done
 		for _, stream := range []bool{false, true} {
 			for _, say := range []string{"call them", "call them wholeplease"} {
 				what := fmt.Sprintf("%s stream=%t %q", from, stream, say)
-				s := New()
+				s := serverOf(t)
 				body := bodies[from](say, stream)
 				rec := httptest.NewRecorder()
 				var u ir.Usage

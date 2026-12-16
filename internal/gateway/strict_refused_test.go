@@ -108,7 +108,7 @@ func TestToolStrictLeftOutWhereRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func(model string) *httptest.ResponseRecorder {
 				q["model"] = model
 				b, _ := json.Marshal(q)

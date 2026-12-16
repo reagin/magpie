@@ -106,7 +106,7 @@ func BenchmarkImageRequest(b *testing.B) {
 				b.Fatal(err)
 			}
 			body := imageConversation(tc.in, "fake/m1", 8)
-			s := New()
+			s := serverOf(b)
 			b.SetBytes(int64(len(body)))
 			b.ResetTimer()
 			for range b.N {
@@ -162,7 +162,7 @@ func BenchmarkPreviousResponseTurn(b *testing.B) {
 			if err := provider.Save(p); err != nil {
 				b.Fatal(err)
 			}
-			s := New()
+			s := serverOf(b)
 			ask := func(body []byte) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", "/v1/responses", bytes.NewReader(body))

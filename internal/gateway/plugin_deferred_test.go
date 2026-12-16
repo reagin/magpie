@@ -75,7 +75,7 @@ func TestPluginSentDeferredToolsDeclared(t *testing.T) {
 			m["model"], _ = json.Marshal(pid + "/fake-claude")
 			body, _ := json.Marshal(m)
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "fetched") {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

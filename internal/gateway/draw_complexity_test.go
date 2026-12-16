@@ -90,7 +90,7 @@ func TestCodexDrawSendsNoComplexity(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = was }()
-	s := New()
+	s := serverOf(t)
 	if code, _, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie","complexity":"low"}`); code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}

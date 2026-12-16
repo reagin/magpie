@@ -427,7 +427,7 @@ func TestImageMCPSlowDrawingIsWaitedOn(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "art", Name: "Art", Chat: up.URL + "/v1", Key: "key", Models: []string{"gpt-image-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	opened := false
 	open := func() {
 		if !opened {
@@ -479,7 +479,7 @@ func TestImageMCPMakesVideos(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
 	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
@@ -532,7 +532,7 @@ func TestImageMCPIsServed(t *testing.T) {
 		}
 	}
 	fresh(t)
-	w := imageGet(New().Handler(), "127.0.0.1:5000", "http://127.0.0.1:3425/v1")
+	w := imageGet(serverOf(t).Handler(), "127.0.0.1:5000", "http://127.0.0.1:3425/v1")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"`+mcpserver.ImagePath+`"`) {
 		t.Fatalf("apis: %d %s", w.Code, w.Body.String())
 	}

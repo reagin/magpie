@@ -107,7 +107,7 @@ func TestTranslatedStreamKeepsClientAlive(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			server := httptest.NewServer(New().Handler())
+			server := httptest.NewServer(serverOf(t).Handler())
 			defer server.Close()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -247,7 +247,7 @@ func TestTranslatedSilenceKeptAliveForABound(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			server := httptest.NewServer(New().Handler())
+			server := httptest.NewServer(serverOf(t).Handler())
 			defer server.Close()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -344,7 +344,7 @@ func TestRelayKeepsClientAlive(t *testing.T) {
 // TestTraceKeepsInflight: a request still going stays in the trace while
 // more than traceKeep come and finish after it (#436).
 func TestTraceKeepsInflight(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	pending := s.trace.begin(Route{Model: "pending", Time: time.Now()})
 	for i := 0; i < traceKeep+1; i++ {
 		r := s.trace.begin(Route{Model: "later", Time: time.Now()})
@@ -423,7 +423,7 @@ func TestQueuedUpstreamKeepsResponsesClientAlive(t *testing.T) {
 			tail: []byte("data: " + `{"id":"c1","model":"m1","choices":[{"index":0,"delta":{"content":"hello"},"finish_reason":null}]}` + "\n\n" +
 				"data: " + `{"id":"c1","model":"m1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"),
 		}
-		s := New()
+		s := serverOf(t)
 		s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -552,7 +552,7 @@ func TestTranslatedReaderReadsNoKeepaliveLater(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	p := provider.Provider{ID: "q", Name: "Q", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1"}
 	ctx, cancel := context.WithCancel(context.Background())
-	events, code, msg := New().askTranslated(p, provider.Chat, "m", http.Header{}, http.Header{})(ctx, &Request{Request: ir.Request{MaxTokens: 16, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}})
+	events, code, msg := serverOf(t).askTranslated(p, provider.Chat, "m", http.Header{}, http.Header{})(ctx, &Request{Request: ir.Request{MaxTokens: 16, Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Text, Text: "hi"}}}}}})
 	if events == nil {
 		t.Fatalf("asked: %d %s", code, msg)
 	}

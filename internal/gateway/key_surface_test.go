@@ -69,7 +69,7 @@ func TestKeySurfacesEveryRoute(t *testing.T) {
 	}
 	mcpOnly, modelsOnly, both := secrets[0], secrets[1], secrets[2]
 
-	mux := New().routes()
+	mux := serverOf(t).routes()
 	all := map[string]int{}
 	for p := range keyModelRoutes {
 		all[p]++
@@ -92,7 +92,7 @@ func TestKeySurfacesEveryRoute(t *testing.T) {
 	}
 	models, mcps := sortedKeys(keyModelRoutes), sortedKeys(keyMCPRoutes)
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, from, secret string, hdr ...string) (int, string) {
 		var body io.Reader
 		if method == "POST" || method == "PUT" {
@@ -206,7 +206,7 @@ func TestMCPOnlyKeyUsesTheHub(t *testing.T) {
 	}
 	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"": tools}, servers: map[string][]mcpserver.HubServer{"": servers}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	keys, secrets := newCaller(t, "MCP gateway", "Narrow", "Models only")
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{access.NoModels}}); err != nil {
 		t.Fatal(err)

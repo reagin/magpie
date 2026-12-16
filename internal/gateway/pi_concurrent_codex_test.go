@@ -90,7 +90,7 @@ func piTwoTurns(t *testing.T, socket bool) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = old }()
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	var wg sync.WaitGroup
 	for i := 0; i < 2; i++ {
 		wg.Add(1)

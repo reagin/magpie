@@ -44,7 +44,7 @@ func TestSealedTaskNotPinnedOnALeadsEarlierChatProvider(t *testing.T) {
 		io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	})
 	asked := chatOnlyOn(t, "qdr")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "qdr/dfmodel", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead on qdr: %d %s", rec.Code, rec.Body.String())
 	}

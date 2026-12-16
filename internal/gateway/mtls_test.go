@@ -102,7 +102,7 @@ func serveMTLSGateway(t *testing.T, other bool, remote string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.tls = srvTLS
 	ln, err := s.listen("127.0.0.1:0")
 	if err != nil {

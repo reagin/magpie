@@ -54,7 +54,7 @@ func TestCodexOwnSignInAskedAgainAfterEOF(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	// the bare name goes on Codex's own sign-in; codex/ through the
 	// accounts loop, which asked again already
 	for _, m := range []string{"gpt-6-luna", "codex/gpt-6-luna"} {
@@ -96,7 +96,7 @@ func TestCodexOwnSignInEOFTold(t *testing.T) {
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
 
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-6-luna","stream":false,"input":"ping"}`))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")

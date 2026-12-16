@@ -98,7 +98,7 @@ func TestStrictKeepsClaudeCodeCompactAndForkOnTheSessionsAccount(t *testing.T) {
 	if err := provider.SetAffinity("cc", provider.AffinityStrict); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	send := func(req *http.Request) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -167,7 +167,7 @@ func TestStrictForkNeedsTheSameHistory(t *testing.T) {
 	srv := httptest.NewServer(up)
 	t.Cleanup(srv.Close)
 	strictProvider(t, srv.URL, "", "k1", "k2")
-	s := New()
+	s := serverOf(t)
 	send := func(req *http.Request) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -198,7 +198,7 @@ func TestStrictSubagentGoesWithItsLeadInOrder(t *testing.T) {
 	srv := httptest.NewServer(up)
 	t.Cleanup(srv.Close)
 	strictProvider(t, srv.URL, provider.Ordered, "k1", "k2")
-	s := New()
+	s := serverOf(t)
 	send := func(req *http.Request) string {
 		t.Helper()
 		rec := httptest.NewRecorder()

@@ -52,7 +52,7 @@ done
 `
 	testenv.Program(t, filepath.Join(dir, "claude"), script)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 
 	// the client's tools: ToolSearch, Read and the one MCP tool it loaded;

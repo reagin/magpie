@@ -18,7 +18,7 @@ import (
 func TestDevinPluginGetsEarlierReasoning(t *testing.T) {
 	up := &cursorUp{}
 	movedFake(t, "devin", up)
-	s := New()
+	s := serverOf(t)
 	const tools = `"tools":[{"type":"function","name":"read_file","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}]`
 	const chatTools = `"tools":[{"type":"function","function":{"name":"read_file","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}]`
 	for _, a := range []struct{ name, path, body string }{

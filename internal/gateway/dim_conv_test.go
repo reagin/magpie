@@ -110,7 +110,7 @@ func TestDimRoutesCarryTheirFirstPrompt(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "FAKE", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1", Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for name, prompt := range dimRequests {
 		ua, body := dimRequest(t, name)
 		// only the model is changed, to one this gateway has, and the

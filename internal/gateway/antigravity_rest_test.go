@@ -101,7 +101,7 @@ func antigravityGroupFor(t *testing.T, users []string, model string, say func(w 
 	oldAsk := staleAllowance
 	staleAllowance = func(agent, user string) { *askedUsage++ }
 	t.Cleanup(func() { staleAllowance = oldAsk })
-	s := New()
+	s := serverOf(t)
 	// the Antigravity accounts' own upstream, which only the gateway asks;
 	// any other member is answered by its own test server
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {

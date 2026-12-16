@@ -75,7 +75,7 @@ func TestModelProxy(t *testing.T) {
 		t.Fatalf("kept: %v", got)
 	}
 
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: netproxy.Dispatch(transport())}
 	all := []*seen{saved, own, global, direct}
 	check := func(what string, by *seen, want string) {

@@ -70,7 +70,7 @@ func TestAgyCLISuspendedAskedOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(fmt.Sprintf(c.body, pid, c.model))))
 			if !strings.Contains(rec.Body.String(), "Google has disabled this account") {

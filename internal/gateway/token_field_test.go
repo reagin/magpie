@@ -20,7 +20,7 @@ const openAIRefusal = `{"error":{"message":"Unsupported parameter: 'max_tokens' 
 // max_completion_tokens; DeepSeek's, Zhipu's and a relay's go as they came.
 func TestOpenAIChatGetsMaxCompletionTokens(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	body := []byte(`{"model":"m","max_tokens":4096,"messages":[{"role":"user","content":"what is \"max_tokens\"?"}]}`)
 	for _, c := range []struct {
 		base string
@@ -88,7 +88,7 @@ func TestChatTokenFieldRetriedWhenNamed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(path, body string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

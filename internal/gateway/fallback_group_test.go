@@ -36,7 +36,7 @@ func fallbackToGroup(t *testing.T, g provider.Group) (plan, a, b *keyed) {
 func TestFallbackToGroupServedByMember(t *testing.T) {
 	plan, a, b := fallbackToGroup(t, provider.Group{Members: []string{"a/x", "b/x"}, Routing: provider.Ordered})
 	a.fail = map[string]int{"ka": 429}
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") {
 		t.Fatalf("plan/m out of quota, falling back to group/backup: %d %s", code, body)
 	}
@@ -49,7 +49,7 @@ func TestFallbackToGroupServedByMember(t *testing.T) {
 // asked once b answers.
 func TestFallbackGroupKeepsItsOrder(t *testing.T) {
 	_, a, b := fallbackToGroup(t, provider.Group{Members: []string{"b/x", "a/x"}, Routing: provider.Ordered})
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 || len(b.tried) != 1 {
 		t.Fatalf("group b, a: %d %s, a %v, b %v", code, body, a.tried, b.tried)
 	}
@@ -61,7 +61,7 @@ func TestFallbackGroupWithThePrimaryTriesItOnce(t *testing.T) {
 	plan, a, b := fallbackToGroup(t, provider.Group{Members: []string{"plan/m", "a/x", "b/x"}, Routing: provider.Ordered})
 	a.fail = map[string]int{"ka": 500}
 	b.fail = map[string]int{"kb": 500}
-	if code, _ := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`); code == 200 {
+	if code, _ := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`); code == 200 {
 		t.Fatalf("every one failing answered 200")
 	}
 	// every one failing, the request is asked again as many times as
@@ -88,7 +88,7 @@ func TestFallbackGroupSharedModelTriedOnce(t *testing.T) {
 	}
 	a.fail = map[string]int{"ka": 500}
 	b.fail = map[string]int{"kb": 500}
-	postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	// every one failing, the request is asked again as many times as
 	// magpie's patience has it; each round asks each model once
 	if len(plan.tried) == 0 || len(a.tried) != len(plan.tried) || len(b.tried) != len(plan.tried) {
@@ -104,7 +104,7 @@ func TestFallbackGroupPauseHolds(t *testing.T) {
 	t.Cleanup(func() { ruleClock = time.Now })
 	_, a, b := fallbackToGroup(t, provider.Group{Members: []string{"a/x", "b/x"}, Routing: provider.Ordered,
 		Rules: []provider.Rule{{Use: "a/x", Pause: true, Time: peak}}})
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 {
 		t.Fatalf("a/x paused: %d %s, a %v, b %v", code, body, a.tried, b.tried)
 	}
@@ -121,7 +121,7 @@ func TestFallbackGroupGoneIsSkipped(t *testing.T) {
 	if err := provider.Save(*p); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postAs(t, New(), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
+	code, body := postAs(t, serverOf(t), "", `{"model":"plan/m","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "from kb") || len(a.tried) != 0 || len(plan.tried) != 1 {
 		t.Fatalf("group/nothing then b/x: %d %s, a %v, b %v", code, body, a.tried, b.tried)
 	}

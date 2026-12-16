@@ -107,7 +107,7 @@ func TestVisionOffThatThinksIsRemembered(t *testing.T) {
 			fresh(t)
 			u := &thinkEye{refuse: c.refuse}
 			thinkEyeVendor(t, "te", u, c.messages)
-			s := New()
+			s := serverOf(t)
 			for i, want := range []int{2, 1} {
 				said, err := s.askVision(context.Background(), "te/seer", "data:image/png;base64,aGVsbG8=")
 				if err != nil || said != "A red square." {

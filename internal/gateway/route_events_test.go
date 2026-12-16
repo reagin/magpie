@@ -44,7 +44,7 @@ func TestRouteEventsTold(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[1].ID, Models: []string{"plan/m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, path, from, host, key string, hdr ...string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(chatReq))
@@ -196,7 +196,7 @@ func TestRouteEventsReplayAndRevocation(t *testing.T) {
 	routeEventsRecheck = 0
 	t.Cleanup(func() { routeEventsRecheck = was })
 	k, key := displayKey(t)
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(lanGuard(s.Handler()))
 	t.Cleanup(srv.Close) // after each stream's body is closed
 	cursor := activitySnapshot(t, srv.URL, key).Cursor
@@ -258,7 +258,7 @@ func TestRouteEventsReplayAndRevocation(t *testing.T) {
 // isn't in the next snapshot: a display would show it going forever.
 func TestRouteEventsDroppedRouteGoes(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(lanGuard(s.Handler()))
 	t.Cleanup(srv.Close) // after each stream's body is closed
 	cursor := activitySnapshot(t, srv.URL, "").Cursor
@@ -291,7 +291,7 @@ func TestRouteEventsDroppedRouteGoes(t *testing.T) {
 // wait its whole drain (15 minutes when handed over) for a display.
 func TestRouteEventsEndWithTheGateway(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(lanGuard(s.Handler()))
 	t.Cleanup(srv.Close) // after each stream's body is closed
 	res := activityStream(t, srv.URL, "", activitySnapshot(t, srv.URL, "").Cursor)
@@ -335,7 +335,7 @@ func TestRouteEventsLiveFallback(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(lanGuard(s.Handler()))
 	t.Cleanup(srv.Close) // after each stream's body is closed
 	defer finish()

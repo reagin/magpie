@@ -60,7 +60,7 @@ func TestCursorPluginGroupFast(t *testing.T) {
 		t.Fatalf("fake-opus@1m saved fast: %v", err)
 	}
 	saveFastGroup(t, []string{pid + "/fake-opus@300k:fast"}, nil)
-	r := postProto(t, New(), "/v1/chat/completions", `{"model":"group/f","messages":[{"role":"user","content":"hi"}]}`)
+	r := postProto(t, serverOf(t), "/v1/chat/completions", `{"model":"group/f","messages":[{"role":"user","content":"hi"}]}`)
 	if len(r.Tries) != 1 || !r.Tries[0].Fast {
 		t.Fatalf("tries %+v", r.Tries)
 	}
@@ -87,7 +87,7 @@ func TestCursorPluginGroupFastSibling(t *testing.T) {
 		t.Fatalf("fake-claude saved fast: %v", err)
 	}
 	saveFastGroup(t, []string{pid + "/fake-1:fast"}, nil)
-	r := postProto(t, New(), "/v1/chat/completions", `{"model":"group/f","messages":[{"role":"user","content":"hi"}]}`)
+	r := postProto(t, serverOf(t), "/v1/chat/completions", `{"model":"group/f","messages":[{"role":"user","content":"hi"}]}`)
 	if len(r.Tries) != 1 || !r.Tries[0].Fast {
 		t.Fatalf("tries %+v", r.Tries)
 	}
@@ -110,7 +110,7 @@ func TestCursorPluginFastPick(t *testing.T) {
 	if err := provider.SetFastPick("opencode", model, true); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, a := range []struct{ name, path, body string }{
 		{"chat", "/v1/chat/completions", `{"model":"` + model + `","messages":[{"role":"user","content":"hi"}]}`},
 		{"chat streamed", "/v1/chat/completions", `{"model":"` + model + `","stream":true,"messages":[{"role":"user","content":"hi"}]}`},

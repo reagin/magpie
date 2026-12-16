@@ -150,7 +150,7 @@ func TestCodexCompactSystemRefusedEverywhereNeverHolds(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Responses: up.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i := range codex.CompactFailsMost + 1 {
 				mu.Lock()
 				calls = 0

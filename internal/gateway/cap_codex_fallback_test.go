@@ -36,7 +36,7 @@ func TestCappedLoneCodexAccountGoesToItsFallback(t *testing.T) {
 				req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(fmt.Sprintf(`{"model":"gpt-5.5","stream":%v,"input":"hi"}`, stream)))
 				req.Header.Set("Authorization", "Bearer chatgpt-token")
 				req.Header.Set("chatgpt-account-id", "acct-1")
-				New().Handler().ServeHTTP(rec, req)
+				serverOf(t).Handler().ServeHTTP(rec, req)
 				return rec
 			}
 			capUsage(t, map[string]float64{"me@example.com": 85})

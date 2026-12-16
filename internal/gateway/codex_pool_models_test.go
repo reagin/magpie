@@ -206,7 +206,7 @@ func TestCodexListHasAnotherAccountsModels(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 	free(req)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var list struct {
 		Models []map[string]any `json:"models"`
 	}
@@ -236,7 +236,7 @@ func TestCodexListHasAnotherAccountsModels(t *testing.T) {
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"codex/gpt-6.1-sol","input":"ping","stream":true}`))
 	free(req)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if got := tried(); rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") || got != "acct-prolite:gpt-6.1-sol" {
 		t.Fatalf("codex/gpt-6.1-sol from Codex: status %d, tried %s: %s", rec.Code, got, rec.Body)
 	}
@@ -283,7 +283,7 @@ func TestCodexListOneAccountNoneTwice(t *testing.T) {
 	req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 	req.Header.Set("Authorization", "Bearer free-token")
 	req.Header.Set("chatgpt-account-id", "acct-free")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if strings.Contains(rec.Body.String(), `"codex/`) {
 		t.Fatalf("Codex's list has a codex/ model beside its own sign-in's: %s", rec.Body)
 	}

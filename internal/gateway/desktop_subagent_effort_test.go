@@ -109,7 +109,7 @@ func TestDesktopSubagentEffortIndependentOfModel(t *testing.T) {
 			u := desktopEffortSetup(t)
 			desktopSubagentSet(t, target)
 			desktopEffortSet(t, "low")
-			s := New()
+			s := serverOf(t)
 			desktopEffortAsk(t, s, "claude-desktop", "fake/m1", "worker", "/v1/messages", true, desktopAdaptive)
 			b, _ := u.seen()
 			wantModel := "m1"
@@ -155,7 +155,7 @@ func TestDesktopSubagentEffortScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			u := desktopEffortSetup(t)
 			desktopEffortSet(t, "low")
-			s := New()
+			s := serverOf(t)
 			desktopEffortAsk(t, s, tc.agent, "fake/m1", tc.sub, "/v1/messages", tc.tools, desktopAdaptive)
 			b, _ := u.seen()
 			if got := requestEffort(provider.Anthropic, b); got != "xhigh" {
@@ -176,7 +176,7 @@ func TestDesktopSubagentEffortDoesNotTrustCodexPick(t *testing.T) {
 		t.Fatal(err)
 	}
 	desktopEffortSet(t, "low")
-	s := New()
+	s := serverOf(t)
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 		`{"model":"fake/m1","max_tokens":64000,"messages":[{"role":"user","content":"task"}],`+desktopAdaptive+`}`))
 	req.Header.Set("x-api-key", Token+"-claude-desktop")
@@ -208,7 +208,7 @@ func TestDesktopSubagentEffortDefaultAndNone(t *testing.T) {
 		t.Run(tc.pick+tc.typ, func(t *testing.T) {
 			u := desktopEffortSetup(t)
 			desktopEffortSet(t, tc.pick)
-			desktopEffortAsk(t, New(), "claude-desktop", "fake/m1", "worker", "/v1/messages", true, tc.thinking)
+			desktopEffortAsk(t, serverOf(t), "claude-desktop", "fake/m1", "worker", "/v1/messages", true, tc.thinking)
 			b, _ := u.seen()
 			var v struct{ Thinking struct{ Type string } }
 			if err := json.Unmarshal(b, &v); err != nil {
@@ -237,7 +237,7 @@ func TestDesktopSubagentEffortFitsAndHonorsMembers(t *testing.T) {
 			}
 			desktopSubagentSet(t, tc.target)
 			desktopEffortSet(t, "max")
-			desktopEffortAsk(t, New(), "claude-desktop", "fake/m1", "worker", "/v1/messages", true, desktopAdaptive)
+			desktopEffortAsk(t, serverOf(t), "claude-desktop", "fake/m1", "worker", "/v1/messages", true, desktopAdaptive)
 			b, _ := u.seen()
 			if got := requestEffort(provider.Anthropic, b); got != tc.want {
 				t.Fatalf("effort %q, want %q", got, tc.want)
@@ -251,7 +251,7 @@ func TestDesktopSubagentEffortReasonless(t *testing.T) {
 	desktopSubagentSet(t, "fake/plain")
 	desktopEffortSet(t, "high")
 	for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens"} {
-		desktopEffortAsk(t, New(), "claude-desktop", "fake/plain", "worker", path, true, "")
+		desktopEffortAsk(t, serverOf(t), "claude-desktop", "fake/plain", "worker", path, true, "")
 		b, _ := u.seen()
 		if strings.Contains(string(b), `"thinking"`) || strings.Contains(string(b), `"output_config"`) {
 			t.Fatalf("reasonless model was asked to think: %s", b)
@@ -261,7 +261,7 @@ func TestDesktopSubagentEffortReasonless(t *testing.T) {
 
 func TestDesktopSubagentEffortNextRequestAndCount(t *testing.T) {
 	u := desktopEffortSetup(t)
-	s := New()
+	s := serverOf(t)
 	release := provider.Hold()
 	defer release()
 	for _, level := range []string{"low", "high", ""} {
@@ -291,7 +291,7 @@ func TestDesktopSubagentEffortUnmaskedCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	desktopEffortSet(t, "low")
-	desktopEffortAsk(t, New(), "claude-desktop", "fake/m1", "worker", "/v1/messages/count_tokens", true, desktopAdaptive)
+	desktopEffortAsk(t, serverOf(t), "claude-desktop", "fake/m1", "worker", "/v1/messages/count_tokens", true, desktopAdaptive)
 	b, _ := u.seen()
 	if got := requestEffort(provider.Anthropic, b); got != "low" {
 		t.Fatalf("unmasked count lost the pick: %q", got)

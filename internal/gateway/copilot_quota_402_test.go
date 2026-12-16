@@ -89,7 +89,7 @@ func TestCopilot402IsHeldAsQuota(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			posts, handshakes, _ := copilotQuotaFake(t, nil)
-			s := New()
+			s := serverOf(t)
 			for i := range 3 {
 				rec := httptest.NewRecorder()
 				s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body)))
@@ -134,7 +134,7 @@ func TestCopilot402IsHeldAsQuota(t *testing.T) {
 func TestCopilot402HandshakeLeavesTheHost(t *testing.T) {
 	_, handshakes, host := copilotQuotaFake(t, nil)
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses",
 		strings.NewReader(`{"model":"copilot/gpt-5.5","stream":true,"instructions":"be brief","input":[`+userPing+`]}`)))
 	if handshakes.Load() != 1 {
 		t.Fatalf("%d handshakes", handshakes.Load())
@@ -149,7 +149,7 @@ func TestCopilot402HandshakeLeavesTheHost(t *testing.T) {
 // header is trusted for, as any vendor's).
 func TestCopilot402RetryAfterNamesTheTime(t *testing.T) {
 	copilotQuotaFake(t, http.Header{"Retry-After": {"1800"}})
-	s := New()
+	s := serverOf(t)
 	code, _ := postAs(t, s, "", `{"model":"copilot/gpt-5.3-codex","messages":[{"role":"user","content":"hi"}]}`)
 	if code != http.StatusPaymentRequired {
 		t.Fatalf("answered %d", code)
@@ -169,7 +169,7 @@ func TestCopilot402RetryAfterNamesTheTime(t *testing.T) {
 func TestCopilot402Climbs(t *testing.T) {
 	fresh(t)
 	c := candidate{p: provider.Provider{ID: "copilot", Name: "Copilot", Account: &provider.Account{Agent: "copilot", User: "student"}}, model: "gpt-4.1"}
-	s := New()
+	s := serverOf(t)
 	now := time.Now()
 	var got []time.Duration
 	for i := range len(copilotQuotaLadder) + 2 {
@@ -221,7 +221,7 @@ func TestOther402sStayTheirOwn(t *testing.T) {
 	// refusal, as before (quotaHeld's first)
 	c := candidate{p: provider.Provider{ID: "relay", Key: "k"}, model: "m"}
 	fresh(t)
-	r := New().restAfter(c, http.StatusPaymentRequired, http.Header{}, []byte(copilotRefusal))
+	r := serverOf(t).restAfter(c, http.StatusPaymentRequired, http.Header{}, []byte(copilotRefusal))
 	if r.Why != failCredit || !r.first {
 		t.Fatalf("a key's 402 rests %+v", r)
 	}
@@ -243,7 +243,7 @@ func TestCopilot402GroupSkipsIt(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{ID: "g", Name: "G", Members: []string{"copilot/gpt-5.3-codex", "next/m"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for i := range 3 {
 		code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 		if code != 200 || !strings.Contains(body, "from the next") {

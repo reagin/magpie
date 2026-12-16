@@ -153,7 +153,7 @@ func TestAccountProxy(t *testing.T) {
 
 	// a turn over the three: acct-1 through its own proxy, acct-2 direct
 	// to the backend, acct-3 through Codex's
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: netproxy.Dispatch(transport())}
 	turn := func() (int, string) {
 		rec := httptest.NewRecorder()
@@ -308,7 +308,7 @@ func TestKeyProxy(t *testing.T) {
 		t.Fatalf("kept %v, want %v", got.AccountProxies, want)
 	}
 
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: netproxy.Dispatch(&http.Transport{Proxy: netproxy.Func, DialContext: dial, ResponseHeaderTimeout: 10 * time.Second})}
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"relay/m1","messages":[{"role":"user","content":"hi"}]}`)))

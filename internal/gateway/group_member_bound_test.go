@@ -40,7 +40,7 @@ func TestGroupMemberBoundToItsProvider(t *testing.T) {
 					Members: []string{"codex/gpt-6.2-sol", "openai/gpt-6.2-sol", off}, Off: []string{off}}); err != nil {
 					t.Fatal(err)
 				}
-				code, body := postAs(t, New(), "", `{"model":"group/gpt-6-2-sol","messages":[{"role":"user","content":"hi"}]}`)
+				code, body := postAs(t, serverOf(t), "", `{"model":"group/gpt-6-2-sol","messages":[{"role":"user","content":"hi"}]}`)
 				tried, _ := b.seen()
 				if len(router.tried) != 0 || len(official.tried) != 0 {
 					t.Fatalf("%d %s: OpenRouter asked %d, OpenAI %d", code, body, len(router.tried), len(official.tried))
@@ -77,7 +77,7 @@ func TestOffProviderModelNotReadAsAnotherVendors(t *testing.T) {
 	if err := provider.SetOff("openai", true); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"openai/gpt-6.2-sol","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 404 || !strings.Contains(body, "switched off") || len(router.tried) != 0 || len(official.tried) != 0 {
 		t.Fatalf("openai/gpt-6.2-sol with OpenAI off: %d %s, OpenRouter asked %d", code, body, len(router.tried))

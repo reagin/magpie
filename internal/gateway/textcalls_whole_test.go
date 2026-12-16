@@ -42,7 +42,7 @@ func wholeChat(t *testing.T, body, ctype, up string) (text *string, calls []whol
 	fresh(t)
 	scriptedOn(t, "a", provider.Chat, &scripted{replies: []reply{{200, ctype, up}}})
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
 	raw = rec.Body.String()
 	var got struct {
 		Choices []struct {
@@ -167,7 +167,7 @@ func TestTextWrittenCallWhole(t *testing.T) {
 		up = up[:strings.Index(up, "ls /tmp")+len("ls /tmp")]
 		scriptedOn(t, "a", provider.Chat, &scripted{replies: []reply{{200, "application/json", up}}})
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(ask)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(ask)))
 		if rec.Code == 200 && rec.Body.String() != up || strings.Contains(rec.Body.String(), `"tool_calls"`) {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
@@ -176,7 +176,7 @@ func TestTextWrittenCallWhole(t *testing.T) {
 		fresh(t)
 		scriptedOn(t, "a", provider.Chat, &scripted{replies: []reply{{200, "application/json", ""}}})
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(ask)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(ask)))
 		if rec.Code == 200 && rec.Body.Len() != 0 || strings.Contains(rec.Body.String(), `"tool_calls"`) {
 			t.Fatalf("%d %s", rec.Code, rec.Body.String())
 		}
@@ -204,7 +204,7 @@ func TestTextWrittenCallWholeTranslated(t *testing.T) {
 		fresh(t)
 		scriptedOn(t, "a", provider.Chat, &scripted{replies: []reply{{200, "text/event-stream", sse(append(up, `data: [DONE]`)...)}}})
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 			`{"model":"a/m","max_tokens":100,"stream":`+stream+`,"messages":[{"role":"user","content":"ls /tmp"}],"tools":[{"name":"Bash","input_schema":{"type":"object"}}]}`)))
 		body := rec.Body.String()
 		if rec.Code != 200 || strings.Contains(body, "DSML") || !strings.Contains(body, `"tool_use"`) || !strings.Contains(body, `"stop_reason":"tool_use"`) {
@@ -218,7 +218,7 @@ func TestTextWrittenCallWholeTranslated(t *testing.T) {
 		Preset: "qwen-token-plan", Chat: srv.URL + "/compatible-mode/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	code, body := postTo(t, New(), "/v1/chat/completions", `{"model":"m1","stream":false,"messages":[{"role":"user","content":"ls /tmp"}],`+issueTools+`}`)
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"m1","stream":false,"messages":[{"role":"user","content":"ls /tmp"}],`+issueTools+`}`)
 	var out struct {
 		Choices []struct {
 			Message struct {

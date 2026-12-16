@@ -41,7 +41,7 @@ func TestAccountCapLeavesTheAutoModeCheck(t *testing.T) {
 	ask := func(body string) (Route, string) {
 		t.Helper()
 		os.Remove(log)
-		s := New()
+		s := serverOf(t)
 		t.Cleanup(s.subscription.abortAll)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))

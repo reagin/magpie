@@ -83,7 +83,7 @@ func scribed(t *testing.T) (*Server, *scribe) {
 	if err := provider.Save(provider.Provider{ID: "ears", Name: "Ears", Chat: up.URL + "/v1", Key: "key", Models: []string{"whisper-1"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), sc
+	return serverOf(t), sc
 }
 
 // voice is audio as a recorder writes it: bytes no text field has, a

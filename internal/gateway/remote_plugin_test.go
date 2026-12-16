@@ -65,7 +65,7 @@ func TestRemoteMagpieServesPluginModels(t *testing.T) {
 	}
 
 	_, secrets := newCaller(t, "B")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	var passes atomic.Int32 // requests the gateway was asked
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {

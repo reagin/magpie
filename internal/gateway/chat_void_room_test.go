@@ -111,7 +111,7 @@ func TestVoidAtDefaultAsksForRoom(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "rl", Name: "Relay", Key: "k", Models: []string{"gemini-4-hydrogen"}, Chat: v.srv.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			h := New()
+			h := serverOf(t)
 			code, body := postTo(t, h, a.path, a.body)
 			asked := v.take()
 			if !strings.Contains(body, "subagent done") || strings.Contains(body, "an empty reply") {
@@ -138,7 +138,7 @@ func TestVoidUnderNamedLimitStays(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "rl", Name: "Relay", Key: "k", Models: []string{"gemini-4-hydrogen"}, Chat: v.srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	h := New()
+	h := serverOf(t)
 	for _, a := range []struct{ name, path, body string }{
 		{"relay", "/v1/chat/completions", `{"model":"rl/gemini-4-hydrogen","stream":true,"max_tokens":8192,"messages":[{"role":"user","content":"hi"}]}`},
 		{"messages", "/v1/messages", `{"model":"rl/gemini-4-hydrogen","stream":true,"max_tokens":8192,"messages":[{"role":"user","content":"hi"}]}`},
@@ -164,7 +164,7 @@ func TestVoidRoomRefusedIsAskedWithinIt(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "rl", Name: "Relay", Key: "k", Models: []string{"gemini-4-hydrogen"}, Chat: v.srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	h := New()
+	h := serverOf(t)
 	body := `{"model":"rl/gemini-4-hydrogen","stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	_, got := postTo(t, h, "/v1/chat/completions", body)
 	asked := v.take()
@@ -187,7 +187,7 @@ func TestVoidRoomRefusedIsForgotten(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "rl", Name: "Relay", Key: "k", Models: []string{"gemini-4-hydrogen"}, Chat: v.srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	h := New()
+	h := serverOf(t)
 	body := `{"model":"rl/gemini-4-hydrogen","stream":true,"messages":[{"role":"user","content":"hi"}]}`
 	_, got := postTo(t, h, "/v1/chat/completions", body)
 	asked := v.take()

@@ -111,7 +111,7 @@ func TestCodexSideCallAskedAtAnEffortTheModelTakes(t *testing.T) {
 	if err := provider.SetModelEfforts("fx/m1", []string{"low", "medium", "high"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if rec := codexTitleOn(s, "fx/m1"); rec.Code != 200 {
 		t.Fatalf("title: %d %s", rec.Code, rec.Body.String())
 	}
@@ -135,7 +135,7 @@ func TestEffortRequiredRefusalAskedAgainAtLow(t *testing.T) {
 	for _, chat := range []bool{false, true} {
 		fresh(t)
 		up := needsEffortOn(t, "fx", chat, effortRequiredBody)
-		s := New()
+		s := serverOf(t)
 		if rec := codexTitleOn(s, "fx/m1"); rec.Code != 200 {
 			t.Fatalf("chat %v: title: %d %s", chat, rec.Code, rec.Body.String())
 		}
@@ -151,7 +151,7 @@ func TestOtherBadRequestNotAskedAgainAtLow(t *testing.T) {
 	for _, chat := range []bool{false, true} {
 		fresh(t)
 		up := needsEffortOn(t, "fx", chat, `{"error":{"message":"max_output_tokens is too large: 999999999","type":"invalid_request_error"}}`)
-		s := New()
+		s := serverOf(t)
 		if rec := codexTitleOn(s, "fx/m1"); rec.Code != 400 {
 			t.Fatalf("chat %v: title: %d %s", chat, rec.Code, rec.Body.String())
 		}

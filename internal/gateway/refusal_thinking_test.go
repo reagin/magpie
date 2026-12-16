@@ -80,7 +80,7 @@ func TestRefusalAfterThinkingFailsOver(t *testing.T) {
 			}
 			scriptedOn(t, "b", provider.Anthropic, b)
 			refusalGroup(t, "a/"+x.model, "b/m")
-			s := New()
+			s := serverOf(t)
 			code, body := sendTo(s, x.path, x.ask)
 			if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, `"refusal"`) || strings.Contains(body, "Planning") ||
 				strings.Contains(body, "thinking it over") || strings.Contains(body, "user wants") || a.n != 1 || b.n != 1 {
@@ -100,7 +100,7 @@ func TestRefusalAfterThinkingFailsOver(t *testing.T) {
 	scriptedOn(t, "a", provider.Anthropic, a)
 	scriptedOn(t, "b", provider.Anthropic, b)
 	refusalGroup(t, "a/m", "b/m")
-	if code, body := sendTo(New(), "/v1/messages", claudeCodeAsk); code != 200 || body != namedAs(anthropicThoughtThenAnswered, "group/g") || b.n != 0 {
+	if code, body := sendTo(serverOf(t), "/v1/messages", claudeCodeAsk); code != 200 || body != namedAs(anthropicThoughtThenAnswered, "group/g") || b.n != 0 {
 		t.Fatalf("answered: %d %s (b %d)", code, body, b.n)
 	}
 }
@@ -169,7 +169,7 @@ func TestDeepSeekRefusalAfterThinkingFailsOver(t *testing.T) {
 		}
 		scriptedOn(t, "b", provider.Anthropic, b)
 		refusalGroup(t, "a/deepseek-v4.1-flash", "b/m")
-		s := New()
+		s := serverOf(t)
 		code, body := sendTo(s, "/v1/messages", claudeCodeAsk)
 		return a, b, s, code, body
 	}

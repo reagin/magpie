@@ -55,7 +55,7 @@ func TestResponsesOnlyProviderDraws(t *testing.T) {
 		t.Fatalf("Drawers = %v, want [gpt-image-2.5-flare]", got)
 	}
 
-	code, a, raw := postImages(t, New(), "/v1/images/generations", "application/json",
+	code, a, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json",
 		`{"model":"relay/gpt-image-2.5-flare","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)

@@ -197,7 +197,7 @@ func TestEnabledThinkingRefusedGoesAdaptive(t *testing.T) {
 		Models: []string{"claude-opus-5-5", "opus-latest", "claude-sonnet-4-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	send := func(body string) (int, string) {
 		t.Helper()
 		rec := httptest.NewRecorder()

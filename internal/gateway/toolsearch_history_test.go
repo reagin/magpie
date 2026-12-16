@@ -44,7 +44,7 @@ func TestSearchHistoryWithoutTheSearch(t *testing.T) {
 			var code int
 			var body string
 			if tc.name == "compaction" {
-				rec := codexPostTo(New(), tc.body)
+				rec := codexPostTo(serverOf(t), tc.body)
 				code, body = rec.Code, rec.Body.String()
 			} else {
 				code, body = post(t, "/v1/responses", tc.body)

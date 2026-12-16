@@ -169,7 +169,7 @@ func TestCodexTurnsClassifiedByLuna(t *testing.T) {
 	for _, path := range []string{"/v1/responses", codex.Path + "/responses"} {
 		t.Run(path, func(t *testing.T) {
 			u, luna := lunaIntentGroup(t)
-			s := New()
+			s := serverOf(t)
 			h, body, input := codexFixture(t)
 			for i, turn := range codexTurns {
 				rec := httptest.NewRecorder()
@@ -202,7 +202,7 @@ func TestCodexTurnsClassifiedByLuna(t *testing.T) {
 func TestCodexLunaDecisionsRefusedRecorded(t *testing.T) {
 	u, luna := lunaIntentGroup(t)
 	luna.status, luna.body = 429, `{"error":{"message":"Your account is not active, please check your billing details on our website.","type":"billing_not_active","param":null,"code":"billing_not_active"}}`
-	s := New()
+	s := serverOf(t)
 	h, body, input := codexFixture(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(string(withInput(body, input[:codexTurns[0].items]))))
@@ -349,7 +349,7 @@ func TestCodexTurnsClassifiedBySignedInLuna(t *testing.T) {
 			if err := provider.SaveGroup(g); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			h, body, input := codexFixture(t)
 			for i, turn := range codexTurns {
 				rec := httptest.NewRecorder()
@@ -406,7 +406,7 @@ func TestCodexLunaDecisionsUnservedAskedByChat(t *testing.T) {
 		t.Run(fmt.Sprint(tt.status), func(t *testing.T) {
 			u, luna := lunaIntentGroup(t)
 			luna.status, luna.body = tt.status, tt.body
-			s := New()
+			s := serverOf(t)
 			h, body, input := codexFixture(t)
 			for i, turn := range codexTurns {
 				rec := httptest.NewRecorder()

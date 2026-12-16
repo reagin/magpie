@@ -71,7 +71,7 @@ func TestCodexOverflowInGroupNotAskedAgain(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := sendTo(s, "/v1/responses", `{"model":"group/g","stream":true,"input":"hi"}`)
 	if !strings.Contains(body, "context_length_exceeded") || strings.Contains(body, "hello") || a.n != 1 {
 		t.Fatalf("%d %q (asked %d times)", code, body, a.n)

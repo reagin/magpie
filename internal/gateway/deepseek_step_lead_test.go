@@ -154,7 +154,7 @@ func TestChatReplyAfterToolGetsReasoning(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: deepseekRefuseToolTurns}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "go", Models: []string{"deepseek-v4.1-flash"}})
-	srv := New()
+	srv := serverOf(t)
 	code, body := postTo(t, srv, "/v1/chat/completions", `{"model":"go/deepseek-v4.1-flash","stream":false,"messages":[
 		{"role":"user","content":"what time is it?"},
 		{"role":"assistant","content":null,"tool_calls":[`+timeCall+`],"reasoning_content":"Ask."},

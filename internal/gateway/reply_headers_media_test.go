@@ -75,7 +75,7 @@ func TestReplyHeadersOnImages(t *testing.T) {
 				w := httptest.NewRecorder()
 				r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body+`}`))
 				r.Header.Set("Content-Type", "application/json")
-				New().Handler().ServeHTTP(w, r)
+				serverOf(t).Handler().ServeHTTP(w, r)
 				if w.Code != code {
 					t.Fatalf("image status %d, want %d: %s", w.Code, code, w.Body.String())
 				}
@@ -103,7 +103,7 @@ func TestReplyHeadersOnVideos(t *testing.T) {
 				if body != "" {
 					r.Header.Set("Content-Type", "application/json")
 				}
-				New().Handler().ServeHTTP(w, r)
+				serverOf(t).Handler().ServeHTTP(w, r)
 				if w.Code != code {
 					t.Fatalf("video status %d, want %d: %s", w.Code, code, w.Body.String())
 				}
@@ -132,7 +132,7 @@ func TestMediaReplyHeadersBelongToFinalProvider(t *testing.T) {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"model":"group/media","prompt":"a blue bird"}`))
 			r.Header.Set("Content-Type", "application/json")
-			New().Handler().ServeHTTP(w, r)
+			serverOf(t).Handler().ServeHTTP(w, r)
 			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "second/") {
 				t.Fatalf("second provider did not answer: %d %s", w.Code, w.Body.String())
 			}
@@ -154,7 +154,7 @@ func TestReplyHeadersOnParallelImages(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/v1/images/generations", strings.NewReader(`{"model":"art/painter-image-preview","prompt":"a blue bird","n":4}`))
 	r.Header.Set("Content-Type", "application/json")
-	New().Handler().ServeHTTP(w, r)
+	serverOf(t).Handler().ServeHTTP(w, r)
 	var out struct {
 		Data []json.RawMessage `json:"data"`
 	}
@@ -182,7 +182,7 @@ func TestMediaReplyHeadersForgetKeyWithoutReply(t *testing.T) {
 			if err := catalog.SaveLive(p.ID, p.Chat, []catalog.Model{{ID: model, Draws: kind == provider.KindImage, Films: kind == provider.KindVideo}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			var paths []string
 			s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				paths = append(paths, r.URL.Path)
@@ -229,7 +229,7 @@ func TestParallelImagesKeepFailureReplyHeaders(t *testing.T) {
 func parallelImageReplyHeaders(t *testing.T, failure string, late, allFailed bool) {
 	fresh(t)
 	p := provider.Provider{ID: "art", Name: "Art", Chat: "https://parallel-headers.invalid/v1", Key: "key", ReplyHeaders: []string{"X-Trace-Token"}}
-	s := New()
+	s := serverOf(t)
 	var sent atomic.Int32
 	s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host != "parallel-headers.invalid" || r.URL.Path != "/v1/chat/completions" {
@@ -296,7 +296,7 @@ func TestParallelImageReplyHeadersThroughHandler(t *testing.T) {
 	if err := catalog.SaveLive(p.ID, p.Chat, []catalog.Model{{ID: "painter-image-preview", Draws: true}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	var sent atomic.Int32
 	arrived := make(chan struct{})
 	s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -370,7 +370,7 @@ func TestNativeVideoReplyHeadersComeFromStatus(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	id := videogen.ID(p, "native-task", time.Now())
 	for _, suffix := range []string{"", "/content"} {
 		w := httptest.NewRecorder()

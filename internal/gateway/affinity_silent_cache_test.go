@@ -69,7 +69,7 @@ func TestAffinityKeepsACacheTheVendorKeptSilently(t *testing.T) {
 		if err := provider.SetRouting("silent", provider.LeastUsed); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		if code, body := postAs(t, s, "s1", first); code != 200 {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}
@@ -172,7 +172,7 @@ func TestAffinitySilentCacheGeminiRestartAndSmall(t *testing.T) {
 		if err := provider.SetRouting("silent", provider.LeastUsed); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		if code, body := postAs(t, s, "s1", strings.ReplaceAll(first, "%s", "silent/m")); code != 200 {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}

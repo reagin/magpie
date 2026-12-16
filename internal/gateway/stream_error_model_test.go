@@ -144,7 +144,7 @@ func TestKeptAliveChatErrorNamesTheModel(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Chat: up.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			code, body, _ := askChat(t, New(), c.model, heard)
+			code, body, _ := askChat(t, serverOf(t), c.model, heard)
 			keptThenFailed(t, code, body, c.model)
 			if c.x.code == http.StatusRequestEntityTooLarge && !strings.Contains(body, "request_too_large") {
 				t.Fatalf("the byte cap's words aren't in the error: %q", body)
@@ -190,7 +190,7 @@ func TestKeptAliveChatOnCodexErrorNamesTheModel(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	t.Cleanup(func() { provider.CodexBase = was })
-	code, body, _ := askChat(t, New(), "codex/gpt-5.5", heard)
+	code, body, _ := askChat(t, serverOf(t), "codex/gpt-5.5", heard)
 	keptThenFailed(t, code, body, "codex/gpt-5.5")
 	if !strings.Contains(body, "EOF") {
 		t.Fatalf("the error isn't the backend's EOF: %q", body)

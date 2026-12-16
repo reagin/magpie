@@ -15,7 +15,7 @@ import (
 // and Ultrafast on a model no account lists it on goes as priority.
 func TestGatewayKeyServiceTier(t *testing.T) {
 	tried := tierAccounts(t, nil, nil)
-	s := New()
+	s := serverOf(t)
 	cfg := settings.Load()
 	cfg.LAN = true
 	if err := settings.Save(cfg); err != nil {

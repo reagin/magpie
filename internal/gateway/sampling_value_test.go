@@ -63,7 +63,7 @@ func TestOutOfRangeTemperatureNotRemembered(t *testing.T) {
 					return 0, ""
 				}
 				setup(t, proto, f)
-				srv := New()
+				srv := serverOf(t)
 				ask, body := optionalFieldAsk(proto)
 				if path != "" {
 					ask, body = path, `{"model":"m1","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`

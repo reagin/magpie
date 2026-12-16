@@ -74,7 +74,7 @@ func TestChatToolTurnWithoutReasoningRelayed(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: deepseekRefuseToolTurns}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "go", Models: []string{"deepseek-v4.1-flash", "glm-5.2"}})
-	srv := New()
+	srv := serverOf(t)
 	for _, model := range []string{"go/deepseek-v4.1-flash", "group/flash"} {
 		if model == "group/flash" {
 			if err := provider.SaveGroup(provider.Group{ID: "flash", Name: "Flash", Members: []string{"go/deepseek-v4.1-flash"}, Routing: provider.Ordered}); err != nil {
@@ -111,7 +111,7 @@ func TestChatToolTurnWithoutReasoningNotForMistral(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: mistralRefuseMessages}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "mistral", Preset: "mistral", Models: []string{"mistral-medium-3.5"}})
-	code, body := postTo(t, New(), "/v1/chat/completions", `{"model":"mistral/mistral-medium-3.5","stream":false,"messages":[
+	code, body := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"mistral/mistral-medium-3.5","stream":false,"messages":[
 		{"role":"user","content":"what time is it?"},
 		{"role":"assistant","content":null,"tool_calls":[`+timeCall+`]},
 		{"role":"tool","tool_call_id":"call_1","content":"12:00"}]}`)
@@ -129,7 +129,7 @@ func TestTranslatedToolTurnWithoutReasoning(t *testing.T) {
 	f := &fake{t: t, refuse: deepseekRefuseToolTurns, reply: `data: {"id":"c1","object":"chat.completion.chunk","model":"m1","choices":[{"index":0,"delta":{"role":"assistant","content":"It is 12:00."},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}` + "\n\ndata: [DONE]\n\n"}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "ds", Models: []string{"deepseek-v4.1-flash"}})
-	code, body := postTo(t, New(), "/v1/responses", `{"model":"ds/deepseek-v4.1-flash","stream":false,"tools":[{"type":"function","name":"get_time","parameters":{"type":"object","properties":{}}}],"input":[
+	code, body := postTo(t, serverOf(t), "/v1/responses", `{"model":"ds/deepseek-v4.1-flash","stream":false,"tools":[{"type":"function","name":"get_time","parameters":{"type":"object","properties":{}}}],"input":[
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]},
 		{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello!"}]},
 		{"type":"message","role":"user","content":[{"type":"input_text","text":"what time is it?"}]},
@@ -188,7 +188,7 @@ func TestSelfHostedDeepSeekGetsReasoningOnce(t *testing.T) {
 	f := &fake{t: t, reply: chatWholeOK, ctype: "application/json", refuse: selfHostedRefuseDuplicate}
 	up := setup(t, provider.Chat, f)
 	chatProvider(t, up.URL, provider.Provider{ID: "ds-local", Models: []string{"deepseek-v4"}})
-	srv := New()
+	srv := serverOf(t)
 	code, body := postTo(t, srv, "/v1/chat/completions", `{"model":"ds-local/deepseek-v4","stream":false,"tools":[{"type":"function","function":{"name":"read","parameters":{"type":"object","properties":{}}}}],"messages":[
 		{"role":"user","content":"Read note.txt."},
 		{"role":"assistant","content":"","reasoning":"I should read the file first.","tool_calls":[{"id":"call_1","type":"function","function":{"name":"read","arguments":"{\"path\":\"note.txt\"}"}}]},
@@ -288,7 +288,7 @@ func TestOfficialKimiHostToolTurnsRelayedAndTranslated(t *testing.T) {
 	}
 	var got []byte
 	var host string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		got, host = append([]byte(nil), b...), r.URL.Host

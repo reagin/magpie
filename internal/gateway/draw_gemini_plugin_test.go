@@ -47,7 +47,7 @@ func TestGeminiPluginDraws(t *testing.T) {
 	if !slices.Equal(drawers, []string{"gemini-3-flash-canvas", "gemini-3-pro-image-preview"}) {
 		t.Fatalf("drawers %v, want gemini-3-flash-canvas and gemini-3-pro-image-preview", drawers)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, model := range drawers {
 		mu.Lock()
 		paths, bodies = nil, nil

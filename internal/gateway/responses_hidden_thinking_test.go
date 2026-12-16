@@ -52,7 +52,7 @@ func TestResponsesStreamToolThenHiddenThinking(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "anth", Name: "Anth", Key: "k", Anthropic: up.URL, Models: []string{"claude-opus-4-6"}}); err != nil {
 				t.Fatal(err)
 			}
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			defer gw.Close()
 			resp, err := http.Post(gw.URL+"/v1/responses", "application/json", strings.NewReader(
 				`{"model":"anth/claude-opus-4-6","stream":true,"input":"list the files","reasoning":{"effort":"high"},`+

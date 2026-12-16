@@ -17,7 +17,7 @@ import (
 // sends none: the status alone is what it rests by.
 func TestChatGPTOutOfCreditsRestsLong(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	old, oldStale := allowances, staleAllowance
 	t.Cleanup(func() { allowances, staleAllowance = old, oldStale })
 	staleAllowance = func(string, string) {} // nothing is read again here

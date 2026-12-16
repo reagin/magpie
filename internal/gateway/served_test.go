@@ -128,7 +128,7 @@ func TestServedModelRecorded(t *testing.T) {
 					if stream {
 						body += `,"stream":true`
 					}
-					s := New()
+					s := serverOf(t)
 					rec := httptest.NewRecorder()
 					s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", pa.agent, strings.NewReader(body+"}")))
 					if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
@@ -166,7 +166,7 @@ func TestServedModelUnnamed(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"sol"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/sol","messages":[{"role":"user","content":"hi"}]}`)))
 	if r := lastRoute(s); rec.Code != 200 || r.Served != "" || r.Swapped || r.Tries[0].Swapped {
@@ -251,7 +251,7 @@ func TestCodexOwnModelServedTraced(t *testing.T) {
 			io.WriteString(w, sse(`data: {"type":"response.created","response":{"id":"r1","model":"`+c.served+`"}}`,
 				`data: {"type":"response.completed","response":{"id":"r1","model":"`+c.served+`","usage":{"input_tokens":9,"output_tokens":2}}}`))
 		})
-		s := New()
+		s := serverOf(t)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"hi"}`))
 		req.Header.Set("Authorization", "Bearer chatgpt-token")

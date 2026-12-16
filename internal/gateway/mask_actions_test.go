@@ -32,7 +32,7 @@ func TestBlockedKindHoldsTheRequestBack(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true, RedactActions: map[string]string{"API_KEY": "block"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct{ path, body string }{
 		{"/v1/chat/completions", `{"model":"fake/m1","messages":[{"role":"user","content":"key ` + key + `"}]}`},
 		{"/v1/messages", `{"model":"fake/m1","max_tokens":10,"messages":[{"role":"user","content":"key ` + key + `"}]}`},
@@ -74,7 +74,7 @@ func TestWarnedKindGoesAsWritten(t *testing.T) {
 	if err := settings.Save(settings.Settings{Redact: true, RedactPersonal: true, RedactActions: map[string]string{"EMAIL": "warn"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"mail `+mail+` key `+key+`"}]}`)))
 	if rec.Code != 200 || !strings.Contains(string(got), mail) || strings.Contains(string(got), key) {

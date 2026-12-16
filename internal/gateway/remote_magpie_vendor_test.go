@@ -92,7 +92,7 @@ func TestRemoteMagpieStrictKeepsTheRemotesProvider(t *testing.T) {
 	fresh(t)
 	rv := newRemoteVendors(t)
 	remoteVendorsGroup(t, rv, provider.AffinityStrict, "office/first/m", "office/second/m")
-	s := New()
+	s := serverOf(t)
 	if out, got := rv.post(t, s, "s1"); !strings.Contains(out, "from first") || got != "first" {
 		t.Fatalf("first turn: %s tried %s", out, got)
 	}
@@ -118,7 +118,7 @@ func TestRemoteMagpieOtherProviderIsNotTheSameAccount(t *testing.T) {
 	fresh(t)
 	rv := newRemoteVendors(t)
 	remoteVendorsGroup(t, rv, provider.AffinitySession, "office/first/m", "office/second/m")
-	s := New()
+	s := serverOf(t)
 	if out, got := rv.post(t, s, "s1"); !strings.Contains(out, "from first") || got != "first" {
 		t.Fatalf("first turn: %s tried %s", out, got)
 	}

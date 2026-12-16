@@ -108,7 +108,7 @@ func TestEffortClampedToTheLevelsListed(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					s := New()
+					s := serverOf(t)
 					code, body := postTo(t, s, c.path, c.body)
 					asked := up.took()
 					if code != 200 || !strings.Contains(body, "pong") {
@@ -153,7 +153,7 @@ func TestEffortNotClampedForOtherRefusals(t *testing.T) {
 		if err := provider.Save(provider.Provider{ID: "minicode-free", Name: "minicode-free", Key: "k", Models: []string{"deepseek-v4.1-flash"}, Chat: srv.URL + "/v1"}); err != nil {
 			t.Fatal(err)
 		}
-		code, _ := postTo(t, New(), "/v1/chat/completions", `{"model":"minicode-free/deepseek-v4.1-flash","messages":[{"role":"user","content":"ping"}],"reasoning_effort":"high"}`)
+		code, _ := postTo(t, serverOf(t), "/v1/chat/completions", `{"model":"minicode-free/deepseek-v4.1-flash","messages":[{"role":"user","content":"ping"}],"reasoning_effort":"high"}`)
 		mu.Lock()
 		if code != 400 || n != 1 {
 			t.Errorf("%d after %d tries, want the 400 once: %s", code, n, refusal)

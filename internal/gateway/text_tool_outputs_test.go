@@ -214,7 +214,7 @@ func TestTextToolOutputsGetTheImageInAUserTurn(t *testing.T) {
 				if err := catalog.SaveLive("ds", base, []catalog.Model{{ID: "dm", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				ask := toolScreenshots[in]
 				for turn := range 2 {
 					rec := blindAsk(s, ask.path, ask.body)
@@ -292,7 +292,7 @@ func TestTextToolOutputsRefusalNeedsAToolImage(t *testing.T) {
 	if err := catalog.SaveLive("ds", srv.URL+"/v1", []catalog.Model{{ID: "dm", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := blindAsk(s, "/v1/responses", strings.Replace(codexImage("ds/dm"), `"stream":true`, `"stream":false`, 1))
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "Only text tool outputs are supported") {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -319,7 +319,7 @@ func TestTextToolOutputsThenNoImageAtAllOmitted(t *testing.T) {
 	if err := catalog.SaveLive("ds", srv.URL+"/v1", []catalog.Model{{ID: "dm", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := toolScreenshots[provider.Responses]
 	rec := blindAsk(s, ask.path, ask.body)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "seen") {
@@ -354,7 +354,7 @@ func TestToolImageRefusedInOtherWords(t *testing.T) {
 			if err := catalog.SaveLive("ds", srv.URL+"/v1", []catalog.Model{{ID: "dm", Images: true, ImageInput: imageInputBool(true)}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			ask := toolScreenshots[c.in]
 			rec := blindAsk(s, ask.path, ask.body)
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "seen") {

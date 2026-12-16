@@ -73,7 +73,7 @@ func TestCodexCreditsFirstDrainStays(t *testing.T) {
 	b.mu.Lock()
 	b.tried = nil
 	b.mu.Unlock()
-	code, body := resetPost(t, New())
+	code, body := resetPost(t, serverOf(t))
 	if tried, _ := b.seen(); code != 200 || tried != "acct-1" {
 		t.Fatalf("%d %s tried %q", code, body, tried)
 	}

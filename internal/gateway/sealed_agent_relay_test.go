@@ -61,7 +61,7 @@ func TestOpenCodeGoIsNotASealedTaskReader(t *testing.T) {
 		t.Error("OpenCode Go was identified as a provider that seals tasks")
 	}
 
-	s := New()
+	s := serverOf(t)
 	cands := []candidate{{p: p, model: "gpt-6-luna"}}
 	pl := planned{order: []Weighed{{}}}
 	got, next := s.sealedReaders(cands, pl, []string{p.ID})
@@ -115,7 +115,7 @@ func codexSubTurnTools(s *Server, model, session, parent, input, tools string) *
 func TestSealedTaskGoesBackToTheRelayThatSealedIt(t *testing.T) {
 	fresh(t)
 	s2a := relayOn(t, "s2a")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "s2a/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -136,7 +136,7 @@ func TestSealedTaskRefusedByAnotherRelay(t *testing.T) {
 	fresh(t)
 	s2a := relayOn(t, "s2a")
 	other := relayOn(t, "s2b")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "s2b/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -162,7 +162,7 @@ func TestSealedTaskRefusedByAnotherRelay(t *testing.T) {
 func TestSealedTaskWithCustomToolStaysWithTheRelayWhenCustomToolsAreOff(t *testing.T) {
 	fresh(t)
 	s2a := relayOn(t, "s2a")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "s2a/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -204,7 +204,7 @@ func TestSealedTaskWithCustomToolRefusedNowIsNotTranslated(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "s2a", Name: "S2A", Key: "sk-s2a", Models: []string{"gpt-6-astra"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "s2a/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -233,7 +233,7 @@ const sealedReply = `{"type":"agent_message","author":"/root/worker","recipient"
 func TestSealedReplyGoesBackToTheProviderThatAnsweredTheLead(t *testing.T) {
 	fresh(t)
 	relay := relayOn(t, "third")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "third/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -258,7 +258,7 @@ func TestSealedReplyRefusedWhereTheLeadWasNotAnswered(t *testing.T) {
 	fresh(t)
 	relay := relayOn(t, "third")
 	other := relayOn(t, "other")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "third/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -289,7 +289,7 @@ func TestSealedTaskFromChatGPTLeadStillRefused(t *testing.T) {
 		io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	})
 	relay := relayOn(t, "third")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "gpt-5.5", "lead-1", "", leadAsk); rec.Code != 200 || native != 1 {
 		t.Fatalf("lead: %d %s (ChatGPT asked %d times)", rec.Code, rec.Body.String(), native)
 	}

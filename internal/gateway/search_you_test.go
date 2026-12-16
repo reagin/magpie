@@ -51,7 +51,7 @@ func youServer(t *testing.T, code int, file string) (*Server, *youStub) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	y := &youStub{code: code, file: file}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: y}
 	return s, y
 }

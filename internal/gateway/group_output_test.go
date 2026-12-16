@@ -44,7 +44,7 @@ func TestGroupOutputPerMember(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 
 	// told the longest
 	var told int

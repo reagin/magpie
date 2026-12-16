@@ -152,7 +152,7 @@ func TestCopilotTakesAnotherVendorsItemIDs(t *testing.T) {
 	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
 	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(`{"model":"copilot/gpt-6.1","stream":true,"store":false,"include":["reasoning.encrypted_content"],
 	  "input":[`+museConversation+`,{"type":"message","role":"user","content":[{"type":"input_text","text":"now add a test"}]}]}`))
@@ -178,7 +178,7 @@ func TestRelayRefusingItemIDsAskedAgain(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Models: []string{"gpt-6.1"}, Responses: srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for turn := range 2 {
 		rec := codexPostTo(s, `{"model":"relay/gpt-6.1","stream":true,"store":false,"input":[`+museConversation+`]}`)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
@@ -203,7 +203,7 @@ func TestMuseKeepsItsOwnItemIDs(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "zen", Name: "OpenCode", Key: "k", Models: []string{"muse-spark-1.3-contributor"}, Responses: srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	rec := codexPostTo(New(), `{"model":"zen/muse-spark-1.3-contributor","stream":true,"store":false,"input":[`+museConversation+`]}`)
+	rec := codexPostTo(serverOf(t), `{"model":"zen/muse-spark-1.3-contributor","stream":true,"store":false,"input":[`+museConversation+`]}`)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -329,7 +329,7 @@ func TestCopilotTakesAnotherVendorsOverlongItemIDs(t *testing.T) {
 
 	body := `{"model":"copilot/gpt-6.1","stream":true,"store":false,"include":["reasoning.encrypted_content"],
 	  "input":[` + copilotOverlongConversation + `]}`
-	s := New()
+	s := serverOf(t)
 	for turn := range 2 {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
@@ -577,7 +577,7 @@ func TestCopilotTakesItsOwnOpaqueCallID(t *testing.T) {
 	input := `[{"type":"message","role":"user","content":[{"type":"input_text","text":"list the files"}]},
 	  {"type":"function_call","id":"` + copilotOpaqueCallID + `","call_id":"call_Xq7","name":"shell","arguments":"{\"cmd\":\"ls\"}"},
 	  {"type":"function_call_output","call_id":"call_Xq7","output":"main.go"}]`
-	s := New()
+	s := serverOf(t)
 	for _, stream := range []bool{true, false} {
 		body := `{"model":"copilot/gpt-6.1","stream":` + strconv.FormatBool(stream) + `,"store":false,"input":` + input + `}`
 		rec := httptest.NewRecorder()
@@ -707,7 +707,7 @@ func TestCopilotTakesItsOwnOpaqueSearchCallID(t *testing.T) {
 	  {"type":"web_search_call","id":"` + searchID + `","status":"completed","action":{"type":"search","query":"Go 1.26 release notes"}},
 	  {"type":"message","role":"assistant","content":[{"type":"output_text","text":"Go 1.26 adds new(expr)."}]},
 	  {"type":"message","role":"user","content":[{"type":"input_text","text":"and 1.25?"}]}]`
-	s := New()
+	s := serverOf(t)
 	for _, stream := range []bool{true, false} {
 		body := `{"model":"copilot/gpt-6.1","stream":` + strconv.FormatBool(stream) + `,"store":false,"tools":[{"type":"web_search"}],"input":` + input + `}`
 		rec := httptest.NewRecorder()
@@ -762,7 +762,7 @@ func TestRelayRefusingOverlongItemIDsAskedAgain(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "relay", Name: "Relay", Key: "k", Models: []string{"gpt-6.1"}, Responses: srv.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for turn := range 2 {
 		rec := codexPostTo(s, `{"model":"relay/gpt-6.1","stream":true,"store":false,"input":[`+copilotOwnTurn+`]}`)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
@@ -811,7 +811,7 @@ func TestChatCarriedSealedAskedWithPlainIDs(t *testing.T) {
 		{"role":"user","content":"fix the login bug"},
 		{"role":"assistant","content":"I'll look.","tool_calls":[{"id":"` + carry + `","type":"function","function":{"name":"shell","arguments":"{\"cmd\":\"ls\"}"}}]},
 		{"role":"tool","tool_call_id":"` + carry + `","content":"main.go"}]}`
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(ask)))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "DONE") {
@@ -890,7 +890,7 @@ func TestLiteLLMAzureRefusingOverlongReasoningID(t *testing.T) {
 	items = append(items, `{"type":"reasoning","id":"`+rsID+`","summary":[],"encrypted_content":"copilot-sealed"}`,
 		`{"type":"message","role":"user","content":[{"type":"input_text","text":"now add a test"}]}`)
 	ask := `{"model":"litellm/gpt-6.2-sol","stream":true,"store":false,"input":[` + strings.Join(items, ",") + `]}`
-	s := New()
+	s := serverOf(t)
 	for turn := range 2 {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/responses", strings.NewReader(ask)))

@@ -38,7 +38,7 @@ echo '{"type":"result","subtype":"success","is_error":true,"result":"Prompt is t
 		{provider.Chat, "/v1/chat/completions", `{"model":"claude-sonnet-5-5","stream":true,"messages":[{"role":"user","content":"hi"}]}`},
 		{provider.Chat, "/v1/chat/completions", `{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"hi"}]}`},
 	} {
-		s := New()
+		s := serverOf(t)
 		p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 		rec := httptest.NewRecorder()
 		var u ir.Usage

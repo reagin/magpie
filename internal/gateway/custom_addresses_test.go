@@ -126,7 +126,7 @@ func TestCustomProviderAskedAtItsBackupAddress(t *testing.T) {
 	t.Cleanup(up.Close)
 	dead := "http://" + deadAddr(t, strings.TrimPrefix(up.URL, "http://"))
 	saveRelays(t, dead, up.URL)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, c := range customAsks {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", c.path, strings.NewReader(c.body))
@@ -177,7 +177,7 @@ func TestCustomProviderAnswerStaysAtItsAddress(t *testing.T) {
 	}))
 	t.Cleanup(primary.Close)
 	saveRelays(t, primary.URL, up.URL)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, c := range customAsks {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", c.path, strings.NewReader(c.body))

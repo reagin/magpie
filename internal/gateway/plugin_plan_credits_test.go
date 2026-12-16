@@ -24,7 +24,7 @@ func TestPluginPlanCreditsReachTheLedger(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := &fake{t: t, reply: stream}
 			movedFake(t, "workbuddy-ai", f)
-			s := New()
+			s := serverOf(t)
 			code, body := postTo(t, s, c.path, c.body)
 			if code != 200 {
 				t.Fatalf("%d %s", code, body)

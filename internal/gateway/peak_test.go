@@ -249,7 +249,7 @@ func TestPlanPeakKeepsACachedConversation(t *testing.T) {
 		return time.Time{}
 	}
 	t.Cleanup(func() { planPeakOf = oldPeak })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	h := s.Handler()
 	convs := map[string]string{}

@@ -43,7 +43,7 @@ func TestHermesOllamaOptionsNeverReachMistral(t *testing.T) {
 		`data: {"id":"c1","choices":[{"delta":{},"finish_reason":"stop"}]}`,
 		`data: [DONE]`), refuse: mistralRefuse}
 	setup(t, provider.Chat, f)
-	srv := New()
+	srv := serverOf(t)
 	tools := `[{"type":"function","function":{"name":"clarify","description":"Ask with \"options\"","parameters":{"type":"object","properties":{"question":{"type":"string"},"options":{"type":"array","items":{"type":"string"}}}}}}]`
 	body := `{"model":"m1","messages":[{"role":"user","content":"pick one of the \"options\""}],"tools":` + tools +
 		`,"stream":true,"reasoning_effort":"medium","options":{"num_ctx":131072}}`
@@ -78,7 +78,7 @@ func TestMistralRefusesStore(t *testing.T) {
 		`data: {"id":"c1","choices":[{"delta":{},"finish_reason":"stop"}]}`,
 		`data: [DONE]`), refuse: mistralRefuse}
 	setup(t, provider.Chat, f)
-	srv := New()
+	srv := serverOf(t)
 	for _, c := range []struct {
 		body  string
 		calls int

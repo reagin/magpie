@@ -22,7 +22,7 @@ func TestCodexSubagentPutOnAChatProviderUnderAChatLead(t *testing.T) {
 	if err := provider.SetCodexSubagentModel("token/gpt-6.1-sol"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexAsks(s, "gpt-6-astra", "collab_spawn", plainTask)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "ok") {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -58,7 +58,7 @@ func TestCodexSubagentSealedTaskStaysOffAChatProvider(t *testing.T) {
 	if err := provider.SetCodexSubagentModel("token/gpt-6.1-sol"); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	rec := codexAsks(s, "gpt-5.5", "collab_spawn", sealedTaskFernet)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "on it") {
 		t.Fatalf("subagent: %d %s", rec.Code, rec.Body.String())
@@ -96,7 +96,7 @@ func TestCodexSubagentFollowsTheLeadWhenSet(t *testing.T) {
 	if err := provider.SetCodexSubagentModel(providercodex.SubagentLead); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "token/deepseek-v4.1-flash", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -137,7 +137,7 @@ func TestCodexSubagentFollowsALeadOnCodexsOwnModel(t *testing.T) {
 	if err := provider.SetCodexSubagentModel(providercodex.SubagentLead); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	if rec := codexAsks(s, "token/deepseek-v4.1-flash", "collab_spawn", plainTask); rec.Code != 200 {
 		t.Fatalf("no lead: %d %s", rec.Code, rec.Body.String())
 	}

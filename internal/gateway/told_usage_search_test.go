@@ -351,7 +351,7 @@ func TestDeepSeekPassthroughSearchUsageUnchanged(t *testing.T) {
 	searchesOn(t, provider.Anthropic, srv.URL)
 	save(t, provider.Provider{ID: "ds", Name: "DeepSeek", Key: "k", Anthropic: srv.URL + "/anthropic", Models: []string{"deepseek-flash"}})
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	post := func(body string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -400,7 +400,7 @@ func TestTranslatedSearchUsageToldOnAnthropic(t *testing.T) {
 	searchesOn(t, provider.Responses, srv.URL)
 	save(t, provider.Provider{ID: "oai", Name: "OAI", Key: "k", Responses: srv.URL + "/v1", Models: []string{"gpt-search"}})
 
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	if su := startUsage(ir.Usage{Input: 10, Searches: 2}, nil); su.ServerToolUse != nil {
 		t.Fatalf("startUsage leaked ServerToolUse into message_start: %+v", su)
 	}

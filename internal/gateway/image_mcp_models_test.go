@@ -157,7 +157,7 @@ func TestImageMCPModelHeldToTheKey(t *testing.T) {
 func TestImageMCPVideoModelAsked(t *testing.T) {
 	grokSignedIn(t)
 	g := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
 	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })

@@ -154,7 +154,7 @@ func TestStrictGoneRefused(t *testing.T) {
 				remotePinned(t, v, "office-a", "a@example.com")
 				remotePinned(t, v, "office-b", "b@example.com")
 				g := goneGroup(t, refuse, "office-a/m", "office-b/m")
-				s := New()
+				s := serverOf(t)
 				if code, body, tried := v.post(t, s, "s1"); code != 200 || !strings.Contains(body, "from a@example.com") || tried != "a@example.com" {
 					t.Fatalf("first turn: %d %s tried %s", code, body, tried)
 				}
@@ -191,7 +191,7 @@ func TestStrictRepinnedMemberIsGone(t *testing.T) {
 			remotePinned(t, v, "office-a", "a@example.com")
 			remotePinned(t, v, "office-b", "b@example.com")
 			goneGroup(t, true, "office-a/m", "office-b/m")
-			s := New()
+			s := serverOf(t)
 			if code, body, tried := v.post(t, s, "s1"); code != 200 || tried != "a@example.com" {
 				t.Fatalf("first turn: %d %s tried %s", code, body, tried)
 			}
@@ -226,7 +226,7 @@ func TestStrictRepinnedRoutedAnew(t *testing.T) {
 	remotePinned(t, v, "office-a", "a@example.com")
 	remotePinned(t, v, "office-b", "b@example.com")
 	goneGroup(t, false, "office-b/m", "office-a/m")
-	s := New()
+	s := serverOf(t)
 	if code, body, tried := v.post(t, s, "s1"); code != 200 || tried != "b@example.com" {
 		t.Fatalf("first turn: %d %s tried %s", code, body, tried)
 	}

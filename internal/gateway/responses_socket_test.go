@@ -56,7 +56,7 @@ func relayPost(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "pong") ||
 		!strings.Contains(rec.Body.String(), "event: response.completed\n") {
 		t.Fatalf("%d, a reply without its end: %s", rec.Code, rec.Body.String())

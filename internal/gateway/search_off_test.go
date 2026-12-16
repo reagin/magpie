@@ -29,7 +29,7 @@ func TestSearchProviderOff(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ctx := websearch.SearchingOn(context.Background(), p)
 	google := provider.Provider{ID: "ag", Account: &provider.Account{Agent: "antigravity", User: "u"}, Models: []string{"gemini-3.8-flash"}}
 	if canSearchFor(p) || canSearchFor(google) || canSearchFor(provider.Provider{}) {

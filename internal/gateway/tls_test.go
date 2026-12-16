@@ -71,7 +71,7 @@ func serveTLSGateway(t *testing.T, other bool) (addr string) {
 	if err != nil || cfg == nil {
 		t.Fatalf("tlsConfig: %v, %v", cfg, err)
 	}
-	s := New()
+	s := serverOf(t)
 	s.tls = cfg
 	t.Setenv("MAGPIE_ADDR", "127.0.0.1:0")
 	ln, err := s.listen("127.0.0.1:0")

@@ -42,7 +42,7 @@ func TestGatewayEndEndsHubPruner(t *testing.T) {
 	old := mcpserver.MCPHub
 	mcpserver.MCPHub = h
 	t.Cleanup(func() { mcpserver.MCPHub = old })
-	stop, done := listening(t, New())
+	stop, done := listening(t, serverOf(t))
 	select {
 	case <-h.entered:
 	case <-time.After(10 * time.Second):

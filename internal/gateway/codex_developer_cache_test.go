@@ -72,7 +72,7 @@ func TestCodexLaterDeveloperMessageKeepsTheSystem(t *testing.T) {
 // added a developer message to the thread.
 func TestCodexThreadKeepsItsClaudeRunAcrossAMemoryCall(t *testing.T) {
 	fakeClaude(t)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	said := regexp.MustCompile(`pid \d+ turn \d+`)

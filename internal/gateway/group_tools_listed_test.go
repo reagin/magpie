@@ -38,7 +38,7 @@ func TestGroupListedTakesTools(t *testing.T) {
 	get := func(path string, into any) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if err := json.Unmarshal(rec.Body.Bytes(), into); err != nil {
 			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
 		}

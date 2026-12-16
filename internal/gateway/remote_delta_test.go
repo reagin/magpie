@@ -122,7 +122,7 @@ func TestRemoteMagpieSentTheNewInputAfterAKeptTurn(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Responses: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			b := hop.add(r)
@@ -213,7 +213,7 @@ func fakeRemote(t *testing.T, keeps, lost bool) (*hopLog, http.Handler) {
 		Chat: srv.URL + "/v1", Responses: srv.URL + "/v1", Anthropic: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	return hop, New().Handler()
+	return hop, serverOf(t).Handler()
 }
 
 // A magpie that said it kept the turn but no longer holds it (restarted)
@@ -317,7 +317,7 @@ func TestKeepTurnOnlyFromAMagpie(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}, Responses: up.URL + "/v1", PassHeaders: []string{KeepTurnHeader, KeptTurnHeader}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	// plain clients: the header as a magpie writes it, or another value
 	// from Codex as a magpie's hop carries it on
 	for _, c := range []struct{ ua, keep string }{

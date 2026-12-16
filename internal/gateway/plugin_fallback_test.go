@@ -68,7 +68,7 @@ func TestPluginToldAnotherFollows(t *testing.T) {
 
 	// a group: its first member is told another follows, gives way, and
 	// the last answers untold; the trace says why the first didn't
-	rt := postProto(t, New(), "/v1/chat/completions", `{"model":"group/queue","messages":[{"role":"user","content":"hi"}]}`)
+	rt := postProto(t, serverOf(t), "/v1/chat/completions", `{"model":"group/queue","messages":[{"role":"user","content":"hi"}]}`)
 	sent := take()
 	if len(sent) != 2 || sent[0] != (seen{"/v1/chat/completions", "1"}) || sent[1] != (seen{"/v1/messages", ""}) {
 		t.Fatalf("the vendor saw %+v; want fake-1 told another follows, then fake-claude untold", sent)
@@ -81,7 +81,7 @@ func TestPluginToldAnotherFollows(t *testing.T) {
 	}
 
 	// a model of its own, one account: nobody follows, nothing is said
-	postProto(t, New(), "/v1/chat/completions", `{"model":"`+pid+`/fake-1","messages":[{"role":"user","content":"hi"}]}`)
+	postProto(t, serverOf(t), "/v1/chat/completions", `{"model":"`+pid+`/fake-1","messages":[{"role":"user","content":"hi"}]}`)
 	if sent := take(); len(sent) != 1 || sent[0].fallback != "" {
 		t.Fatalf("a lone model's plugin was told %+v", sent)
 	}

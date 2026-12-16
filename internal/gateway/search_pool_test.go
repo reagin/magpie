@@ -169,7 +169,7 @@ func TestSearchKeysTakeTurnsRoundRobin(t *testing.T) {
 	t.Cleanup(websearch.ForgetKeys)
 	f := newKeyedTavily(t, map[string]int{})
 	setTavily(t, f.URL, "tvly-a,tvly-b,tvly-c", "")
-	s := New()
+	s := serverOf(t)
 	var got []string
 	for range 7 {
 		if _, _, err := s.apiSearch(context.Background(), "latest go"); err != nil {
@@ -209,7 +209,7 @@ func TestSearchKeyRefusedRests(t *testing.T) {
 	t.Cleanup(websearch.ForgetKeys)
 	f := newKeyedTavily(t, map[string]int{"tvly-bad": 401})
 	setTavily(t, f.URL, "tvly-bad,tvly-b,tvly-c", "")
-	s := New()
+	s := serverOf(t)
 	if _, _, err := s.apiSearch(context.Background(), "q"); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestSearchQuotas(t *testing.T) {
 		t.Errorf("a 401 is unknown: %+v", q)
 	}
 	// the used-up key is asked last
-	s := New()
+	s := serverOf(t)
 	for range 4 {
 		s.apiSearch(context.Background(), "q")
 	}
@@ -376,7 +376,7 @@ func TestSearchKeyNeverInFull(t *testing.T) {
 	k1, k2 := "tvly-dev-SECRETone00000000aaaa", "tvly-dev-SECRETtwo00000000bbbb"
 	f := newKeyedTavily(t, map[string]int{k1: 401, k2: 401})
 	a := setTavily(t, f.URL, k1+","+k2, "")
-	s := New()
+	s := serverOf(t)
 	_, _, err := s.apiSearch(context.Background(), "q")
 	if err == nil {
 		t.Fatal("both keys refused, and no error")

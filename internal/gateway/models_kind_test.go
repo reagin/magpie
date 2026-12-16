@@ -18,7 +18,7 @@ import (
 func TestModelsListMediaOnlyWhenAsked(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	const image, video = "grok/grok-imagine-image", "grok/grok-imagine-video"
 	get := func(path string, header map[string]string) (int, string) {
 		r := httptest.NewRequest("GET", path, nil)
@@ -118,7 +118,7 @@ const cherryUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/53
 func TestModelsListMediaForCherryStudio(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	type row struct {
 		ID, Kind  string
 		Endpoints []string `json:"supported_endpoint_types"`

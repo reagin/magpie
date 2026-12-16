@@ -35,7 +35,7 @@ func TestCORSOrigins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	// from this computer, as a browser on it calls 127.0.0.1:3425
 	do := func(method, path, origin, key string, hdr map[string]string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -146,7 +146,7 @@ func TestCORSKeyThroughTheServer(t *testing.T) {
 	if err := sessionsgateway.SetRecording(true, false); err != nil {
 		t.Fatal(err)
 	}
-	srv := lanGuard(New().Handler())
+	srv := lanGuard(serverOf(t).Handler())
 	for _, key := range []string{secret, ""} {
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(chatReq))
 		r.RemoteAddr = "127.0.0.1:50123"
@@ -203,7 +203,7 @@ func TestForeignPagesRefused(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	type call struct{ method, path, body string }
 	msg := `{"model":"plan/m1","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`
 	do := func(c call, origin, host, remote, key string) *httptest.ResponseRecorder {
@@ -346,7 +346,7 @@ func TestOpaqueOriginNeedsAKey(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+key)
 		}
 		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
+		lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 		return w
 	}
 	for _, p := range []struct{ method, path string }{
@@ -440,7 +440,7 @@ func TestLocalhostSubdomainNeedsAKey(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+key)
 		}
 		w := httptest.NewRecorder()
-		lanGuard(New().Handler()).ServeHTTP(w, r)
+		lanGuard(serverOf(t).Handler()).ServeHTTP(w, r)
 		return w
 	}
 	routes := []struct{ method, path string }{
@@ -540,7 +540,7 @@ func TestCORSExtensionOrigin(t *testing.T) {
 	const ext = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
 	const other = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba"
 	const fox = "moz-extension://e0b5d7c7-c079-484b-8825-44d261383cb6"
-	srv := lanGuard(New().Handler())
+	srv := lanGuard(serverOf(t).Handler())
 	do := func(method, origin, key string) *httptest.ResponseRecorder {
 		t.Helper()
 		var body io.Reader
@@ -634,7 +634,7 @@ func TestCORSPreflightFromLAN(t *testing.T) {
 	if err := settings.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	srv := lanGuard(New().Handler())
+	srv := lanGuard(serverOf(t).Handler())
 	do := func(remote, host, method, origin, key string, hdr map[string]string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "/v1/models", nil)
@@ -792,7 +792,7 @@ func TestCORSObsidian(t *testing.T) {
 		t.Fatal(err)
 	}
 	const obsidian = "app://obsidian.md"
-	srv := lanGuard(New().Handler())
+	srv := lanGuard(serverOf(t).Handler())
 	do := func(remote, method, path, origin string) *httptest.ResponseRecorder {
 		t.Helper()
 		var body io.Reader

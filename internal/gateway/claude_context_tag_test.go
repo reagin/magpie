@@ -60,7 +60,7 @@ done
 	runsEndWithTest(t, dir)
 	logs := runLog(t)
 
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(msgs []string) []struct{ Type, Text string } {
@@ -211,7 +211,7 @@ done
 	runsEndWithTest(t, dir)
 	logs := runLog(t)
 
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	p := provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "u"}}
 	ask := func(msgs []string) string {

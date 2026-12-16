@@ -45,7 +45,7 @@ func TestCodexReviewSpentFollowsTheGroup(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"codex/gpt-5.5", "a/m"}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if rec := reviewOn(s, oneAccountTurn, false); rec.Code != 200 || !strings.Contains(rec.Body.String(), "from the group") {
 				t.Fatalf("turn: %d %q", rec.Code, rec.Body.String())
 			}
@@ -75,7 +75,7 @@ func TestCodexReviewSpentFollowsMagpieModel(t *testing.T) {
 			spentAccount(t, b, false)
 			a := &scripted{replies: []reply{{200, "", chatSSEReply("from magpie's model")}}}
 			scriptedOn(t, "a", provider.Chat, a)
-			s := New()
+			s := serverOf(t)
 			if rec := reviewOn(s, `{"model":"a/m","stream":true,"input":"ping"}`, false); rec.Code != 200 || b.n.Load() != 0 {
 				t.Fatalf("turn: %d %q, ChatGPT asked %d", rec.Code, rec.Body.String(), b.n.Load())
 			}
@@ -95,7 +95,7 @@ func TestCodexReviewSpentNowhereElseRelayed(t *testing.T) {
 	spentAccount(t, b, false)
 	a := &scripted{replies: []reply{{200, "", chatSSEReply("never")}}}
 	scriptedOn(t, "a", provider.Chat, a)
-	rec := reviewOn(New(), reviewTurn, true)
+	rec := reviewOn(serverOf(t), reviewTurn, true)
 	if rec.Code != 429 || !strings.Contains(rec.Body.String(), "usage_limit_reached") || b.n.Load() != 1 || a.n != 0 {
 		t.Fatalf("%d %q, ChatGPT asked %d, a %d", rec.Code, rec.Body.String(), b.n.Load(), a.n)
 	}
@@ -115,7 +115,7 @@ func TestCodexHeldTurnFollowsTheGroup(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"codex/gpt-5.5", "a/m"}}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			for i, body := range []string{oneAccountTurn, oneAccountTurn, reviewTurn} {
 				rec := reviewOn(s, body, body == reviewTurn)
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), "from the group") {

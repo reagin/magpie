@@ -181,7 +181,7 @@ func TestImagesRedacted(t *testing.T) {
 				t.Fatal(err)
 			}
 			mediaRedactionOn(t)
-			s := New()
+			s := serverOf(t)
 			sent := make(chan mediaSent, 1)
 			s.client = mediaEchoClient(t, sent, false)
 			field := ""
@@ -229,7 +229,7 @@ func TestVideosRedacted(t *testing.T) {
 					}
 				}
 				mediaRedactionOn(t)
-				s := New()
+				s := serverOf(t)
 				sent := make(chan mediaSent, 1)
 				s.client = mediaEchoClient(t, sent, false)
 				if !remote {
@@ -340,7 +340,7 @@ func TestGrokVideoPollRedacted(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
 	mediaRedactionOn(t)
-	s := New()
+	s := serverOf(t)
 	ct, body, _ := mediaInput(t, "grok/grok-imagine-video", "", false)
 	code, obj, raw, _ := request(t, s, "POST", "/v1/videos", ct, body)
 	if code != 200 || obj["prompt"] != mediaPrompt {
@@ -378,7 +378,7 @@ func TestRemoteVideoPollRedacted(t *testing.T) {
 		t.Fatal(err)
 	}
 	mediaRedactionOn(t)
-	s := New()
+	s := serverOf(t)
 	prompt := ""
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		if r.Method == http.MethodPost {

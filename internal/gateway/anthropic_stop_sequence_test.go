@@ -33,7 +33,7 @@ func stopSequenceAttempt(t *testing.T, from provider.Protocol, body, upstream st
 	p := provider.PluginForTest("bedrock-profile", "bedrock-profile")
 	p.Name, p.Anthropic, p.Models = "Bedrock profile", "https://stop-sequence.invalid", []string{"claude-opus-4.8"}
 	p.Account.Stream = true
-	s := New()
+	s := serverOf(t)
 	calls := 0
 	s.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++

@@ -103,7 +103,7 @@ func TestPluginProvider(t *testing.T) {
 		}
 	}
 
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct{ model, text, path string }{
 		{"fakeco/fake-1", "hi from chat", "/v1/chat/completions"},
 		{"fakeco/fake-claude", "hi from claude", "/v1/messages"},

@@ -138,7 +138,7 @@ func TestClaudeSilentTurnFails(t *testing.T) {
 							claude.TUIHelper = helper
 							t.Cleanup(func() { claude.TUIHelper = "" })
 						}
-						s := New()
+						s := serverOf(t)
 						t.Cleanup(s.subscription.abortAll)
 						send := func(n int) (int, string) {
 							type answer struct {

@@ -70,7 +70,7 @@ func TestHubMCPToolsOnDemand(t *testing.T) {
 			}()},
 		}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 
 	say := initInstructions(t, hubPost(h, "opencode", here, hubInit).Body.String())
 	if !strings.Contains(say, "on demand") || !strings.Contains(say, "create_issue") {
@@ -145,7 +145,7 @@ func TestHubMCPToolsWhole(t *testing.T) {
 		"gemini": manyHubTools(mcpserver.HubOnDemandOver), "opencode": many,
 	}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, a := range []string{"claude", "claude@wsl:Ubuntu", "claude-desktop", "codex", "pi", "droid", "droid@wsl:Ubuntu", "omp", "agy", "antigravity", "gemini"} {
 		if got := listedNames(t, readMCP(t, hubPost(h, a, here, toolsList))); len(got) != len(f.tools[a])+1 || got[len(got)-1] != mcpserver.HubCodeTool {
 			t.Fatalf("%s listed %v", a, got)
@@ -220,7 +220,7 @@ func imageAndNotes(agent string, n int) *fakeHub {
 func TestHubFindToolsSaysWhatIsBehind(t *testing.T) {
 	fresh(t)
 	withHub(t, imageAndNotes("opencode", mcpserver.HubOnDemandOver+2))
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	specs := listedSpecs(t, hubPost(h, "opencode", here, toolsList).Body.String())
 	find, ok := specs[mcpserver.HubFindTool]
 	if !ok || len(specs) != 3 {
@@ -269,7 +269,7 @@ func TestHubProfileSearchesAsItsAgent(t *testing.T) {
 		tools[id] = manyHubTools(n)
 	}
 	withHub(t, &fakeHub{on: true, tools: tools})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, id := range ids {
 		if mcpserver.HubOnDemand(id, n, false) {
 			t.Errorf("%s given its %d tools on demand", id, n)
@@ -302,7 +302,7 @@ func TestHubMCPOtherAppsAskForToolsOnDemand(t *testing.T) {
 		{Name: "github", Known: true, Tools: []mcpserver.HubToolNote{{Name: "create_issue", About: "Opens a new issue"}}}, fs,
 	}}}
 	withHub(t, f)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	asked := mcpserver.HubAll + "?" + mcpserver.HubOnDemandQuery
 
 	if got := listedNames(t, readMCP(t, hubPostAt(h, asked, here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, mcpserver.HubCodeTool}) {
@@ -362,7 +362,7 @@ func TestHubOnDemandKeepsAlwaysLoaded(t *testing.T) {
 	}
 	tools = append(tools, mcpserver.HubTool{Server: "pages", Tool: "publish", Spec: pub})
 	withHub(t, &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{"opencode": tools}})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	body := hubPost(h, "opencode", here, toolsList).Body.String()
 	want := mcpserver.HubToolName("pages", "publish")
 	if got := listedNames(t, readMCP(t, hubPost(h, "opencode", here, toolsList))); !slices.Equal(got, []string{mcpserver.HubFindTool, mcpserver.HubCallTool, want, mcpserver.HubCodeTool}) {

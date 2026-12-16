@@ -26,7 +26,7 @@ func TestFastTierWordReachesCodex(t *testing.T) {
 	d := daybreak(t)
 	to, _ := url.Parse(provider.CodexBase)
 	provider.CodexBase = "https://chatgpt.com/backend-api/codex"
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		r.URL.Scheme, r.URL.Host = to.Scheme, to.Host
 		return http.DefaultTransport.RoundTrip(r)
@@ -119,7 +119,7 @@ func TestCodexBackendDropsUnsupportedServiceTier(t *testing.T) {
 	provider.CodexBase, codex.APIBase = chatgpt.URL, apiSrv.URL
 	t.Cleanup(func() { provider.CodexBase, codex.APIBase = origBase, origAPI })
 
-	s := New()
+	s := serverOf(t)
 	send := func(path, auth, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		rec := httptest.NewRecorder()

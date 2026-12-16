@@ -231,7 +231,7 @@ func TestGeminiThoughtsThroughLocalProxy(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func() string {
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"ai-studio/gemini-3.8-flash","max_tokens":32000,"stream":true,
@@ -424,7 +424,7 @@ func TestGeminiThinkingOffAtItsLowest(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			ask := func(thinking string) string {
 				code, out := askGemini(s, "gemini-3.8-flash", thinking)
 				if code != 200 || !strings.Contains(out, "你好！") {
@@ -483,7 +483,7 @@ func TestGeminiThoughtsMarkedInExtraContent(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"vertex-proxy/gemini-3.8-flash","max_tokens":32000,"stream":true,
 		"thinking":{"type":"adaptive"},"output_config":{"effort":"high"},"messages":[{"role":"user","content":"你好"}]}`))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -624,7 +624,7 @@ func TestGeminiMinimalRefusedTwiceAtOnce(t *testing.T) {
 		}
 		return ""
 	})
-	s := New()
+	s := serverOf(t)
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
@@ -664,7 +664,7 @@ func TestPassthroughGeminiMinimalRefused(t *testing.T) {
 		}
 		return ""
 	})
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		model, effort string // effort "" is Claude Code turning reasoning off
 		want          []string
@@ -777,7 +777,7 @@ func TestGeminiGoogleFieldRefusedOnLocalRouter(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	askCodex := func(model string) (int, string) {
 		return postTo(t, s, "/v1/responses", `{"model":"home-c/`+model+`","stream":true,"reasoning":{"effort":"xhigh","summary":"auto"},"input":[{"role":"user","content":"hi"}]}`)
 	}
@@ -884,7 +884,7 @@ func TestAIStudioGemini4XHigh(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(model, effort string) (int, []string) {
 		mu.Lock()
 		levels = nil

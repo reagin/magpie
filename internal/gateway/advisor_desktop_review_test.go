@@ -110,7 +110,7 @@ func TestAdvisorAutoStandInKeepsTheOriginalCaller(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+tc.key)
 			r.Header.Set("User-Agent", "claude-cli/2.1.321 (external, cli)")
 			rec := httptest.NewRecorder()
-			lanGuard(New().Handler()).ServeHTTP(rec, r)
+			lanGuard(serverOf(t).Handler()).ServeHTTP(rec, r)
 			result := ""
 			for _, block := range gjson.Get(rec.Body.String(), "content").Array() {
 				if block.Get("type").String() == "advisor_tool_result" {
@@ -179,7 +179,7 @@ func TestAdvisorDesktopTierRespectsCallerAndExplicitModels(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+tc.key)
 			req.Header.Set("User-Agent", tc.ua)
 			rec := httptest.NewRecorder()
-			lanGuard(New().Handler()).ServeHTTP(rec, req)
+			lanGuard(serverOf(t).Handler()).ServeHTTP(rec, req)
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body.String())
 			}
@@ -258,7 +258,7 @@ func TestAdvisorDesktopTierPickSuffixes(t *testing.T) {
 				r.Header.Set("Authorization", "Bearer "+secret)
 				r.Header.Set("User-Agent", "claude-cli/2.1.321 (external, claude-desktop)")
 				rec := httptest.NewRecorder()
-				lanGuard(New().Handler()).ServeHTTP(rec, r)
+				lanGuard(serverOf(t).Handler()).ServeHTTP(rec, r)
 				result := ""
 				for _, block := range gjson.Get(rec.Body.String(), "content").Array() {
 					if block.Get("type").String() == "advisor_tool_result" {
@@ -313,7 +313,7 @@ func TestAdvisorDesktopTierAndStandInRespectKeyModels(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+secret)
 			r.Header.Set("User-Agent", "claude-cli/2.1.321 (external, claude-desktop)")
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, r)
+			serverOf(t).Handler().ServeHTTP(rec, r)
 			result := ""
 			for _, block := range gjson.Get(rec.Body.String(), "content").Array() {
 				if block.Get("type").String() == "advisor_tool_result" {

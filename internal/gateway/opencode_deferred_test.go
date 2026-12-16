@@ -30,7 +30,7 @@ func TestOpenCodeDeepSeekInlineTools(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	var mu sync.Mutex
 	var sent []string
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {

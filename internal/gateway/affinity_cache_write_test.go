@@ -86,7 +86,7 @@ func TestAffinityKeepsACacheJustWritten(t *testing.T) {
 		if err := provider.Save(p); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		if code, body := postAs(t, s, "s1", first); code != 200 {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}
@@ -141,7 +141,7 @@ func TestAffinityKeepsAnHourCachePastFiveMinutes(t *testing.T) {
 		if err := provider.Save(p); err != nil {
 			t.Fatal(err)
 		}
-		s := New()
+		s := serverOf(t)
 		if code, body := postAs(t, s, "s1", first); code != 200 {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}

@@ -103,7 +103,7 @@ func TestLedgerKeepsUpParts(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, system, tool, image, _ := upPartsBody("a/m")
-	s := New()
+	s := serverOf(t)
 	if code, reply := postAs(t, s, "", body); code != 200 {
 		t.Fatalf("%d %s", code, reply)
 	}

@@ -82,7 +82,7 @@ func TestCindyGroupsKeepTheirIDsUnderOnly(t *testing.T) {
 		rec := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`))
 		r.Header.Set("Authorization", "Bearer "+TokenFor("cindy"))
-		New().Handler().ServeHTTP(rec, r)
+		serverOf(t).Handler().ServeHTTP(rec, r)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", model, rec.Code, rec.Body.String())
 		}

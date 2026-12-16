@@ -61,7 +61,7 @@ func TestKeyOutOfCreditRestsLongerEachTime(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)
-			s := New()
+			s := serverOf(t)
 			key := candidate{p: provider.Provider{ID: "openai", Key: "sk-x"}, model: "gpt-x", rest: "openai#k"}
 			id := key.restKey()
 			refuse := func() Rest { return s.restAfter(key, tc.status, http.Header{}, []byte(tc.body)) }
@@ -149,7 +149,7 @@ func TestKeyCreditSoonDoesNotClimb(t *testing.T) {
 func TestCreditLadderIsKeysOnly(t *testing.T) {
 	near := func(d, want time.Duration) bool { return restNear(d, want, time.Minute) }
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	other := candidate{p: provider.Provider{ID: "claude", Account: &provider.Account{Agent: "claude", User: "me@example.com"}}, model: "claude-x", rest: "claude@me@example.com"}
 	for range 3 {
 		if r := s.restAfter(other, http.StatusPaymentRequired, http.Header{}, nil); r.Failures != 0 || !near(time.Until(r.Until), creditRest) {
@@ -187,7 +187,7 @@ func TestAnthropicKeyNoCreditRestSaysWhere(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)
-			s := New()
+			s := serverOf(t)
 			key := candidate{p: provider.Provider{ID: tc.name, Anthropic: tc.base, Key: "sk-ant-api03-x"}, model: "claude-sonnet-4-5", rest: tc.name + "#k"}
 			r := s.restAfter(key, http.StatusBadRequest, http.Header{}, []byte(anthropicTooLow))
 			if r.Why != failCredit {

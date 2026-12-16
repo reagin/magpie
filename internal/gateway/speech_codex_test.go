@@ -102,7 +102,7 @@ func TestCodexDictationNative(t *testing.T) {
 		}
 		io.WriteString(w, `{"text":"你好。","asset_pointer":"opaque"}`)
 	})
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct{ format, mime, response, ctype string }{
 		{"", "audio/webm; codecs=opus", `{"text":"你好。"}`, "application/json"},
 		{"text", "application/octet-stream", "你好。", "text/plain; charset=utf-8"},
@@ -125,7 +125,7 @@ func TestCodexDictationDiscovery(t *testing.T) {
 		}
 		io.WriteString(w, `{"text":""}`)
 	})
-	s := New()
+	s := serverOf(t)
 	const model = "codex/codex-transcribe"
 	if first := FirstServing(catalog.ServesTranscription); first != model {
 		t.Errorf("automatic transcription = %q", first)
@@ -208,7 +208,7 @@ func TestCodexDictationAccountFailover(t *testing.T) {
 		}
 	}
 	body, ctype := nativeAudioForm(t, "clip.wav", "application/octet-stream", []byte("sample"), "model", "codex/codex-transcribe")
-	if code, _, out := postAudio(t, New(), "/v1/audio/transcriptions", ctype, body); code != 200 || out != `{"text":"spare"}` {
+	if code, _, out := postAudio(t, serverOf(t), "/v1/audio/transcriptions", ctype, body); code != 200 || out != `{"text":"spare"}` {
 		t.Errorf("account failover = %d %s", code, out)
 	}
 	mu.Lock()
@@ -224,7 +224,7 @@ func TestCodexDictationRefusesUnsupportedRequests(t *testing.T) {
 		t.Errorf("invalid dictation reached %s", r.URL.Path)
 		http.NotFound(w, r)
 	})
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct{ operation, name, mime, format, want string }{
 		{"translations", "clip.wav", "audio/wav", "", "no translation"},
 		{"transcriptions", "clip.wav", "audio/wav", "srt", "response_format"},

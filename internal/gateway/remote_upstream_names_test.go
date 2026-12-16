@@ -35,7 +35,7 @@ func listFor(t *testing.T, asMagpie bool) map[string]listed {
 	if asMagpie {
 		req.Header.Set(provider.DrawersHeader, "1")
 	}
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	var out struct{ Data []listed }
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)

@@ -43,7 +43,7 @@ func TestPluginInFrontOfMistralIsMistral(t *testing.T) {
 		io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":null}]}`+"\n\n")
 		io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ask := func(path, body string) (int, string) {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer magpie")
@@ -107,7 +107,7 @@ func TestPluginOnAnUnknownAPIIsNoVendor(t *testing.T) {
 		{"role":"user","content":"And 97?"}]}`))
 	req.Header.Set("Authorization", "Bearer magpie")
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

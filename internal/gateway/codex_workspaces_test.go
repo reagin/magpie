@@ -143,7 +143,7 @@ func TestCodexTeamSeatsOfOneEmailWeighedApart(t *testing.T) {
 		t.Fatalf("candidates: %v", names)
 	}
 
-	srv := New()
+	srv := serverOf(t)
 	if code, body := resetPost(t, srv); code != 200 || !strings.Contains(body, "pong") {
 		t.Fatalf("turn: %d %s", code, body)
 	}

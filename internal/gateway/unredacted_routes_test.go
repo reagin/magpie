@@ -106,7 +106,7 @@ func TestUnredactedProviderMakesVideosWhole(t *testing.T) {
 				t.Fatalf("saved %+v", p)
 			}
 			maskWordOn(t)
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			code, _, raw := asKey(t, h, "", "POST", "/v1/videos", `{"model":"studio/vid-1","prompt":"the `+unmaskWord+` logo","negative_prompt":"`+unmaskWord+`"}`)
 			if code != 200 {
 				t.Fatalf("%d %s", code, raw)
@@ -139,7 +139,7 @@ func TestUnredactedProviderArkNativeWhole(t *testing.T) {
 				t.Fatal(err)
 			}
 			maskWordOn(t)
-			rec := arkNativeAsk(t, arkNativeMux(New()), access.Identity{KeyID: "desk", KeyName: "Desk"}, "POST", NativePath+"ark/images/generations", `{"model":"doubao-seedream-4-5-251128","prompt":"the `+unmaskWord+` logo"}`)
+			rec := arkNativeAsk(t, arkNativeMux(serverOf(t)), access.Identity{KeyID: "desk", KeyName: "Desk"}, "POST", NativePath+"ark/images/generations", `{"model":"doubao-seedream-4-5-251128","prompt":"the `+unmaskWord+` logo"}`)
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -184,7 +184,7 @@ func TestUnredactedRemoteMagpieMasksOnItsOwnSide(t *testing.T) {
 	if err := provider.Save(*office); err != nil {
 		t.Fatal(err)
 	}
-	code, reply := postAs(t, New(), "", maskOnceBody)
+	code, reply := postAs(t, serverOf(t), "", maskOnceBody)
 	if code != 200 || !strings.Contains(reply, "done") {
 		t.Fatalf("%d %s", code, reply)
 	}

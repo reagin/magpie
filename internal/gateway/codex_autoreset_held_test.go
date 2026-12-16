@@ -38,7 +38,7 @@ func TestCodexAutoResetAccountWithNoResetHeld(t *testing.T) {
 				} else if err := providercodex.SetResetWait(72); err != nil {
 					t.Fatal(err)
 				}
-				srv := New()
+				srv := serverOf(t)
 				for i := range 4 {
 					rec := httptest.NewRecorder()
 					req := httptest.NewRequest("POST", door[0], strings.NewReader(door[1]))
@@ -77,7 +77,7 @@ func TestCodexHeldAccountSpendsItsResetFirst(t *testing.T) {
 		t.Run(dn, func(t *testing.T) {
 			codexSignedIn(t)
 			b := newResetBackend(t, "acct-1")
-			srv := New()
+			srv := serverOf(t)
 			post := func() (int, string) {
 				rec := httptest.NewRecorder()
 				srv.Handler().ServeHTTP(rec, httptest.NewRequest("POST", door[0], strings.NewReader(door[1])))

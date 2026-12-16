@@ -47,7 +47,7 @@ func TestSystemOneMasked(t *testing.T) {
 			if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 				t.Fatal(err)
 			}
-			code, out := sendTo(New(), tc.path, tc.body)
+			code, out := sendTo(serverOf(t), tc.path, tc.body)
 			if code != 200 {
 				t.Fatalf("%d %s", code, out)
 			}

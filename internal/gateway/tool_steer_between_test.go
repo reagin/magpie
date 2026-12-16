@@ -150,7 +150,7 @@ func TestSystemMessageBetweenCallAndResult(t *testing.T) {
 			body := `{"model":"deepseek/deepseek-flash","max_tokens":32,"thinking":{"type":"adaptive"},"output_config":{"effort":"max"},"messages":[{"role":"user","content":"list the files"},` +
 				steerAsst + `,` + between + `,` + steerResult + `,{"role":"user","content":"go on"}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
@@ -316,7 +316,7 @@ func TestSystemMessageBetweenCallAndResultOnResponses(t *testing.T) {
 				`{"role":"user","content":[{"type":"tool_result","tool_use_id":"call_a","content":"ok"}]},` +
 				`{"role":"user","content":"go on"}]}`
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 			if rec.Code != 200 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}

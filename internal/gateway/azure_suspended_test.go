@@ -106,7 +106,7 @@ func TestAzureKeyThatAnsweredRestsSuspendedTillItAnswers(t *testing.T) {
 		}
 		servedBy(provider.Chat, "gpt-sol")(w, r)
 	})
-	s := New()
+	s := serverOf(t)
 	steps, was := restProbeSteps, listForProbe
 	restProbeSteps = []time.Duration{20 * time.Millisecond, 40 * time.Millisecond}
 	listForProbe = func(ctx context.Context, p provider.Provider) error { _, err := p.List(ctx); return err }
@@ -167,7 +167,7 @@ func TestAzureKeyNeverAnsweredIsABadKey(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 		io.WriteString(w, azureDenied)
 	})
-	s := New()
+	s := serverOf(t)
 	askSol(t, s)
 	rs := restsUnder("az")
 	if len(rs) != 1 {

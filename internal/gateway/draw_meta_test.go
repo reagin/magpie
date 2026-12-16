@@ -67,7 +67,7 @@ func TestMetaModelAPIImages(t *testing.T) {
 	})
 
 	t.Run("generations use the images endpoint", func(t *testing.T) {
-		code, a, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"meta/muse-image-1.0","prompt":"a magpie","n":2,"size":"1536x1024","output_format":"png"}`)
+		code, a, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"meta/muse-image-1.0","prompt":"a magpie","n":2,"size":"1536x1024","output_format":"png"}`)
 		if code != http.StatusOK || len(a.Data) != 1 || a.Data[0].B64 != b64 || a.Usage.Input != 7 || a.Usage.Output != 3 {
 			t.Fatalf("Meta image generation: %d %s", code, raw)
 		}

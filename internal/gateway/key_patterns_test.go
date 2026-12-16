@@ -63,7 +63,7 @@ func TestGatewayKeyModelPatternHoldsEveryRoute(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"re:^m1$"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ids := keyListedIDs(t, h, secrets[0], "/v1/models")
 	if !slices.Contains(ids, "plan/m1") || slices.Contains(ids, "spare/m2") || slices.Contains(ids, "group/both") {
 		t.Fatalf("lists %v", ids)
@@ -135,7 +135,7 @@ func TestGatewayKeyAliasRenamesAModel(t *testing.T) {
 	if _, err := access.Update("aliases-key", access.Change{Key: keys[0].ID, Aliases: map[string]string{"gpt-4": "plan/m1"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	ids := keyListedIDs(t, h, secrets[0], "/v1/models")
 	if !slices.Contains(ids, "gpt-4") || slices.Contains(ids, "plan/m1") {
 		t.Fatalf("lists %v", ids)

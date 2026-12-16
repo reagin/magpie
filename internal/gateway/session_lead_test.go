@@ -26,7 +26,7 @@ func TestSessionSideCallGoesWithItsMainAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes.Forget("sl")
-	s := New()
+	s := serverOf(t)
 	post := func(session, model, msgs string) string {
 		t.Helper()
 		n := len(up.tried)

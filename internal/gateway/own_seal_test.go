@@ -37,7 +37,7 @@ func TestOwnSealsGoBackToTheirAccount(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				s := New()
+				s := serverOf(t)
 				ask := func(want string, items ...string) {
 					t.Helper()
 					if code, body := askThread(s, on.path, on.model, "acct-1", items...); code != 200 || !strings.Contains(body, "from "+want) {
@@ -173,7 +173,7 @@ func TestOwnCarriedReasoningGoesBackToItsAccount(t *testing.T) {
 			was := provider.CodexBase
 			provider.CodexBase = upSrv.URL + "/backend-api/codex"
 			t.Cleanup(func() { provider.CodexBase = was })
-			s := New()
+			s := serverOf(t)
 
 			msgs := []map[string]any{{"role": "system", "content": "You are Hermes Agent."}}
 			ask := func() string {

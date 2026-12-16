@@ -62,7 +62,7 @@ func TestStatuslineEndpoint(t *testing.T) {
 	if _, err := access.Update("limit-key", access.Change{Key: keys[2].ID, Limit: &access.Limit{Period: "day", Tokens: 1_000_000}}); err != nil {
 		t.Fatal(err)
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(method, target, from, secret, body string) (int, string) {
 		t.Helper()
 		r := httptest.NewRequest(method, target, strings.NewReader(body))
@@ -199,7 +199,7 @@ func TestStatuslineHeldKeyScope(t *testing.T) {
 			t.Fatal(c.action, err)
 		}
 	}
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	do := func(target, from, secret string) (int, string) {
 		t.Helper()
 		r := httptest.NewRequest("GET", target, nil)

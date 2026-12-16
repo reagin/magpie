@@ -212,7 +212,7 @@ func TestCodexTurnGoesOverWebSocket(t *testing.T) {
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("X-Codex-Turn-State", "ts-0")
 	req.Header.Set("X-OpenAI-Internal-Codex-Responses-Lite", "true")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 
 	body := rec.Body.String()
 	if rec.Code != 200 || !strings.Contains(body, "pong") || !strings.Contains(body, "event: response.completed\ndata: ") {
@@ -328,7 +328,7 @@ func TestCodexSocketErrorIsItsStatus(t *testing.T) {
 	// the reply the backend's transport hands on is that status
 	req, _ := http.NewRequest("POST", provider.CodexBase+"/responses", strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	req.Header.Set("chatgpt-account-id", "acct-1")
-	res, err := New().client.Do(req)
+	res, err := serverOf(t).client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestCodexSocketClosedEarlyIsCut(t *testing.T) {
 		return wholeReply(socketTurn{})[:5]
 	}}
 	chatgpt(t, f.ServeHTTP)
-	res, err := New().client.Post(provider.CodexBase+"/responses", "application/json",
+	res, err := serverOf(t).client.Post(provider.CodexBase+"/responses", "application/json",
 		strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -371,7 +371,7 @@ func TestCodexSocketOnlyForStreamedTurns(t *testing.T) {
 	socketOn(t)
 	f := &fakeSocketBackend{frames: wholeReply}
 	chatgpt(t, f.ServeHTTP)
-	res, err := New().client.Post(provider.CodexBase+"/responses", "application/json",
+	res, err := serverOf(t).client.Post(provider.CodexBase+"/responses", "application/json",
 		strings.NewReader(`{"model":"gpt-5.5","stream":false,"input":"ping"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -463,7 +463,7 @@ func TestCodexSocketTooBigMidReplyIsCut(t *testing.T) {
 		return wholeReply(socketTurn{})[:5]
 	}, closeWith: websocket.StatusMessageTooBig}
 	chatgpt(t, f.ServeHTTP)
-	res, err := New().client.Post(provider.CodexBase+"/responses", "application/json",
+	res, err := serverOf(t).client.Post(provider.CodexBase+"/responses", "application/json",
 		strings.NewReader(`{"model":"gpt-5.5","stream":true,"input":"ping"}`))
 	if err != nil {
 		t.Fatal(err)

@@ -61,7 +61,7 @@ func TestClaudeAccountOffMovesToNextAccount(t *testing.T) {
 		for i, ask := range asks {
 			t.Run(name+"/"+ask.path+map[bool]string{true: "/stream", false: "/whole"}[strings.Contains(ask.body, `"stream":true`)], func(t *testing.T) {
 				log := claudeSubscriptionFirstSays(t, first)
-				s := New()
+				s := serverOf(t)
 				code, body := sendTo(s, ask.path, ask.body)
 				b, _ := os.ReadFile(log)
 				if runs := strings.Join(strings.Fields(string(b)), ","); code != 200 || !strings.Contains(body, "pong") || runs != "own,tok-spare" {
@@ -156,7 +156,7 @@ func TestClaudeOrgDisabledGroupMovesOn(t *testing.T) {
 				if err := provider.SaveGroup(provider.Group{Name: "g", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 					t.Fatal(err)
 				}
-				s := New()
+				s := serverOf(t)
 				code, body := sendTo(s, ask.path, ask.body)
 				if code != 200 || !strings.Contains(body, "from b") || strings.Join(asked, ",") != "a,b" {
 					t.Fatalf("status %d: %.400s (asked %v)", code, body, asked)

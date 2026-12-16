@@ -100,7 +100,7 @@ func TestDroppedKeepAliveIsAskedAgainAtOnce(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "a", Name: "A", Key: "k", Models: []string{"m"}, Responses: "http://" + up.ln.Addr().String() + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)
 	ask := func() {

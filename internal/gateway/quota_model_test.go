@@ -56,7 +56,7 @@ func TestQuotaModelKeptOnTheRoute(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			setup(t, c.proto, &fake{ctype: c.ctype, reply: c.reply})
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
 			if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {

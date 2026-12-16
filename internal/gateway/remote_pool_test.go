@@ -138,7 +138,7 @@ func pool(t *testing.T, routing string) []string {
 	if !ok {
 		t.Fatal("no group pool")
 	}
-	cs, _ := New().planGroup(g.Live(), ms, provider.Anthropic)
+	cs, _ := serverOf(t).planGroup(g.Live(), ms, provider.Anthropic)
 	var out []string
 	for _, c := range cs {
 		who := c.p.ID
@@ -231,7 +231,7 @@ func TestRemoteMagpiePoolKeepsTheConversation(t *testing.T) {
 	rc := newRemoteClaude(t, 30, 20*time.Hour)
 	localWeeks(t, map[string][2]float64{"a@example.com": {30, 100}, "b@example.com": {30, 60}})
 	pool(t, "")
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.subscription.abortAll)
 	if out := poolAsk(t, s, "s1"); !strings.Contains(out, "from remote") {
 		t.Fatalf("first turn: %s", out)

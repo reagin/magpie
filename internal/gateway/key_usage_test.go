@@ -56,7 +56,7 @@ func TestUsageNamesTheKeyThatAnswered(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			if code, reply := sendTo(s, path, body); code != 200 || !strings.Contains(reply, "ok") {
 				t.Fatalf("reply: %d %s", code, reply)
 			}

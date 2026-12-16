@@ -34,7 +34,7 @@ func TestOverloadRestsNoAccount(t *testing.T) {
 		w.WriteHeader(529)
 		io.WriteString(w, chatgptOverloaded)
 	}, "acct-2")
-	s := New()
+	s := serverOf(t)
 	// every request of the spell: the first two accounts overloaded, the
 	// third answers
 	rested := 0
@@ -78,7 +78,7 @@ func TestOverloadRestsNoAccount(t *testing.T) {
 // on it.
 func TestOverloadRestClimbsOnItsOwnLadder(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	c := candidate{p: provider.Provider{ID: "codex", Account: &provider.Account{Agent: "codex", User: "me@example.com"}}, model: "gpt-6-sol", rest: "codex@me@example.com"}
 	over := func() {
 		restingUntil.Lock()

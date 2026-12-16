@@ -139,7 +139,7 @@ func TestVideoReachesEveryAPI(t *testing.T) {
 	saveVideoProvider(t, provider.Provider{ID: "chat", Name: "Chat", Chat: chatUp.URL + "/v1", Key: "k", Models: []string{"v", "t", "u"}}, chatUp.URL+"/v1")
 	resp, respUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "resp", Name: "Resp", Responses: respUp.URL + "/v1", Key: "k", Models: []string{"v", "t", "u"}}, respUp.URL+"/v1")
-	s := New()
+	s := serverOf(t)
 
 	url := "data:video/mp4;base64," + videoData
 	for name, body := range map[string]string{
@@ -201,7 +201,7 @@ func TestVideoForAModelThatTakesNone(t *testing.T) {
 	saveVideoProvider(t, provider.Provider{ID: "anth", Name: "Anth", Anthropic: anthUp.URL, Key: "k", Models: []string{"v", "t", "u"}}, anthUp.URL)
 	chat, chatUp := videoUp(t)
 	saveVideoProvider(t, provider.Provider{ID: "chat", Name: "Chat", Chat: chatUp.URL + "/v1", Key: "k", Models: []string{"v", "t", "u"}}, chatUp.URL+"/v1")
-	s := New()
+	s := serverOf(t)
 
 	for _, path := range []string{"/v1/messages", "/v1/chat/completions"} {
 		body := strings.Replace(reporterVideoBody, `"m1"`, `"anth/t"`, 1)
@@ -247,7 +247,7 @@ func TestGroupVideoGoesToMembersThatTakeIt(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Blind", Members: []string{"anth/t"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models", nil))

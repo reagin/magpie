@@ -101,7 +101,7 @@ func TestQuietWholeReplyStreamed(t *testing.T) {
 				provider.Responses: {"/v1/responses", `{"model":"G","stream":true,"input":"weather in Paris?",` + tools[provider.Responses] + `}`},
 				provider.Anthropic: {"/v1/messages", `{"model":"G","stream":true,"max_tokens":100,"messages":[{"role":"user","content":"weather in Paris?"}],` + tools[provider.Anthropic] + `}`},
 			}[c.proto]
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(gw.Close)
 			resp, err := http.Post(gw.URL+ask.path, "application/json", strings.NewReader(ask.body))
 			if err != nil {
@@ -194,7 +194,7 @@ func TestQuietNotAReplyLastFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	refusalGroup(t, "a/gpt-test", "b/gpt-test")
-	s := New()
+	s := serverOf(t)
 	code, body, _ := askChat(t, s, "G", heard)
 	if code != 200 || !strings.HasPrefix(body, ": keepalive") || b.n == 0 || strings.Contains(body, "OK: ") {
 		t.Fatalf("%d %q (b %d)", code, body, b.n)

@@ -86,7 +86,7 @@ func easeled(t *testing.T) (*Server, *easel) {
 	if err := catalog.SaveLive("art", up.URL+"/v1", []catalog.Model{{ID: "text"}}); err != nil {
 		t.Fatal(err)
 	}
-	return New(), e
+	return serverOf(t), e
 }
 
 type imagesAnswer struct {
@@ -189,7 +189,7 @@ func TestDrawCappedSaysWhenItIsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	_, _, code, back, err := s.drawOnAccounts(context.Background(), httptest.NewRequest("POST", "/v1/images/generations", nil), *p, "gpt-image-1", imagegen.Drawing{})
 	if code != http.StatusTooManyRequests || err == nil {
 		t.Fatalf("%d %v", code, err)
@@ -325,7 +325,7 @@ func TestOpenRouterImagesAPIDrawsImageModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	var path, requestBody string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		path = r.URL.Path
 		b, _ := io.ReadAll(r.Body)
@@ -392,7 +392,7 @@ func TestOpenRouterImageOnlyModelsDrawAtItsImageAPI(t *testing.T) {
 	}
 	var path string
 	var got map[string]any
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		path = r.URL.Path
 		json.NewDecoder(r.Body).Decode(&got)
@@ -430,7 +430,7 @@ func TestOpenRouterImagesAPIFailureIsReturnedWithoutChatRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var paths []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		paths = append(paths, r.URL.Path)
 		message := `{"error":{"message":"image model is unavailable on the images endpoint"}}`
@@ -540,7 +540,7 @@ func TestCodexAccountDraws(t *testing.T) {
 	if m, ok := drawer(); !ok || m != "codex/gpt-image-2" {
 		t.Fatalf("drawer = %q %v", m, ok)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 || a.Usage.Output != 196 {
 		t.Fatalf("%d %s", code, raw)
@@ -580,7 +580,7 @@ func TestCodexDrawRefused(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = was }()
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
 	if code != 403 || !strings.Contains(raw, "Forbidden") || !strings.Contains(raw, "plan or workspace may not draw") {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -614,7 +614,7 @@ func TestCodexDrawMovesToNextAccount(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = was }()
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"prompt":"a magpie"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
@@ -696,7 +696,7 @@ func TestGrokAccountDraws(t *testing.T) {
 	if m, ok := drawer(); !ok || m != "grok/grok-imagine-image" {
 		t.Fatalf("drawer = %q %v", m, ok)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"grok/grok-imagine-image","prompt":"a magpie","size":"1792x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
@@ -742,7 +742,7 @@ func TestAspectAmong(t *testing.T) {
 func TestGrokDrawsSeveralAndIgnoresWhatItHasNoFieldFor(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json",
 		`{"model":"grok/grok-imagine-image","prompt":"two magpies","n":2,"quality":"high","background":"transparent","output_format":"png","size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 2 {
@@ -762,7 +762,7 @@ func TestGrokDrawsSeveralAndIgnoresWhatItHasNoFieldFor(t *testing.T) {
 func TestGrokVendorFailuresAreSaid(t *testing.T) {
 	grokSignedIn(t)
 	newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		prompt string
 		code   int
@@ -788,7 +788,7 @@ func TestGrokVendorFailuresAreSaid(t *testing.T) {
 func TestGrokDrawsANewerModelByItsBareName(t *testing.T) {
 	grokSignedIn(t)
 	up := newGrokMedia(t)
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"grok-imagine-image-2.0","prompt":"a red apple on a table","n":1,"size":"1024x1024"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
@@ -820,7 +820,7 @@ func TestCodexDrawsANewerModelByItsBareName(t *testing.T) {
 	was := provider.CodexBase
 	provider.CodexBase = up.URL + "/backend-api/codex"
 	defer func() { provider.CodexBase = was }()
-	code, a, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"gpt-image-3","prompt":"a magpie"}`)
+	code, a, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"gpt-image-3","prompt":"a magpie"}`)
 	if code != 200 || len(a.Data) != 1 {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -881,7 +881,7 @@ func TestDrawGoesWhereTheVendorPointsIt(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "agnes", Name: "Agnes", Chat: up.URL + "/v1", Key: "key", Models: []string{"agnes-image-2.5-flash", "seedream-chat-drawer", "image-2.6"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, tc := range []struct {
 		model string
 		want  []string
@@ -925,7 +925,7 @@ func TestDrawForbiddenStaysWhereAsked(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "locked", Name: "Locked", Chat: up.URL + "/v1", Key: "key", Models: []string{"locked-drawer"}}); err != nil {
 		t.Fatal(err)
 	}
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"locked/locked-drawer","prompt":"a magpie"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"locked/locked-drawer","prompt":"a magpie"}`)
 	if code == 200 {
 		t.Fatalf("drew: %s", raw)
 	}
@@ -962,7 +962,7 @@ func TestCodexDrawsPastAccountModelLists(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"codex/gpt-image-2", "codex/gpt-image-2.5"} {
 		code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"`+model+`","prompt":"a magpie"}`)
 		if code != 200 || len(a.Data) != 1 {

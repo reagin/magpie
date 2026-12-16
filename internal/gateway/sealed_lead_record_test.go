@@ -101,7 +101,7 @@ func forgetSticks(t *testing.T) {
 func TestSealedTaskStillGoesToTheLeadsProviderAfterItsReplyBrokeOff(t *testing.T) {
 	fresh(t)
 	relay := overloadingRelayOn(t, "xxxx")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "xxxx/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -131,7 +131,7 @@ func TestSealedTaskStillGoesToTheLeadsProviderAfterItsReplyBrokeOff(t *testing.T
 func TestSealedTaskStillGoesToTheLeadsProviderADayLater(t *testing.T) {
 	fresh(t)
 	relay := overloadingRelayOn(t, "xxxx")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "xxxx/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -160,7 +160,7 @@ func TestSealedTaskLogDoesNotOpenItToAnotherProvider(t *testing.T) {
 	fresh(t)
 	xxxx := overloadingRelayOn(t, "xxxx")
 	other := overloadingRelayOn(t, "other")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "other/gpt-6-astra", "lead-1", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead: %d %s", rec.Code, rec.Body.String())
 	}
@@ -238,14 +238,14 @@ func TestSealedTaskGoesToTheLeadsLoggedAccountFirst(t *testing.T) {
 		s.Handler().ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := ask(New(), "lead-1", "", "spare@example.com", leadAsk); rec.Code != 200 || tried() != "acct-2" {
+	if rec := ask(serverOf(t), "lead-1", "", "spare@example.com", leadAsk); rec.Code != 200 || tried() != "acct-2" {
 		t.Fatalf("lead: %d %s (tried %q)", rec.Code, rec.Body.String(), tried())
 	}
 	forgetSticks(t)
 	mu.Lock()
 	turns = nil
 	mu.Unlock()
-	rec := ask(New(), "worker-1", "lead-1", "", sealedTaskFernet)
+	rec := ask(serverOf(t), "worker-1", "lead-1", "", sealedTaskFernet)
 	if rec.Code != 200 || grok.n != 0 || tried() != "acct-2" {
 		t.Fatalf("subagent: %d %s, grok asked %d times, accounts tried %q", rec.Code, rec.Body.String(), grok.n, tried())
 	}

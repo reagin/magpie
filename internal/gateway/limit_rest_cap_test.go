@@ -100,7 +100,7 @@ func TestLimitRestCapBoundsCodexsHold(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			reviewOn(New(), oneAccountTurn, false)
+			reviewOn(serverOf(t), oneAccountTurn, false)
 			codexHolds.Lock()
 			var longest time.Time
 			for _, h := range codexHolds.m {

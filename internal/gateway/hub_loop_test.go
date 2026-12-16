@@ -25,7 +25,7 @@ func TestHubLoopGivesNothing(t *testing.T) {
 	old := mcpserver.MCPHub
 	mcpserver.MCPHub = f
 	t.Cleanup(func() { mcpserver.MCPHub = old })
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	names := func(m mcpReply) []string {
 		var out []string

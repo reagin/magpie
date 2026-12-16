@@ -90,7 +90,7 @@ func (f *fakeChatGPT) asked() ([]string, []map[string]any) {
 func TestChatGPTAccountSearchesByItsWebSearch(t *testing.T) {
 	codexSignedIn(t)
 	f := newFakeChatGPT(t)
-	s := New()
+	s := serverOf(t)
 
 	if p, m, ok := searcher(); !ok || p.ID != "codex" || m != websearch.CodexModel {
 		t.Fatalf("searcher = %s/%s %v, want codex by its web search", p.ID, m, ok)

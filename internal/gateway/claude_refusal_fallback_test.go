@@ -197,7 +197,7 @@ func TestClaudeSubscriptionRefusalFallbackStays(t *testing.T) {
 	said := filepath.Join(t.TempDir(), "lines")
 	os.WriteFile(said, []byte(strings.Join(joined(refusedAttempt, fallbackAnswer), "\n")+"\n"), 0o600)
 	log := claudeSubscriptionFirstSays(t, "    cat '"+said+"'\n")
-	s := New()
+	s := serverOf(t)
 	for _, ask := range []struct{ path, body, served string }{
 		// a stream named its model as it began; the try records the
 		// model that finished it, as a reply told whole names it

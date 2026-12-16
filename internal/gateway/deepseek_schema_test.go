@@ -164,7 +164,7 @@ func TestDeepSeekForwardNormalizesArtifact(t *testing.T) {
 	}
 
 	// End-to-end forward test via Server.forwardOnce
-	s := New()
+	s := serverOf(t)
 	p := provider.Provider{Preset: "deepseek", Anthropic: up.URL, Key: "test"}
 	resp, err := s.forwardOnce(context.Background(), p, provider.Anthropic, "/v1/messages", body, http.Header{})
 	if err != nil {

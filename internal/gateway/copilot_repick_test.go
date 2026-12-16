@@ -82,7 +82,7 @@ func TestCopilotAutoRepickTakesItsAPI(t *testing.T) {
 			}
 		}
 	})
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"copilot/auto","messages":[{"role":"user","content":"Reply with the single word: ok"}]}`)
 	if code != 200 || !strings.Contains(body, "hello from gpt-4.1") {
 		t.Fatalf("copilot/auto: %d %s", code, body)
@@ -126,7 +126,7 @@ func TestCopilotAutoAsksAuto(t *testing.T) {
 			io.WriteString(w, `{"id":"c1","model":"gpt-4.1-mini","choices":[{"index":0,"message":{"role":"assistant","content":"hello from auto"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":3}}`)
 		}
 	})
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"copilot/auto","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"Refactor this function"}]}`)
 	if code != 200 || !strings.Contains(body, "hello from auto") {
 		t.Fatalf("copilot/auto: %d %s", code, body)
@@ -182,7 +182,7 @@ func TestCopilotAutoPicksInRoute(t *testing.T) {
 			io.WriteString(w, `{"id":"c1","model":"gpt-4.1","choices":[{"index":0,"message":{"role":"assistant","content":"hello from gpt-4.1"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":3}}`)
 		}
 	})
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"copilot/auto","messages":[{"role":"user","content":"Reply with the single word: ok"}]}`)
 	if code != 200 || !strings.Contains(body, "hello from gpt-4.1") {
 		t.Fatalf("copilot/auto: %d %s", code, body)
@@ -257,7 +257,7 @@ func TestCopilotAutoFallsBackToBase(t *testing.T) {
 			io.WriteString(w, `{"id":"c1","model":"gpt-4.1","choices":[{"index":0,"message":{"role":"assistant","content":"hello from gpt-4.1"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":3}}`)
 		}
 	})
-	s := New()
+	s := serverOf(t)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions",
 		strings.NewReader(`{"model":"copilot/auto","messages":[{"role":"user","content":"Reply with the single word: ok"}]}`)))

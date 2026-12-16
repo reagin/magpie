@@ -297,7 +297,7 @@ func TestToolStrictOnlyForCodex(t *testing.T) {
 	save(provider.Provider{ID: "chatonly", Name: "Chat only", Key: "k",
 		Chat: "https://chat.test/v1", Models: []string{"deepseek-chat"}}, "chat")
 	up := &programsUpstream{}
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 	send := func(path, body string) []byte {
 		t.Helper()

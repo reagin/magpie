@@ -81,7 +81,7 @@ func sockUp(t *testing.T, u *respUp) {
 // X-Test-Host): a test's dial comes from 127.0.0.1 to the server's own.
 func sockServer(t *testing.T) (*Server, *httptest.Server) {
 	t.Helper()
-	s := New()
+	s := serverOf(t)
 	front := s.Front()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v := r.Header.Get("X-Test-Remote"); v != "" {
@@ -359,7 +359,7 @@ func TestResponsesSocketPlainGET(t *testing.T) {
 	sockUp(t, &respUp{})
 	for _, path := range []string{"/v1/responses", "/responses"} {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "POST" {
 			t.Errorf("%s GET: %d %q", path, rec.Code, rec.Header().Get("Allow"))
 		}
@@ -841,7 +841,7 @@ func TestCodexSocketOtherPaths(t *testing.T) {
 	req := httptest.NewRequest("GET", codex.Path+"/models", nil)
 	req.Header.Set("Upgrade", "websocket")
 	req.Header.Set("Connection", "Upgrade")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusUpgradeRequired {
 		t.Errorf("%d", rec.Code)
 	}

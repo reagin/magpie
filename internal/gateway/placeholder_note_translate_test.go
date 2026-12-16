@@ -101,7 +101,7 @@ func TestTranslatorGetsNoNote(t *testing.T) {
 		if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 			t.Fatal(err)
 		}
-		check(t, New(), "tr/hy")
+		check(t, serverOf(t), "tr/hy")
 	})
 	t.Run("plugin", func(t *testing.T) {
 		bun := testenv.Bun(t)
@@ -125,6 +125,6 @@ func TestTranslatorGetsNoNote(t *testing.T) {
 		if err := settings.Save(settings.Settings{Redact: true}); err != nil {
 			t.Fatal(err)
 		}
-		check(t, New(), "fakeco/fake-1")
+		check(t, serverOf(t), "fakeco/fake-1")
 	})
 }

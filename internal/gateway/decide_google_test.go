@@ -117,7 +117,7 @@ func googleKey(t *testing.T, up *googleDecisionsUp) *Server {
 	old := http.DefaultClient.Transport
 	http.DefaultClient.Transport = up
 	t.Cleanup(func() { http.DefaultClient.Transport = old })
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: up}
 	return s
 }

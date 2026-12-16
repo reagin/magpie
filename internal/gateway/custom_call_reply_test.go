@@ -94,7 +94,7 @@ func TestUpstreamCustomCallReachesCodex(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "ven", Name: "Ven", Key: "k", Responses: vendor.URL + "/v1", Models: []string{"vendor-coder"}}); err != nil {
 				t.Fatal(err)
 			}
-			srv := httptest.NewServer(New().Handler())
+			srv := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(srv.Close)
 			body := `{"model":"ven/vendor-coder","stream":` + map[bool]string{true: "true", false: "false"}[stream] + `,
 				"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"add hello.go and build"}]}],

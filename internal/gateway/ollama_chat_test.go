@@ -93,7 +93,7 @@ func TestOllamaChatStreams(t *testing.T) {
 	fresh(t)
 	var got []string
 	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 	body := `{"model":"plan/seer","messages":[` +
 		`{"role":"system","content":"You are Zed."},` +
@@ -161,7 +161,7 @@ func TestOllamaToolResultsMustMatchPendingCalls(t *testing.T) {
 	fresh(t)
 	var got []string
 	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const history = `{"model":"plan/seer","stream":false,"messages":[{"role":"user","content":"Look up the temperature"},` +
 		`{"role":"assistant","tool_calls":[{"id":"call_local","function":{"name":"get_temperature","arguments":{}}}]},`
 	for _, tt := range []struct{ name, result string }{
@@ -185,7 +185,7 @@ func TestOllamaParallelToolResultsKeepImagesAfterTheResultGroup(t *testing.T) {
 	fresh(t)
 	var got []string
 	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	w := ollamaCall(t, h, "/api/chat", `{"model":"plan/seer","stream":false,"messages":[`+
 		`{"role":"user","content":"look up two maps"},`+
 		`{"role":"assistant","tool_calls":[{"id":"map_a","function":{"name":"get_map","arguments":{"x":1}}},{"id":"map_b","function":{"name":"get_map","arguments":{"x":2}}}]},`+
@@ -209,7 +209,7 @@ func TestOllamaToolResultsMatchCallsSplitAcrossAssistantMessages(t *testing.T) {
 	fresh(t)
 	var got []string
 	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	w := ollamaCall(t, h, "/api/chat", `{"model":"plan/seer","stream":false,"messages":[`+
 		`{"role":"user","content":"look up two temperatures"},`+
 		`{"role":"assistant","tool_calls":[{"id":"call_a","function":{"name":"get_temperature","arguments":{"city":"A"}}}]},`+
@@ -233,7 +233,7 @@ func TestOllamaToolResultsMatchCallsSplitAcrossAssistantMessages(t *testing.T) {
 func TestOllamaLateToolResultUsesExplicitID(t *testing.T) {
 	upstream := &fake{t: t, ctype: "application/json", reply: `{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"}`}
 	setup(t, provider.Anthropic, upstream)
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	const history = `{"model":"fake/m1","stream":false,"messages":[` +
 		`{"role":"user","content":"look up A"},` +
 		`{"role":"assistant","tool_calls":[{"id":"call_a","function":{"name":"lookup","arguments":{}}}]},` +
@@ -254,7 +254,7 @@ func TestOllamaChatWhole(t *testing.T) {
 	fresh(t)
 	var got []string
 	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	w := ollamaCall(t, h, "/api/chat", `{"model":"plan/seer","messages":[{"role":"user","content":"hi"}],"stream":false,"format":"json","think":"high"}`)
 	if w.Code != 200 || len(got) != 1 {
 		t.Fatalf("chat: %d %s (upstream %d)", w.Code, w.Body, len(got))
@@ -280,7 +280,7 @@ func TestOllamaGenerate(t *testing.T) {
 	fresh(t)
 	var got []string
 	ollamaPlan(t, ollamaUpstream(t, &got).URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	w := ollamaCall(t, h, "/api/generate", `{"model":"plan/seer:latest","prompt":"why is the sky blue","system":"be brief","images":["/9j/4AAQSkZJRgABAQ=="],"options":{"seed":7,"top_p":0.9,"num_predict":-1}}`)
 	if w.Code != 200 || len(got) != 1 {
 		t.Fatalf("generate: %d %s", w.Code, w.Body)
@@ -323,7 +323,7 @@ func TestOllamaChatErrors(t *testing.T) {
 	}))
 	defer up.Close()
 	ollamaPlan(t, up.URL+"/v1")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	for _, path := range []string{"/api/chat", "/api/generate"} {
 		w := ollamaCall(t, h, path, `{"model":"nowhere/none","messages":[{"role":"user","content":"hi"}],"prompt":"hi"}`)
 		if e := gjson.Get(w.Body.String(), "error"); w.Code < 400 || e.Type != gjson.String || e.String() == "" {

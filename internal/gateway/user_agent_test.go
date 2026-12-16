@@ -143,7 +143,7 @@ func TestUserAgentPassedOn(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			v := uaSetup(t, tt.pass, tt.headers)
-			s := New()
+			s := serverOf(t)
 			for _, r := range uaRoutes {
 				askAs(t, s, r.path, r.body, tt.ua)
 				got, ok := v.sent(r.upstream)
@@ -165,7 +165,7 @@ func TestUserAgentClaudeCodeAsBefore(t *testing.T) {
 	const cc = "claude-cli/2.1.0 (external, cli)"
 	for _, pass := range []bool{false, true} {
 		v := uaSetup(t, pass, nil)
-		askAs(t, New(), "/v1/messages", uaRoutes[0].body, cc)
+		askAs(t, serverOf(t), "/v1/messages", uaRoutes[0].body, cc)
 		if got, _ := v.sent("/v1/messages"); got != cc {
 			t.Errorf("pass %v: Claude Code's request went as %q", pass, got)
 		}
@@ -216,7 +216,7 @@ func TestUserAgentFor(t *testing.T) {
 func TestRemoteMagpieRelaysUserAgent(t *testing.T) {
 	const pi = "pi-coding-agent/0.9.1 (darwin; arm64)"
 	v := uaSetup(t, true, nil)
-	far := httptest.NewServer(New().Handler())
+	far := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(far.Close)
 	id, err := provider.Add(provider.Provider{ID: "office", Name: "Office", Preset: provider.RemoteMagpiePreset, Chat: strings.TrimPrefix(far.URL, "http://")})
 	if err != nil {
@@ -226,7 +226,7 @@ func TestRemoteMagpieRelaysUserAgent(t *testing.T) {
 	if _, err := office.Fetch(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, r := range uaRoutes {
 		if r.name == "gemini" {
 			continue

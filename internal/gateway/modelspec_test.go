@@ -62,7 +62,7 @@ func TestModelSpecReachesTheGateway(t *testing.T) {
 	if err := provider.SetModelSpec("kenari/glm-5:free", provider.SpecChange{Context: n(131072), Output: n(16384), Vision: s("off"), Reasoning: s("low-high")}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 
 	res, err := http.Get(gw.URL + "/v1/models")
@@ -145,7 +145,7 @@ func TestNarrowedVendorLevelsAskAsBefore(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "kenari", Name: "Kenari", Catalog: "kenari", Key: "k", Chat: vendor.URL + "/v1", Models: []string{"sol"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	ask := func(effort string) any {
 		t.Helper()

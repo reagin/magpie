@@ -150,7 +150,7 @@ func TestPluginCarefulPool(t *testing.T) {
 		t.Fatalf("on by default: careful %v stop %v", p.CapCareful, p.CapStop)
 	}
 
-	s := New()
+	s := serverOf(t)
 	ask := func(t *testing.T, model ...string) (int, string, []string) {
 		t.Helper()
 		m := "factory/fake-1"

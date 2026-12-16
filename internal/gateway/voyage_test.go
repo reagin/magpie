@@ -78,7 +78,7 @@ func voyaged(t *testing.T) (*Server, *fakeVoyage) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New(), f
+	return serverOf(t), f
 }
 
 // heatonz on Discord: Voyage AI's embeddings and rerank, by the model's

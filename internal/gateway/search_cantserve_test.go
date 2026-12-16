@@ -74,7 +74,7 @@ func TestPickedSearcherThatCantServeGivesWay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := New()
+	s := serverOf(t)
 	searchForGLM(t, s)
 	if asked.Load() != 1 || len(next.searches()) != 1 {
 		t.Fatalf("the picked searcher asked %d times, ds2 %q", asked.Load(), next.searches())
@@ -99,7 +99,7 @@ func TestPickedSearcherThatCantServeGivesWay(t *testing.T) {
 
 	// known to be out now: the next search goes to ds2, and ds's vendor
 	// isn't asked
-	searchForGLM(t, New())
+	searchForGLM(t, serverOf(t))
 	if asked.Load() != 1 || len(next.searches()) != 2 {
 		t.Fatalf("out of its allowance, the picked searcher asked %d times, ds2 %q", asked.Load(), next.searches())
 	}
@@ -108,7 +108,7 @@ func TestPickedSearcherThatCantServeGivesWay(t *testing.T) {
 	if err := provider.Delete("ds2"); err != nil {
 		t.Fatal(err)
 	}
-	searchForGLM(t, New())
+	searchForGLM(t, serverOf(t))
 	if r := result(); strings.Contains(r, "22/17℃") || !strings.Contains(r, "search failed") || !strings.Contains(r, "usage limit") {
 		t.Fatalf("the model was told %q", r)
 	}

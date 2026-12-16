@@ -85,7 +85,7 @@ func TestCodexImageRowFromA200sHeaders(t *testing.T) {
 	t.Cleanup(func() { codex.NoteLimits = old })
 
 	noImageRow(t, "me@example.com", "before any drawing")
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie","size":"1024x1024"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie","size":"1024x1024"}`)
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -141,7 +141,7 @@ func TestCodexImageRefusalRestsUntilItsWindow(t *testing.T) {
 		}
 	})
 
-	code, _, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie"}`)
+	code, _, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"codex/gpt-image-2","prompt":"a magpie"}`)
 	if code != http.StatusTooManyRequests {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -180,7 +180,7 @@ func TestCodexRelayedImageWindowHeard(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("chatgpt-account-id", "acct-1")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

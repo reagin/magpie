@@ -39,7 +39,7 @@ func TestSealedTaskWithForkTurnsNoneSaysTheTaskItselfIsSealed(t *testing.T) {
 		io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	})
 	asked := chatOnlyOn(t, "ag")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "gpt-6.1-sol", "lead-1855", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead on Codex's own sign-in: %d %s", rec.Code, rec.Body.String())
 	}
@@ -87,7 +87,7 @@ func TestSealedTaskNamesSubagentsOnAnyModel(t *testing.T) {
 		io.WriteString(w, sse(`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	})
 	asked := chatOnlyOn(t, "ag")
-	s := New()
+	s := serverOf(t)
 	if rec := codexSubTurn(s, "gpt-6.1-sol", "lead-2245", "", leadAsk); rec.Code != 200 {
 		t.Fatalf("lead on a ChatGPT model: %d %s", rec.Code, rec.Body.String())
 	}

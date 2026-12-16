@@ -132,7 +132,7 @@ func TestReplyHeadersPassedOn(t *testing.T) {
 					body := `{"model":"fake/sol","max_tokens":100,"messages":[{"role":"user","content":"hi"}]` +
 						map[bool]string{true: `,"stream":true}`, false: `}`}[stream]
 					rec := httptest.NewRecorder()
-					New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+					serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 					if rec.Code != status {
 						t.Fatalf("%d %s", rec.Code, rec.Body)
 					}
@@ -158,7 +158,7 @@ func TestReplyHeadersOfTheReplyGiven(t *testing.T) {
 		provider.Chat, vendorReply(provider.Chat, 200, "second"))
 	rec := httptest.NewRecorder()
 	body := `{"model":"ag/sol","max_tokens":100,"messages":[{"role":"user","content":"hi"}]}`
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -183,7 +183,7 @@ func TestReplyHeadersOnCountTokens(t *testing.T) {
 		}))
 	rec := httptest.NewRecorder()
 	body := `{"model":"fake/sol","messages":[{"role":"user","content":"hi"}]}`
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", strings.NewReader(body)))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages/count_tokens", strings.NewReader(body)))
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
@@ -206,7 +206,7 @@ func TestReplyHeadersOnEmbeddings(t *testing.T) {
 				w.Write([]byte(`{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.1]}],"model":"embed-1","usage":{"prompt_tokens":1,"total_tokens":1}}`))
 			}))
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/embeddings", strings.NewReader(`{"model":"lib/embed-1","input":"hi"}`)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/embeddings", strings.NewReader(`{"model":"lib/embed-1","input":"hi"}`)))
 		if rec.Code != status {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}

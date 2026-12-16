@@ -225,7 +225,7 @@ func TestOpenAIImagesKeepProxyAlive(t *testing.T) {
 	previousInterval := openAIImagePingInterval
 	openAIImagePingInterval = 65 * time.Millisecond
 	t.Cleanup(func() { openAIImagePingInterval = previousInterval })
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 
 	ctx, cancel := imagegen.DrawWithin(context.Background(), 5*time.Second)
@@ -265,7 +265,7 @@ func TestLongSilenceIsNotPingedIntoGoaway(t *testing.T) {
 	fresh(t)
 	vendor := newPingPolicyVendor(t, 2500*time.Millisecond, 600*time.Millisecond)
 	policyPings(t, vendor)
-	s := New()
+	s := serverOf(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

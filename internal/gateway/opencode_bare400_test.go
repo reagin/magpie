@@ -84,7 +84,7 @@ func openCodeGoOf(t *testing.T, b http.RoundTripper) *Server {
 	pause := retryPause
 	retryPause = time.Millisecond
 	t.Cleanup(func() { retryPause = pause })
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: b}
 	return s
 }

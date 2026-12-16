@@ -51,7 +51,7 @@ func TestCopilotToSRefusalAsksGitHubOnce(t *testing.T) {
 	provider.CopilotTokenURL, copilot.UserURL = gh.URL+"/token", gh.URL+"/user"
 	defer func() { provider.CopilotTokenURL, copilot.UserURL = oldTok, oldUser }()
 
-	s := New()
+	s := serverOf(t)
 	start := time.Now()
 	code, body := postAs(t, s, "", `{"model":"copilot/claude-haiku-4.5","messages":[{"role":"user","content":"hi"}]}`)
 	took := time.Since(start)

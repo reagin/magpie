@@ -85,7 +85,7 @@ func TestMistralImageLimit(t *testing.T) {
 				Preset: "mistral", Chat: up.URL + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			code, body := postTo(t, srv, route.path, route.body(26))
 			if code != 200 {
 				t.Fatalf("%d: %s", code, body)
@@ -117,12 +117,12 @@ func TestMistralImageLimit(t *testing.T) {
 			Chat: up.URL + "/v1"}); err != nil {
 			t.Fatal(err)
 		}
-		code, body := postTo(t, New(), "/v1/chat/completions", chatShots(26))
+		code, body := postTo(t, serverOf(t), "/v1/chat/completions", chatShots(26))
 		if code != 200 || sentImages(f) != 26 || strings.Contains(string(f.got), picture.MistralLeft) {
 			t.Errorf("%d: %d images, %s", code, sentImages(f), body)
 		}
 		f.reply, f.ctype = mistralImgStreamOK, "text/event-stream"
-		code, body = postTo(t, New(), "/v1/responses", responsesShots(26))
+		code, body = postTo(t, serverOf(t), "/v1/responses", responsesShots(26))
 		if code != 200 || sentImages(f) != 26 {
 			t.Errorf("responses %d: %d images, %s", code, sentImages(f), body)
 		}

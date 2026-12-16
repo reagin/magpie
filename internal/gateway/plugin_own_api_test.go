@@ -104,7 +104,7 @@ func TestPluginUnlistedModelTakesTheProviderAPI(t *testing.T) {
 			t.Setenv("FAKE_AGY", pc.agy)
 			v := &agyVendor{}
 			pid := besideFake(t, "agy-cli", v)
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			for _, model := range []string{"fake-hydrogen", "fake-hydrogen-medium"} {
 				name := pid + "/" + model
 				for _, c := range []struct {

@@ -38,7 +38,7 @@ func TestDrawingResolvesLiveImageModels(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for _, model := range []string{"gpt-image-2", "gpt-image-2.5-flare", "relay/gpt-image-2"} {
 		t.Run(model, func(t *testing.T) {
 			code, answer, raw := postImages(t, s, "/v1/images/generations", "application/json",
@@ -136,7 +136,7 @@ func TestRelayDrawsTheGPTImageFamilyByItsBareName(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"gpt-image-2","prompt":"a magpie"}`)
 	if code != 200 || a.Model != "relay/gpt-image-2" {
 		t.Fatalf("%d %s", code, raw)
@@ -154,7 +154,7 @@ func TestRelayDrawingNoGPTImageClaimsNoneOfTheFamily(t *testing.T) {
 	fresh(t)
 	plain := drawingRelay(t, "plain")
 	painter := drawingRelay(t, "painter", "gpt-image-2.5-flare")
-	s := New()
+	s := serverOf(t)
 	code, a, raw := postImages(t, s, "/v1/images/generations", "application/json", `{"model":"gpt-image-2","prompt":"a magpie"}`)
 	if code != 200 || a.Model != "painter/gpt-image-2" {
 		t.Fatalf("%d %s", code, raw)
@@ -197,7 +197,7 @@ func TestRelayDrawsTheGPTImageFamilyFromANamespacedList(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	// the name its list has it by goes upstream, as the relay serves it;
 	// one the list doesn't name goes as asked, for the relay to answer
 	for _, c := range []struct{ asked, want string }{
@@ -227,7 +227,7 @@ func TestCodexNativeDrawsItsOwnModelOnANamespacedRelay(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "relay/text", "session-a", "turn-a", "", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn-a", "magpie-codex")
 	if code != 200 || answer.Model != "relay/gpt-image-2" {
@@ -245,7 +245,7 @@ func TestCodexNativeDrawsItsOwnModelOnANamespacedRelay(t *testing.T) {
 func TestCodexNativeDrawsByTheRelaysNamespacedName(t *testing.T) {
 	fresh(t)
 	relay := drawingRelay(t, "relay", "openai/gpt-image-2.5-flare", "openai/gpt-image-2")
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "relay/text", "session-a", "turn-a", "", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn-a", "magpie-codex")
 	if code != 200 || answer.Model != "relay/openai/gpt-image-2" {
@@ -269,7 +269,7 @@ func TestCodexNativeDrawsItsOwnModelOnARelay(t *testing.T) {
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	drawingMainTurn(t, s, "relay/text", "session-a", "turn-a", "", "magpie-codex")
 	code, answer, raw := drawingToolCall(t, s, "/v1/images/generations", "gpt-image-2", "", "turn-a", "magpie-codex")
 	if code != 200 || answer.Model != "relay/gpt-image-2" {

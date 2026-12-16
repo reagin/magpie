@@ -106,8 +106,8 @@ var sharedRequests = []struct{ path, body string }{
 // tailnet login it adds), each with its gateway key.
 func sharedCallers(t *testing.T, secret string) map[string]func(path, body string, more ...string) (*http.Response, []byte) {
 	t.Helper()
-	lan := lanServer(t, New())
-	ts := httptest.NewServer(lanGuard(New().Handler()))
+	lan := lanServer(t, serverOf(t))
+	ts := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(ts.Close)
 	send := func(base string, extra []string) func(path, body string, more ...string) (*http.Response, []byte) {
 		return func(path, body string, more ...string) (*http.Response, []byte) {

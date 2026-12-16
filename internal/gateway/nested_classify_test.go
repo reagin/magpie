@@ -47,7 +47,7 @@ func TestNestedGroupClassifierNotAskedWhenTheParentPicked(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	// the parent's classifier answers: its pick is the one sent, and the
 	// group in it is asked nothing
 	out, r := postOK(t, s, "s1", chat("fix the bug", nil, 0, `,"reasoning_effort":"medium"`))

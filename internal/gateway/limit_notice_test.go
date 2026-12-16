@@ -50,7 +50,7 @@ func noticeOf(t *testing.T, key string) (LimitNotice, bool) {
 // the vendor named, past the rest and over a restart, and then goes.
 func TestLimitNoticeOutlivesItsRest(t *testing.T) {
 	c := limitedAccount(t)
-	s := New()
+	s := serverOf(t)
 	id := c.restKey()
 	said := []byte(`{"error":{"message":"Rate limit reached, please try again in 6 hours"}}`)
 	r := s.restAfter(c, http.StatusTooManyRequests, http.Header{"Retry-After": {"21600"}}, said)
@@ -104,7 +104,7 @@ func TestLimitNoticeOutlivesItsRest(t *testing.T) {
 // not for the minute it rests; an answer lets it go, over a restart too.
 func TestLimitNoticeWithNoTimeLastsTillAnAnswer(t *testing.T) {
 	c := limitedAccount(t)
-	s := New()
+	s := serverOf(t)
 	id := c.restKey()
 	s.restAfter(c, http.StatusTooManyRequests, http.Header{}, []byte(`{"error":{"message":"Too many requests"}}`))
 	n, ok := noticeOf(t, id)
@@ -139,7 +139,7 @@ func TestLimitNoticeWithNoTimeLastsTillAnAnswer(t *testing.T) {
 // answer of the account's other model leaves it.
 func TestLimitNoticeLiftedAndScoped(t *testing.T) {
 	c := limitedAccount(t)
-	s := New()
+	s := serverOf(t)
 	id := c.restKey()
 	s.restAfter(c, http.StatusTooManyRequests, http.Header{"Retry-After": {"21600"}}, []byte(`{"error":{"message":"rate limited"}}`))
 	s.Unrest(id)

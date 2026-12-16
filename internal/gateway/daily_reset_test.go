@@ -15,7 +15,7 @@ import (
 // shorter than that still stands over it.
 func TestQuotaRestsUntilTheTimeOfDaySet(t *testing.T) {
 	deadChain(t, "dead-a")
-	srv := New()
+	srv := serverOf(t)
 	daily := []byte(`{"error":{"message":"You've reached today's free-model token quota","type":"rate_limit_error"}}`)
 	at := time.Now().UTC().Add(3 * time.Hour).Truncate(time.Minute)
 	if err := provider.SetQuotaResetAt("mockdead", at.Format("15:04")+"Z"); err != nil {

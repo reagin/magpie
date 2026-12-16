@@ -77,7 +77,7 @@ func TestRestrictedLoneAccountNotAskedWhileItRests(t *testing.T) {
 	codexSignedIn(t)
 	var tried []string
 	chatgptRefusing(t, &tried, riskBlocked)
-	s := New()
+	s := serverOf(t)
 	for n := 1; n <= 3; n++ {
 		code, body := postAs(t, s, "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 		if code != http.StatusForbidden || !strings.Contains(body, workbuddy.ZCodeRestrictedHint) || strings.Join(tried, ",") != "acct-1" {

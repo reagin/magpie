@@ -64,7 +64,7 @@ func TestProviderFirstTokenFailsOver(t *testing.T) {
 		fresh(t)
 		h := &slowKey{wait: 10 * time.Second}
 		keyedOn(t, "a", 1, h, "slow", "fast")
-		s := New()
+		s := serverOf(t)
 		began := time.Now()
 		code, body := postAs(t, s, "", `{"model":"a/m",`+streamHi)
 		if took := time.Since(began); took > 5*time.Second {
@@ -82,7 +82,7 @@ func TestProviderFirstTokenFailsOver(t *testing.T) {
 		fresh(t)
 		h := &slowKey{wait: 1500 * time.Millisecond}
 		keyedOn(t, "a", 1, h, "slow")
-		if code, body := postAs(t, New(), "", `{"model":"a/m",`+streamHi); code != 200 || !strings.Contains(body, "slow answer") || h.slow.Load() != 2 {
+		if code, body := postAs(t, serverOf(t), "", `{"model":"a/m",`+streamHi); code != 200 || !strings.Contains(body, "slow answer") || h.slow.Load() != 2 {
 			t.Fatalf("%d %s (slow %d)", code, body, h.slow.Load())
 		}
 	})
@@ -90,7 +90,7 @@ func TestProviderFirstTokenFailsOver(t *testing.T) {
 		fresh(t)
 		h := &slowKey{wait: 1500 * time.Millisecond}
 		keyedOn(t, "a", 0, h, "slow", "fast")
-		if code, body := postAs(t, New(), "", `{"model":"a/m",`+streamHi); code != 200 || !strings.Contains(body, "slow answer") || h.fast.Load() != 0 {
+		if code, body := postAs(t, serverOf(t), "", `{"model":"a/m",`+streamHi); code != 200 || !strings.Contains(body, "slow answer") || h.fast.Load() != 0 {
 			t.Fatalf("%d %s (fast %d)", code, body, h.fast.Load())
 		}
 	})
@@ -122,7 +122,7 @@ func TestProviderFirstTokenOverTheGroups(t *testing.T) {
 				t.Fatal(err)
 			}
 			began := time.Now()
-			code, body := postAs(t, New(), "", `{"model":"group/g",`+streamHi)
+			code, body := postAs(t, serverOf(t), "", `{"model":"group/g",`+streamHi)
 			if took := time.Since(began); took > 5*time.Second {
 				t.Fatalf("took %s", took)
 			}

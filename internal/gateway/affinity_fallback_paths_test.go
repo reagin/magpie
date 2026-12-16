@@ -69,7 +69,7 @@ func TestRotatingProviderKeepsItsFallbackForEmergencies(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			for _, sess := range []string{"s1", "s2", "s3"} {
 				for n := 1; n <= 4; n++ {
 					code, body := postAs(t, s, sess, chatTurns("main/m", n))
@@ -124,7 +124,7 @@ func TestFallbackGivesBackAcrossRoutings(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s := New()
+			s := serverOf(t)
 			if code, body := postAs(t, s, "s1", chatTurns("main/m", 1)); code != 200 || !strings.Contains(body, "from spare") {
 				t.Fatalf("first turn %d %s, want the fallback's answer", code, body)
 			}
@@ -166,7 +166,7 @@ func TestStrictKeepsTheFallbackAndSaysTheMainIsReady(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	if code, body := postAs(t, s, "s1", chatTurns("main/m", 1)); code != 200 || !strings.Contains(body, "from spare-key") {
 		t.Fatalf("first turn %d %s, want the fallback's answer", code, body)
 	}

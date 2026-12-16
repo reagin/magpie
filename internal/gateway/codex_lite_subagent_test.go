@@ -48,7 +48,7 @@ func TestLiteSubagentLeavesLite(t *testing.T) {
 	var mu sync.Mutex
 	var sent []map[string]any
 	var heads []http.Header
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		var q map[string]any

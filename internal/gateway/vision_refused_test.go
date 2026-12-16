@@ -87,7 +87,7 @@ func sameModelTwice(t *testing.T, vision string) (s *Server, pa, pb *sightUp, ey
 	if err := settings.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	return New(), pa, pb, eye
+	return serverOf(t), pa, pb, eye
 }
 
 // imageTurns are a request with an image on each of the three APIs.

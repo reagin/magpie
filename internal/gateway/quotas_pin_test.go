@@ -61,7 +61,7 @@ func TestQuotaCardsNameTheirAccountPin(t *testing.T) {
 	provider.ForgetPlanQuotas()
 	pinOf := func(id, key string) string { return id + "/" + provider.KeyID(key) }
 
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	get := func(path, secret string) []byte {
 		t.Helper()
 		r := httptest.NewRequest("GET", path, nil)

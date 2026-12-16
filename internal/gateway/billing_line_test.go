@@ -114,7 +114,7 @@ func claudeCodeSends(t *testing.T, body string) {
 	req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(body))
 	req.Header.Set("User-Agent", "claude-cli/2.1.114 (external, sdk-cli)")
 	req.Header.Set("Authorization", "Bearer "+Token)
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -221,7 +221,7 @@ func TestBillingLineLeftOutForCodeAssist(t *testing.T) {
 	t.Cleanup(func() { http.DefaultClient = old })
 	var mu sync.Mutex
 	var sent []string
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		if strings.Contains(r.URL.Path, "GenerateContent") {

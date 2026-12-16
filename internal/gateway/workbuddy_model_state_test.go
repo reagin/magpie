@@ -62,7 +62,7 @@ func TestWBModelStateScoped(t *testing.T) {
 	}
 	// nobody rests for it; another vendor's same 400 rests as before
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	c := candidate{p: wb, model: "hy4flash-free", rest: wb.ID + "#u1"}
 	if r := s.restAfter(c, 400, nil, []byte(wbInvalidParams)); r.By != "off" {
 		t.Fatalf("WorkBuddy's 11133 rests %+v", r)
@@ -96,7 +96,7 @@ func TestWorkBuddyInvalidParamsGroupGoesOn(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "smart", Members: []string{id + "/fake-1", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", `{"model":"group/smart","messages":[{"role":"user","content":"hi"}]}`)
 			mu.Lock()
 			n := asked
@@ -137,7 +137,7 @@ func TestOtherInvalidParamsGroupEnds(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "smart", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", `{"model":"group/smart","messages":[{"role":"user","content":"hi"}]}`)
 			if code != http.StatusBadRequest || a.n != 1 || b.n != 0 {
 				t.Fatalf("%d %s (a asked %d, b %d)", code, body, a.n, b.n)
@@ -194,7 +194,7 @@ func TestWorkBuddyInvalidParamsStrictNobodyRests(t *testing.T) {
 		sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
 		sticks.Unlock()
 	})
-	s := New()
+	s := serverOf(t)
 	turn := func(session string) (int, string, string) {
 		mu.Lock()
 		asked = nil

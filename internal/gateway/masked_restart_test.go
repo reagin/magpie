@@ -162,7 +162,7 @@ func restartTurnsChild(t *testing.T, spec string) {
 	t.Setenv("XDG_CONFIG_HOME", parts[0])
 	t.Setenv("MAGPIE_ADDR", freeAddr(t))
 	kind := parts[1]
-	s := New()
+	s := serverOf(t)
 	stop, done := listening(t, s)
 	if strings.HasPrefix(parts[2], "1,") {
 		// another conversation has the value a rule finds first

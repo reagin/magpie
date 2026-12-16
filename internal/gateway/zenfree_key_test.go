@@ -63,7 +63,7 @@ func zenKeyServer(t *testing.T, models []string, zen func(auth string) (int, str
 	var mu sync.Mutex
 	var got []goAsk
 	var hs []http.Header
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body.Close()

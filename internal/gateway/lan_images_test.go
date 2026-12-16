@@ -20,7 +20,7 @@ import (
 func TestLANDraws(t *testing.T) {
 	_, e := easeled(t)
 	_, secrets := newCaller(t, "Laptop") // shares the gateway
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "192.168.1.9:5000" // another computer
 		h.ServeHTTP(w, r)
@@ -96,7 +96,7 @@ func TestRemoteMagpieVideos(t *testing.T) {
 	grokSignedIn(t)
 	g := newGrokMedia(t)
 	_, secrets := newCaller(t, "Laptop")
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.RemoteAddr = "192.168.1.9:5000"
 		h.ServeHTTP(w, r)
@@ -124,7 +124,7 @@ func TestRemoteMagpieVideos(t *testing.T) {
 		t.Errorf("image models here: %v", draws)
 	}
 
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, "POST", "/v1/videos", "application/json", `{"model":"office/grok/grok-imagine-video","prompt":"a magpie takes off","seconds":6,"size":"1280x720"}`)
 	vid, _ := obj["id"].(string)
 	if code != 200 || !strings.HasPrefix(vid, "video_office.") || obj["model"] != "office/grok/grok-imagine-video" {

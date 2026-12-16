@@ -132,7 +132,7 @@ func TestAnthropicInputApartFromTheCacheAsTold(t *testing.T) {
 		if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{model}, Anthropic: up.URL}); err != nil {
 			t.Fatal(err)
 		}
-		srv := New()
+		srv := serverOf(t)
 		for i, want := range []counts{{940, 37760, 1321}, {38000, 30000, 900}} {
 			if code, reply := postTo(t, srv, "/v1/messages", body); code != 200 {
 				t.Fatalf("%d %s", code, reply)

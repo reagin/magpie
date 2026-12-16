@@ -38,7 +38,7 @@ func TestClaudeStatusLineTellsAllowance(t *testing.T) {
 	}
 	ask := func(t *testing.T, stream bool, lines []string) string {
 		t.Helper()
-		s := New()
+		s := serverOf(t)
 		start := func(_ context.Context, req *Request) (*subscriptionRun, <-chan ir.Event, error) {
 			run := &subscriptionRun{bridge: s.subscription, token: "st", pending: map[string]chan claude.MCPToolResult{}}
 			run.owner.Store(&owner)

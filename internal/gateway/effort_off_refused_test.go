@@ -33,7 +33,7 @@ func TestTranslatedEffortNoneRefused(t *testing.T) {
 	if err := catalog.SaveLive("fake", up.URL+"/v1", []catalog.Model{{ID: "m1", Context: 128000, Efforts: []string{"none", "low", "high", "max"}}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	for turn, want := range [][]any{{"none", "low"}, {"low"}} {
 		sent = nil
 		code, body := postTo(t, srv, "/v1/messages", autoModeAsk("m1"))
@@ -86,7 +86,7 @@ func TestTranslatedEffortMinimalRefused(t *testing.T) {
 			if err := catalog.SaveLive("fake", up.URL+"/v1", []catalog.Model{{ID: "m1", Context: 128000, Efforts: tt.levels}}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			for turn, want := range [][]string{{tt.first, tt.retry}, {tt.retry}} {
 				sent = nil
 				code, body := postTo(t, srv, "/v1/messages", autoModeAsk("m1"))
@@ -123,7 +123,7 @@ func TestTranslatedEffortMinimalAccepted(t *testing.T) {
 	if err := catalog.SaveLive("fake", up.URL+"/v1", []catalog.Model{{ID: "m1", Context: 128000, Efforts: []string{"minimal", "high"}}}); err != nil {
 		t.Fatal(err)
 	}
-	srv := New()
+	srv := serverOf(t)
 	for turn := range 2 {
 		code, body := postTo(t, srv, "/v1/messages", autoModeAsk("m1"))
 		if code != 200 || !saidNo(body) {

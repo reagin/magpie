@@ -33,7 +33,7 @@ type laneReply struct {
 }
 
 func newLaneRig(t *testing.T) *laneRig {
-	s := New()
+	s := serverOf(t)
 	gw := httptest.NewServer(s.Handler())
 	t.Cleanup(gw.Close)
 	ctx, cancel := context.WithCancel(context.Background())

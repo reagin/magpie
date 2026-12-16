@@ -71,7 +71,7 @@ func TestPluginGeminiNeverAskedEndingWithModel(t *testing.T) {
 		`{"type":"function_call","name":"shell","arguments":"{\"command\":[\"ls\"]}","call_id":"call_1"},` +
 		`{"type":"function_call_output","call_id":"call_1","output":"main.go"},` +
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Fixed it in main.go."}]}`
-	s := New()
+	s := serverOf(t)
 	for i, c := range []struct {
 		name, path, body, want string
 	}{

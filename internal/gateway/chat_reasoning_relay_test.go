@@ -31,7 +31,7 @@ func TestChatReasoningRelayedAsItComes(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "wb", Name: "WorkBuddy AI", Key: "k", Chat: vendor.URL + "/v2", Models: []string{"deepseek-v4.1-flash"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 
 	res, err := http.Post(gw.URL+"/v1/chat/completions", "application/json",

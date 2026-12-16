@@ -33,7 +33,7 @@ func TestGroupMemberAccountsInOrder(t *testing.T) {
 	if ms[0].Account != "relay/"+work || ms[1].Account != "relay/"+mine || ms[2].Account != "" {
 		t.Fatalf("members' accounts %q %q %q", ms[0].Account, ms[1].Account, ms[2].Account)
 	}
-	s := New()
+	s := serverOf(t)
 	h := s.Handler()
 	chat := func() *httptest.ResponseRecorder {
 		return askGroup(h, "", "/v1/chat/completions", `{"model":"group/chain","messages":[{"role":"user","content":"hi"}]}`)
@@ -91,7 +91,7 @@ func TestGroupMemberAccountNeverSpills(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Pinned", Routing: provider.Ordered, Members: []string{"relay/m#" + provider.KeyID("sk-work")}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, rt := range groupRoutes("group/pinned") {
 		relay.reset()
 		if w := askGroup(h, "", rt[0], rt[1]); w.Code != 200 {
@@ -136,7 +136,7 @@ func TestGroupAccountModelListRefusal(t *testing.T) {
 			if err := provider.SaveGroup(g); err != nil {
 				t.Fatal(err)
 			}
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			for _, rt := range groupRoutes("group/pinned")[:6] {
 				w := askGroup(h, "", rt[0], rt[1])
 				body := w.Body.String()
@@ -173,7 +173,7 @@ func TestGroupAccountOutsideListNotNamed(t *testing.T) {
 		Accounts: []string{"relay/" + provider.KeyID("sk-work")}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, rt := range groupRoutes("group/pinned")[:6] {
 		w := askGroup(h, "", rt[0], rt[1])
 		body := w.Body.String()
@@ -298,7 +298,7 @@ func TestGroupMemberAccountsDraw(t *testing.T) {
 		Members: []string{"art/gpt-image-1#" + work}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	draw := func(group string, no ...string) (int, []string) {
 		mu.Lock()
 		asked, refuse = nil, map[string]bool{}

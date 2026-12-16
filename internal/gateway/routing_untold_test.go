@@ -41,7 +41,7 @@ func TestSharedCallerToldNoRouting(t *testing.T) {
 	}
 	callers := sharedCallers(t, secrets[0])
 	// the same key from this computer
-	here := httptest.NewServer(lanGuard(New().Handler()))
+	here := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	t.Cleanup(here.Close)
 	callers["keyed here"] = func(path, body string, more ...string) (*http.Response, []byte) {
 		t.Helper()

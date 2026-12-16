@@ -43,7 +43,7 @@ func TestNexusAutoSpeedsByTheModelItPicked(t *testing.T) {
 	if err := provider.Save(provider.Provider{ID: "fireworks-nexus", Name: "Fireworks Nexus", Preset: "fireworks-nexus", Key: "fw-k", Models: []string{"auto"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	for range picks {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fireworks-nexus/auto","stream":true,"messages":[{"role":"user","content":"hi"}]}`))

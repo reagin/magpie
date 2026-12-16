@@ -470,7 +470,7 @@ func TestFetchCardsNeverReachAnUpstream(t *testing.T) {
 				if err := provider.Save(p); err != nil {
 					t.Fatal(err)
 				}
-				srv := httptest.NewServer(New().Handler())
+				srv := httptest.NewServer(serverOf(t).Handler())
 				t.Cleanup(srv.Close)
 				ask := strings.Replace(c.history, "%MODEL%", "fc/m", 1)
 				for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens"} {

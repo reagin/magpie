@@ -34,7 +34,7 @@ func TestCodexCompactsThroughXAI(t *testing.T) {
 	}
 	up := httptest.NewServer(f)
 	t.Cleanup(up.Close)
-	s := New()
+	s := serverOf(t)
 	addr := strings.TrimPrefix(up.URL, "http://")
 	s.client = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)

@@ -212,7 +212,7 @@ func TestMiniMaxMakesTheVideoModelTheUserMarks(t *testing.T) {
 	if !slices.ContainsFunc(Videomakers(p), func(m catalog.Model) bool { return m.ID == "MiniMax-H4" && m.Films }) {
 		t.Fatalf("videomakers %v", Videomakers(p))
 	}
-	code, _, raw, _ := request(t, New(), http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H4","prompt":"a magpie lands on a branch"}`)
+	code, _, raw, _ := request(t, serverOf(t), http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H4","prompt":"a magpie lands on a branch"}`)
 	if code != 200 {
 		t.Fatalf("create: %d %s", code, raw)
 	}
@@ -228,7 +228,7 @@ func TestMiniMaxH3IsNoChatModel(t *testing.T) {
 	fresh(t)
 	up := newFakeMiniMax(t)
 	minimaxProvider(t, "minimax", "minimax", up)
-	s := New()
+	s := serverOf(t)
 	_, obj, raw, _ := request(t, s, http.MethodGet, "/v1/models", "", "")
 	if strings.Contains(string(raw), "MiniMax-H3") {
 		t.Fatalf("chat list has H3: %s", raw)
@@ -252,7 +252,7 @@ func TestMiniMaxVideoIsStartedPolledAndFetched(t *testing.T) {
 	fresh(t)
 	up := newFakeMiniMax(t)
 	minimaxProvider(t, "minimax", "minimax", up)
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H3-Lite","prompt":"a magpie lands on a branch","seconds":6,"size":"854x480"}`)
 	if code != 200 || obj["status"] != "queued" || obj["model"] != "minimax/MiniMax-H3-Lite" {
 		t.Fatalf("create: %d %s", code, raw)
@@ -352,7 +352,7 @@ func TestMiniMaxVideoTakesALastFrame(t *testing.T) {
 	fresh(t)
 	up := newFakeMiniMax(t)
 	minimaxProvider(t, "minimax", "minimax", up)
-	s := New()
+	s := serverOf(t)
 	code, _, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H3","prompt":"the kite falls","input_reference":"data:image/png;base64,cG5n","last_frame":"https://example.com/end.png"}`)
 	if code != 200 {
 		t.Fatalf("create: %d %s", code, raw)
@@ -377,7 +377,7 @@ func TestMiniMaxVideoFailuresSayWhy(t *testing.T) {
 	fresh(t)
 	up := newFakeMiniMax(t)
 	p := minimaxProvider(t, "minimax", "minimax", up)
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct {
 		prompt string
 		code   int
@@ -435,7 +435,7 @@ func TestImageMCPMakesMiniMaxVideos(t *testing.T) {
 		t.Fatalf("auto videomaker %q", m)
 	}
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	s := New()
+	s := serverOf(t)
 	h := lanGuard(s.Handler())
 	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
 	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
@@ -507,7 +507,7 @@ func TestMiniMaxVideoMovesPastATokenPlanKey(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-H3","prompt":"a kite"}`)
 	if code != 200 || !strings.HasSuffix(obj["id"].(string), "."+videogen.KeyMark(provider.Provider{Key: "payg-key"})) {
 		t.Fatalf("create: %d %s (asked with %v)", code, raw, auth)
@@ -526,7 +526,7 @@ func TestMiniMaxHailuoIsMadeAtV1(t *testing.T) {
 	fresh(t)
 	up := newFakeMiniMax(t)
 	minimaxProvider(t, "minimax", "minimax", up)
-	s := New()
+	s := serverOf(t)
 	code, obj, raw, _ := request(t, s, http.MethodPost, "/v1/videos", "application/json", `{"model":"minimax/MiniMax-Hailuo-02","prompt":"the kite falls","seconds":10,"size":"1280x720","input_reference":"data:image/png;base64,cG5n","last_frame":"https://example.com/end.png"}`)
 	if code != 200 || obj["status"] != "queued" {
 		t.Fatalf("create: %d %s", code, raw)

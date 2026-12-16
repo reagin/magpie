@@ -48,7 +48,7 @@ func TestAnthropicThinkingTokensCounted(t *testing.T) {
 				body = `{"model":"fake/m1","stream":true,"input":"hi"}`
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", tc.path, strings.NewReader(body)))
 			u := lastUsage(t)
 			if rec.Code != 200 || u.Output != 1277 || u.Reasoning != 710 {
 				t.Fatalf("thinking tokens not counted: %d output %d reasoning %d\n%s", rec.Code, u.Output, u.Reasoning, rec.Body)
@@ -83,7 +83,7 @@ func TestTranslatedReasoningToldAsThinkingTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 		`{"model":"fake/m1","stream":true,"messages":[{"role":"user","content":"hi"}],"max_tokens":300}`)))
 	if u := lastUsage(t); rec.Code != 200 || u.Reasoning != 100 {
 		t.Fatalf("%d %+v\n%s", rec.Code, u, rec.Body)
@@ -115,7 +115,7 @@ func TestCopilotTopLevelReasoningTokensCounted(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := httptest.NewRecorder()
-			New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", x.path, strings.NewReader(x.body)))
+			serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", x.path, strings.NewReader(x.body)))
 			if u := lastUsage(t); rec.Code != 200 || u.Reasoning != 2351 || u.Output != 2359 {
 				t.Fatalf("%d %+v\n%s", rec.Code, u, rec.Body)
 			}

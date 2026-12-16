@@ -188,7 +188,7 @@ func TestInteractionsStreamsAsGoogleDoes(t *testing.T) {
 		`{"candidates":[{"content":{"role":"model","parts":[{"text":"hello"}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":1,"totalTokenCount":9},"modelVersion":"gemini-3.8-flash","responseId":"r1"}`,
 	}}}
 	ixGemini(t, up)
-	w := ixPost(t, New().Handler(), "", ixFixture(t, "text.req.json"))
+	w := ixPost(t, serverOf(t).Handler(), "", ixFixture(t, "text.req.json"))
 	if w.Code != 200 {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -232,7 +232,7 @@ func TestInteractionsFunctionArgumentModes(t *testing.T) {
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			ixGemini(t, &geminiUp{replies: [][]string{{reply}}})
-			w := ixPost(t, New().Handler(), "", `{"model":"gemini-3.8-flash","store":false,"stream":true,"input":"lookup","tools":[{"type":"function","name":"lookup"}]`+mode.config+`}`)
+			w := ixPost(t, serverOf(t).Handler(), "", `{"model":"gemini-3.8-flash","store":false,"stream":true,"input":"lookup","tools":[{"type":"function","name":"lookup"}]`+mode.config+`}`)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status %d: %s", w.Code, w.Body.String())
 			}
@@ -283,7 +283,7 @@ func TestInteractionsRejectsIncompleteFunctionArguments(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			reply := `{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call_a","name":"lookup",` + tt.fields + `}},{"text":"unexpected"}]},"finishReason":"STOP"}]}`
 			ixGemini(t, &geminiUp{replies: [][]string{{reply}}})
-			w := ixPost(t, New().Handler(), "", `{"model":"gemini-3.8-flash","store":false,"stream":true,"input":"lookup","tools":[{"type":"function","name":"lookup"}],"generation_config":{"stream_function_call_arguments":true}}`)
+			w := ixPost(t, serverOf(t).Handler(), "", `{"model":"gemini-3.8-flash","store":false,"stream":true,"input":"lookup","tools":[{"type":"function","name":"lookup"}],"generation_config":{"stream_function_call_arguments":true}}`)
 			var order []string
 			for _, e := range ixEvents(t, w.Body.String()) {
 				order = append(order, e.name)
@@ -312,7 +312,7 @@ func TestInteractionsToolRoundTrip(t *testing.T) {
 		`{"candidates":[{"content":{"role":"model","parts":[{"text":" is sunny with a temperature of 22°C."}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":92,"candidatesTokenCount":16,"totalTokenCount":108}}`,
 	}}}
 	ixGemini(t, up)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for i, name := range []string{"tool1", "tool2"} {
 		request := ixFixture(t, name+".req.json")
 		if i == 0 {
@@ -396,7 +396,7 @@ func TestInteractionsAnyModel(t *testing.T) {
 			`data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"length"}],"usage":{"prompt_tokens":8,"completion_tokens":2}}`,
 			`data: [DONE]`)}
 		setup(t, provider.Chat, f)
-		w := ixPost(t, New().Handler(), "", text)
+		w := ixPost(t, serverOf(t).Handler(), "", text)
 		if w.Code != 200 {
 			t.Fatalf("status %d: %s", w.Code, w.Body.String())
 		}
@@ -421,7 +421,7 @@ func TestInteractionsAnyModel(t *testing.T) {
 	t.Run("whole", func(t *testing.T) {
 		f := &fake{t: t, ctype: "application/json", reply: `{"id":"c1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":8,"completion_tokens":1}}`}
 		setup(t, provider.Chat, f)
-		w := ixPost(t, New().Handler(), "", strings.Replace(text, `"stream":true`, `"stream":false`, 1))
+		w := ixPost(t, serverOf(t).Handler(), "", strings.Replace(text, `"stream":true`, `"stream":false`, 1))
 		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 			t.Fatalf("status %d %q: %s", w.Code, w.Header().Get("Content-Type"), w.Body.String())
 		}
@@ -458,7 +458,7 @@ func TestInteractionsKeyModels(t *testing.T) {
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{"plan/*"}}); err != nil {
 		t.Fatal(err)
 	}
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	body := func(model string) string {
 		return strings.Replace(ixFixture(t, "text.req.json"), `"model":"gemini-3.8-flash"`, `"model":"`+model+`"`, 1)
 	}
@@ -493,7 +493,7 @@ func TestInteractionsKeyModels(t *testing.T) {
 func TestInteractionsKeepsNone(t *testing.T) {
 	f := &fake{t: t}
 	setup(t, provider.Chat, f)
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	user := `"input":[{"type":"user_input","content":[{"type":"text","text":"hi"}]}]`
 	for name, body := range map[string]string{
 		"previous_interaction_id": ixFixture(t, "previous.req.json"),
@@ -523,7 +523,7 @@ func TestInteractionsErrors(t *testing.T) {
 	t.Run("before the stream", func(t *testing.T) {
 		f := &fake{t: t, ctype: "application/json", code: 400, reply: `{"error":{"message":"bad request: the prompt is malformed","type":"invalid_request_error"}}`}
 		setup(t, provider.Chat, f)
-		w := ixPost(t, New().Handler(), "", strings.Replace(ixFixture(t, "text.req.json"), `"model":"gemini-3.8-flash"`, `"model":"fake/m1"`, 1))
+		w := ixPost(t, serverOf(t).Handler(), "", strings.Replace(ixFixture(t, "text.req.json"), `"model":"gemini-3.8-flash"`, `"model":"fake/m1"`, 1))
 		var g struct {
 			Error struct {
 				Code            int
@@ -540,7 +540,7 @@ func TestInteractionsErrors(t *testing.T) {
 			`{"error":{"code":503,"message":"The model is overloaded.","status":"UNAVAILABLE"}}`,
 		}}}
 		ixGemini(t, up)
-		w := ixPost(t, New().Handler(), "", ixFixture(t, "text.req.json"))
+		w := ixPost(t, serverOf(t).Handler(), "", ixFixture(t, "text.req.json"))
 		evs := ixEvents(t, w.Body.String())
 		if len(evs) == 0 {
 			t.Fatalf("%d %s", w.Code, w.Body.String())

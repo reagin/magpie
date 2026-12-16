@@ -39,7 +39,7 @@ func TestClineTickSendsNoProviderOptions(t *testing.T) {
 		}
 	}
 	var sent []byte
-	s := New()
+	s := serverOf(t)
 	s.client = &http.Client{Transport: countTransport(func(r *http.Request) (*http.Response, error) {
 		sent, _ = io.ReadAll(r.Body)
 		if gjson.GetBytes(sent, "stream").Bool() {

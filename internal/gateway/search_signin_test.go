@@ -65,7 +65,7 @@ func TestPluginSearchSignsIn(t *testing.T) {
 		t.Fatalf("search APIs %+v", as)
 	}
 
-	s := New()
+	s := serverOf(t)
 	// not signed in: said, and the next API answers
 	if _, p := provider.SearchSignIn(seek); p != nil {
 		t.Fatalf("signed in with no account: %+v", p)

@@ -14,7 +14,7 @@ import (
 // (#3472).
 func TestRestingGatewayHandsMemoryBack(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	var released atomic.Int32
 	s.idle.rest = 20 * time.Millisecond
 	s.idle.release = func() { released.Add(1) }

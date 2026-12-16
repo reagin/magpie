@@ -50,7 +50,7 @@ func TestLedgerKeepsUpBytes(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	code, body := postAs(t, s, "", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
 	if code != 200 || !strings.Contains(body, "hello") {
 		t.Fatalf("%d %s", code, body)
@@ -119,7 +119,7 @@ func TestCodexOwnTurnKeepsUpBytes(t *testing.T) {
 	turn := `{"model":"gpt-5.5","stream":true,"input":"` + strings.Repeat("the same words again ", 400) + `"}`
 	req := httptest.NewRequest("POST", codex.Path+"/responses", strings.NewReader(turn))
 	req.Header.Set("Authorization", "Bearer chatgpt-token")
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -255,7 +255,7 @@ func TestLedgerKeepsDownBytes(t *testing.T) {
 			if err := provider.SaveGroup(provider.Group{Name: "G", Members: []string{"a/m", "b/m"}, Routing: provider.Ordered}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			code, body := postAs(t, s, "", fmt.Sprintf(`{"model":"group/g","stream":%v,"messages":[{"role":"user","content":"hi"}]}`, stream))
 			if code != 200 || !strings.Contains(body, "hello") {
 				t.Fatalf("%d %s", code, body)

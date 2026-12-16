@@ -459,7 +459,7 @@ func deepseekOn(t *testing.T, v *loopingVendor) string {
 	if err := provider.Save(provider.Provider{ID: "ds", Name: "DeepSeek", Key: "k", Chat: vendor.URL + "/v1", Models: []string{"deepseek-v4-max"}}); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	return gw.URL
 }
@@ -582,7 +582,7 @@ func TestLoopEndsWorkBuddysReply(t *testing.T) {
 			v := &loopingVendor{letGo: make(chan bool, 4)}
 			t.Setenv("FAKE_DEEPSEEK", "1")
 			id := besideFake(t, "workbuddy", v)
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(gw.Close)
 			path := strings.Replace(x.path, "ds/deepseek-v4-max", id+"/"+model, 1)
 			body := strings.Replace(x.body, `"model":"ds/deepseek-v4-max"`, `"model":"`+id+"/"+model+`","reasoning_effort":"max"`, 1)

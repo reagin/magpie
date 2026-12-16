@@ -77,7 +77,7 @@ func TestDecisionsAskSystemOne(t *testing.T) {
 	fresh(t)
 	up := &systemOneUp{reply: parcelSystemOneReply}
 	qwenDecision(t, up)
-	code, out := sendTo(New(), "/v1/decisions", parcelDecision)
+	code, out := sendTo(serverOf(t), "/v1/decisions", parcelDecision)
 	if code != 200 {
 		t.Fatalf("%d %s", code, out)
 	}
@@ -127,7 +127,7 @@ func TestDecisionsMessagesAsSystemOneState(t *testing.T) {
 	fresh(t)
 	up := &systemOneUp{reply: `{"model":"decision-model-preview","answers":{"question_1":{"type":"choice","choice":"true","probabilities":{"true":0.7,"false":0.3},"confidence":0.4}},"usage":{"input_tokens":40,"output_tokens":2}}`}
 	qwenDecision(t, up)
-	code, out := sendTo(New(), "/v1/decisions", `{"model":"qwen-decision/decision-model-preview","input":[`+
+	code, out := sendTo(serverOf(t), "/v1/decisions", `{"model":"qwen-decision/decision-model-preview","input":[`+
 		`{"role":"developer","content":"Judge the support thread."},`+
 		`{"role":"user","content":[{"type":"input_text","text":"Order 7 is late."},{"type":"input_json","data":{"order":7,"days":3}}]},`+
 		`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Checking."},{"type":"refusal","refusal":"I can't refund."}]}],`+
@@ -154,7 +154,7 @@ func TestDecisionsUntranslatableRefused(t *testing.T) {
 	fresh(t)
 	up := &systemOneUp{reply: parcelSystemOneReply}
 	qwenDecision(t, up)
-	s := New()
+	s := serverOf(t)
 	q := `"questions":[{"type":"predicate","name":"damaged","instructions":"Was it damaged?"}]`
 	for _, c := range []struct{ body, says string }{
 		{decisionAsked("qwen-decision/decision-model-preview"), "input[0].content[1] is an image (input_image), which qwen-decision/decision-model-preview can't take"},
@@ -188,7 +188,7 @@ func TestDecisionsImagesToClef(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	code, out := sendTo(New(), "/v1/decisions", decisionAsked(p.ID+"/@cf/cloudflare/clef"))
+	code, out := sendTo(serverOf(t), "/v1/decisions", decisionAsked(p.ID+"/@cf/cloudflare/clef"))
 	if code != 200 || !strings.Contains(out, `{"name":"visible_damage","probability":0.97,"type":"predicate"}`) || !strings.Contains(out, `"input_tokens":900`) {
 		t.Fatalf("%d %s", code, out)
 	}
@@ -210,7 +210,7 @@ func TestDecisionsImagesToClef(t *testing.T) {
 // answers as System One does, by name, with its usage.
 func TestSystemOneAsksDecisions(t *testing.T) {
 	openai, _ := decidingProviders(t)
-	s := New()
+	s := serverOf(t)
 	code, out := sendTo(s, "/v1/systemone", `{"model":"openai/gpt-6-luna","state":{"photo":"product","order":7},"images":["data:image/png;base64,iVBORw0KGgo="],`+
 		`"questions":{"visible_damage":{"type":"noul","instructions":"Is there visible damage?"},"condition":{"type":"choice","instructions":"Its condition","criteria":{"new":null,"used":"opened or worn"}}}}`)
 	if code != 200 {

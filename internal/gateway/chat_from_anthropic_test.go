@@ -91,7 +91,7 @@ func TestChatFromAnthropicStreamsAsItComes(t *testing.T) {
 			if err := provider.Save(p); err != nil {
 				t.Fatal(err)
 			}
-			gw := httptest.NewServer(New().Handler())
+			gw := httptest.NewServer(serverOf(t).Handler())
 			t.Cleanup(gw.Close)
 
 			began := time.Now()

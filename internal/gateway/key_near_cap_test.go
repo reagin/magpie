@@ -76,7 +76,7 @@ func TestKeySlotAndNearCapTurnNeverWaitOnEachOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	keyCap(t, keys[0].ID, 1)
-	s := New()
+	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	post := func() nearReply {

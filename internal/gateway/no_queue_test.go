@@ -27,7 +27,7 @@ func TestGatewayKeyNoQueueOverload(t *testing.T) {
 	if _, err := access.Update("concurrency-key", access.Change{Key: key.ID, MaxConcurrency: 1, NoQueue: &on}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	gw := lanServer(t, s)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -99,7 +99,7 @@ func TestGatewayKeyNoQueueOverload(t *testing.T) {
 
 func TestGatewayKeyNoQueueIssuerReleasesPartialHold(t *testing.T) {
 	fresh(t)
-	s := New()
+	s := serverOf(t)
 	mux := &routeMux{ServeMux: http.NewServeMux()}
 	mux.HandleFunc("POST /v1/embeddings", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	h := s.keySlots(mux, mux)
@@ -168,7 +168,7 @@ func TestGatewayKeyMixedNoQueueKeepsStreamAlive(t *testing.T) {
 			if err := provider.Save(provider.Provider{ID: "slow", Name: "Slow", Key: "k", Models: []string{"m"}, Chat: up + "/v1"}); err != nil {
 				t.Fatal(err)
 			}
-			s := New()
+			s := serverOf(t)
 			child := access.Identity{KeyID: "child", KeyName: "Child", MaxConcurrency: 1, NoQueue: !issuerNoQueue,
 				Issuer: &access.Identity{KeyID: "parent", KeyName: "Parent", MaxConcurrency: 1, NoQueue: issuerNoQueue}}
 			queueID, noQueueID := "parent", "child"
@@ -311,7 +311,7 @@ func TestProviderNoQueueSharesSlotsWithEmbeddings(t *testing.T) {
 	t.Cleanup(up.Close)
 	limit := 1
 	p := saveFetched(t, provider.Provider{ID: "relay", Name: "Relay", Chat: up.URL + "/v1", Key: "test-key", MaxConcurrency: &limit, NoQueue: true})
-	s := New()
+	s := serverOf(t)
 	release, ok := s.lanes.acquire(t.Context(), candidateOf(p, "text-embedding-3-small").who(), limit)
 	if !ok {
 		t.Fatal("could not reserve the provider key's lane")

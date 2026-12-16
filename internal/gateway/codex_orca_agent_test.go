@@ -67,7 +67,7 @@ func TestOrcaCodexIsCodex(t *testing.T) {
 				req.Header.Set(k, v)
 			}
 		}
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body.String())
 		}

@@ -129,7 +129,7 @@ func queueGateway(t *testing.T, v *streamVendor, set func(*provider.Provider)) s
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	gw := httptest.NewUnstartedServer(lanGuard(New().Handler()))
+	gw := httptest.NewUnstartedServer(lanGuard(serverOf(t).Handler()))
 	gw.Listener = wroteListener{gw.Listener}
 	gw.Start()
 	t.Cleanup(gw.Close)

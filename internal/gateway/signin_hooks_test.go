@@ -25,7 +25,7 @@ func TestRevokedAccountToldToHooksOnce(t *testing.T) {
 	t.Cleanup(plugin.Settle)
 	access := codexAccessToken(t)
 	revokedUpstream(t, access)
-	if rec := codexPostTo(New(), `{"model":"gpt-5.5","stream":true,"input":"ping"}`); rec.Code != 200 {
+	if rec := codexPostTo(serverOf(t), `{"model":"gpt-5.5","stream":true,"input":"ping"}`); rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if got := codexLapsed(t, "me@example.com"); got == "" {

@@ -23,7 +23,7 @@ import (
 func TestCodexRoutingHintSaysWhatGoes(t *testing.T) {
 	proOut := false
 	tried := tierAccounts(t, &proOut, nil)
-	s := New()
+	s := serverOf(t)
 	takeTierHints()
 	send := func(path, auth, tier string, h http.Header) []string {
 		t.Helper()

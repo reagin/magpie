@@ -40,12 +40,12 @@ func TestMusePluginDraws(t *testing.T) {
 			if ds := Drawers(*p); len(ds) != 1 || ds[0].ID != "muse-image-1.0" || ds[0].Provider != pid {
 				t.Fatalf("drawers %v", ds)
 			}
-			code, a, raw := postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"`+pid+`/muse-image-1.0","prompt":"a magpie"}`)
+			code, a, raw := postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"`+pid+`/muse-image-1.0","prompt":"a magpie"}`)
 			if code != 200 || len(a.Data) != 1 {
 				t.Fatalf("%d %s", code, raw)
 			}
 			// a newer Muse Image, named before magpie lists it
-			if code, a, raw = postImages(t, New(), "/v1/images/generations", "application/json", `{"model":"muse-image-1.1","prompt":"a magpie"}`); code != 200 || len(a.Data) != 1 {
+			if code, a, raw = postImages(t, serverOf(t), "/v1/images/generations", "application/json", `{"model":"muse-image-1.1","prompt":"a magpie"}`); code != 200 || len(a.Data) != 1 {
 				t.Fatalf("bare name: %d %s", code, raw)
 			}
 			mu.Lock()

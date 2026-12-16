@@ -37,7 +37,7 @@ func TestRemotePathNotPassedIsNotTooOld(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	gw := httptest.NewServer(lanGuard(New().Handler()))
+	gw := httptest.NewServer(lanGuard(serverOf(t).Handler()))
 	defer gw.Close()
 	u, _ := url.Parse(gw.URL)
 	rp := httputil.NewSingleHostReverseProxy(u)

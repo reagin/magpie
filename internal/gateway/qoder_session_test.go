@@ -169,7 +169,7 @@ func qoderGateway(t *testing.T, home string) http.Handler {
 	if err := provider.Save(provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"fake-model"}, Chat: up.URL}); err != nil {
 		t.Fatal(err)
 	}
-	return New().Handler()
+	return serverOf(t).Handler()
 }
 
 // qoderSend sends a fixture's body as Qoder sent it (its own headers, the

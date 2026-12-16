@@ -263,7 +263,7 @@ func TestHEICReachesPluginAsJPEG(t *testing.T) {
 		io.WriteString(w, `data: {"id":"c1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
 	}))
 	opaque := heicFixture(t, "opaque.heic")
-	h := New().Handler()
+	h := serverOf(t).Handler()
 	for _, c := range []struct{ path, body string }{
 		{"/v1/chat/completions", `{"model":"` + pid + `/fake-sees","stream":true,"messages":[{"role":"user","content":[{"type":"text","text":"what is it"},{"type":"image_url","image_url":{"url":"data:image/heic;base64,` + opaque + `"}}]}]}`},
 		{"/v1/messages", `{"model":"` + pid + `/fake-sees","max_tokens":100,"messages":[{"role":"user","content":[{"type":"text","text":"what is it"},{"type":"image","source":{"type":"base64","media_type":"image/heic","data":"` + opaque + `"}}]}]}`},

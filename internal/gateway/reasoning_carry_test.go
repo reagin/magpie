@@ -176,7 +176,7 @@ func TestGrokReasoningGoesBackThroughOtherAPIs(t *testing.T) {
 			up.mu.Unlock()
 			ask := func(id string) []byte {
 				rec := httptest.NewRecorder()
-				New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", paths[from], strings.NewReader(grokAsk(from, pid+"/fake-resp", id, stream))))
+				serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", paths[from], strings.NewReader(grokAsk(from, pid+"/fake-resp", id, stream))))
 				if rec.Code != 200 {
 					t.Fatalf("%s stream=%v: %d %s", from, stream, rec.Code, rec.Body)
 				}
@@ -231,7 +231,7 @@ func TestGrokReasoningGoesBackThroughOtherAPIs(t *testing.T) {
 // Only Grok's plugin is asked for sealed reasoning by a client of another
 // API, and a Responses client keeps its own include and its calls' ids.
 func TestSealedReasoningAskedOfGrokAlone(t *testing.T) {
-	s := New()
+	s := serverOf(t)
 	grok := provider.PluginForTest("grok", "grok")
 	other := provider.PluginForTest("kiro", "kiro")
 	for _, c := range []struct {

@@ -72,7 +72,7 @@ func TestUserBetasMergeWithTheAgents(t *testing.T) {
 		Headers: map[string]string{"anthropic-beta": "fine-grained-tool-streaming-2025-05-14, ,claude-code-20250219,my-refused-2026-01-01"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func() int {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(
@@ -120,7 +120,7 @@ func TestCopilotUnsupportedBetasLeftOut(t *testing.T) {
 		Models: []string{"claude-opus-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func() {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(
@@ -157,7 +157,7 @@ func TestUserBetasAlone(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(
 		`{"model":"relay/claude-opus-5-5","max_tokens":20,"messages":[{"role":"user","content":"ping"}]}`))
-	New().Handler().ServeHTTP(rec, req)
+	serverOf(t).Handler().ServeHTTP(rec, req)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -183,7 +183,7 @@ func TestSignInBetaStaysWithMagpie(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s := New()
+	s := serverOf(t)
 	ask := func(model, betas string) []string {
 		t.Helper()
 		rec := httptest.NewRecorder()

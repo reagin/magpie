@@ -23,7 +23,7 @@ func TestClaudeSignInNotToldItsSignInFailed(t *testing.T) {
 	f := &fake{t: t, ctype: "application/json", reply: `{"id":"msg","type":"message","role":"assistant","content":[],"usage":{"input_tokens":1,"output_tokens":1}}`}
 	setup(t, provider.Anthropic, f)
 	signIn := "Bearer sk-ant-oat01-" + strings.Repeat("a", 24) // made up, of a sign-in's shape
-	s := New()
+	s := serverOf(t)
 	send := func(path, auth string) *httptest.ResponseRecorder {
 		t.Helper()
 		restingUntil.Lock()

@@ -61,7 +61,7 @@ func TestCursorConversationID(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		var u ir.Usage
-		New().serveCursor(w, r, from, cursorProvider, "auto", []byte(body), &u)
+		serverOf(t).serveCursor(w, r, from, cursorProvider, "auto", []byte(body), &u)
 		if w.Code != 200 || len(got) == 0 {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}

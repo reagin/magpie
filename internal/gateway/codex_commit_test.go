@@ -32,7 +32,7 @@ func TestCodexCommitMessageOnMagpieProvider(t *testing.T) {
 			`data: {"id":"c1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2}}`,
 			`data: [DONE]`)}
 		setup(t, provider.Chat, f)
-		s := New()
+		s := serverOf(t)
 		body := `{"model":"fake/m1","stream":true,"input":"Using the supplied git context below, generate a git commit message.","text":{"format":{"type":"json_schema","schema":` + c.schema + `}}}`
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader(body))

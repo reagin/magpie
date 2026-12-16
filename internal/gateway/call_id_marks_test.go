@@ -107,7 +107,7 @@ func TestCallIDMarksOffOnARelayedTurn(t *testing.T) {
 			if err := provider.Save(relayed); err != nil {
 				t.Fatal(err)
 			}
-			h := New().Handler()
+			h := serverOf(t).Handler()
 			ask := func(body string) *httptest.ResponseRecorder {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))

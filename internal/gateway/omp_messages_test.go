@@ -42,7 +42,7 @@ func TestOmpMessagesRelayedAsSent(t *testing.T) {
 		req := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(body))
 		req.Header.Set("User-Agent", "Anthropic/JS 0.71.2")
 		req.Header.Set("Anthropic-Beta", "context-management-2025-06-27,interleaved-thinking-2025-05-14")
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		if rec.Code != 200 {
 			t.Fatalf("%s: %d %s", c.model, rec.Code, rec.Body.String())
 		}

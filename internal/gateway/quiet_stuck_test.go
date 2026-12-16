@@ -60,7 +60,7 @@ func quietClaude(t *testing.T, head string, noHead bool, quiet time.Duration) *a
 // went without a byte, from the request on.
 func askQuietClaude(t *testing.T) (string, time.Duration, time.Duration) {
 	t.Helper()
-	gw := httptest.NewServer(New().Handler())
+	gw := httptest.NewServer(serverOf(t).Handler())
 	t.Cleanup(gw.Close)
 	began := time.Now()
 	resp, err := http.Post(gw.URL+"/v1/messages", "application/json",

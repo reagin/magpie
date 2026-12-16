@@ -66,7 +66,7 @@ func TestBareIDsListUserGroups(t *testing.T) {
 	}
 	chat := func(path, body string) (int, string) {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
 		return rec.Code, rec.Header().Get("X-Magpie-Provider")
 	}
 
@@ -86,7 +86,7 @@ func TestBareIDsListUserGroups(t *testing.T) {
 		t.Fatalf("on: only-a and glm-5.3 once each, no auto-glm-5-3: %v", on)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/fast", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/fast", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"id":"fast"`) {
 		t.Fatalf("GET /v1/models/fast: %d %s", rec.Code, rec.Body.String())
 	}
@@ -114,7 +114,7 @@ func TestBareIDsListUserGroups(t *testing.T) {
 		t.Fatalf("Only put fast at %d of %v, group/fast was at %d of %v", j, only, i, off)
 	}
 	rec = httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/fast", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/fast", nil))
 	if rec.Code != 200 {
 		t.Fatalf("Only, GET /v1/models/fast: %d %s", rec.Code, rec.Body.String())
 	}
@@ -182,13 +182,13 @@ func TestBareIDsListGroupNamedForAModel(t *testing.T) {
 		t.Fatalf("Only: glm-5.2 at %d of %v, want once where group/glm-5.2 was, %d of %v", j, only, i, off)
 	}
 	rec := httptest.NewRecorder()
-	New().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/glm-5.2", nil))
+	serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/v1/models/glm-5.2", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"id":"glm-5.2"`) {
 		t.Fatalf("GET /v1/models/glm-5.2: %d %s", rec.Code, rec.Body.String())
 	}
 	for _, m := range []string{"glm-5.2", "group/glm-5.2"} {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+m+`","messages":[{"role":"user","content":"hi"}]}`)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+m+`","messages":[{"role":"user","content":"hi"}]}`)))
 		if by := rec.Header().Get("X-Magpie-Provider"); rec.Code != 200 || by != "b" {
 			t.Fatalf("%s: %d by %q, want the group's first member, b: %s", m, rec.Code, by, rec.Body.String())
 		}

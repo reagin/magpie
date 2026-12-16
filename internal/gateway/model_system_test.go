@@ -227,7 +227,7 @@ func TestModelSystemReachesItsModelOnEveryRoute(t *testing.T) {
 				t.Helper()
 				rec := httptest.NewRecorder()
 				r := httptest.NewRequest("POST", strings.Replace(c.path, "MODEL", model, 1), strings.NewReader(strings.Replace(c.body, "MODEL", model, 1)))
-				New().Handler().ServeHTTP(rec, r)
+				serverOf(t).Handler().ServeHTTP(rec, r)
 				if rec.Code != 200 {
 					t.Fatalf("%s: %d %s", model, rec.Code, rec.Body)
 				}
@@ -287,7 +287,7 @@ func TestModelSystemOtherModelSentAsBefore(t *testing.T) {
 	body := `{"model":"fake/luna","messages":[{"role":"system","content":"AGENT"},{"role":"user","content":"hi"}]}`
 	send := func() string {
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
+		serverOf(t).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body)))
 		if rec.Code != 200 {
 			t.Fatalf("%d %s", rec.Code, rec.Body)
 		}
@@ -325,7 +325,7 @@ func TestModelSystemReachesAPluginsModel(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequest("POST", "/v1/messages", strings.NewReader(`{"model":"`+pid+`/fake-1","max_tokens":10,"system":"AGENT","messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer magpie")
-	New().Handler().ServeHTTP(rec, r)
+	serverOf(t).Handler().ServeHTTP(rec, r)
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

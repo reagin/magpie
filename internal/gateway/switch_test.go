@@ -23,7 +23,7 @@ func TestAddedKeyLeavesRunningConversations(t *testing.T) {
 	v := &keyed{}
 	serveOn(t, "aff", "k1", []string{"m"}, v)
 	provider.SetRouting("aff", provider.Rotate)
-	s := New()
+	s := serverOf(t)
 	for i := range 4 {
 		postAs(t, s, fmt.Sprint("s", i), `{"model":"aff/m","messages":[{"role":"user","content":"hi"}]}`)
 	}

@@ -116,7 +116,7 @@ func TestAdvisorCallHasItsOwnRow(t *testing.T) {
 			if !stream {
 				body = strings.Replace(body, `"stream":true`, `"stream":false`, 1)
 			}
-			s := New()
+			s := serverOf(t)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest("POST", "/v1/messages?beta=true", strings.NewReader(body))
 			req.Header.Set("User-Agent", "claude-cli/2.1.300 (external, cli)")

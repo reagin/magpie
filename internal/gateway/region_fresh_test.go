@@ -101,7 +101,7 @@ func TestRegionRefusalDropsItsConnection(t *testing.T) {
 				fresh(t)
 				v := newEdgeVendor(t, h2, tc.refuse)
 				trustVendor(t, v.srv)
-				s := New()
+				s := serverOf(t)
 				u := "https://" + v.srv.Listener.Addr().String() + "/v1internal:streamGenerateContent"
 				ask := func() (int, string) {
 					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -47,7 +47,7 @@ func TestClaudeCodeDiscoveryKeepsEveryModel(t *testing.T) {
 			req.Header.Set("anthropic-version", "2023-06-01")
 		}
 		rec := httptest.NewRecorder()
-		New().Handler().ServeHTTP(rec, req)
+		serverOf(t).Handler().ServeHTTP(rec, req)
 		var out struct {
 			Data []struct {
 				ID      string `json:"id"`

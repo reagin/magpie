@@ -89,7 +89,7 @@ func dashScoped(t *testing.T, p provider.Provider) (*Server, *dashScopeImages) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	return New(), d
+	return serverOf(t), d
 }
 
 func imageURLs(t *testing.T, raw string) []string {

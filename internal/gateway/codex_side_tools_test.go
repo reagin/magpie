@@ -191,7 +191,7 @@ func TestCodexTitleToolCallAnswer(t *testing.T) {
 				`data: [DONE]`)
 		}}
 		sideUpstream(t, provider.Chat, u)
-		s := New()
+		s := serverOf(t)
 		rec := askSide(t, s, "thread_title", sideTurnBody(lite, titleSchema, threadToolExec, threadToolUpdatePlan), lite, nil)
 		if text, _ := outputText(t, rec.Body.String()); rec.Code != 200 || text != `{"title":"Fix login bug"}` {
 			t.Fatalf("lite %v: %d %q, upstream got %s", lite, rec.Code, rec.Body.String(), u.last())
@@ -223,7 +223,7 @@ func TestCodexTitleEmptyCompletedAnswer(t *testing.T) {
 				`data: {"type":"response.completed","response":{"id":"resp_t1","object":"response","status":"completed","model":"deepseek-v4.1-flash","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"{\"title\":\"Fix login bug\"}","annotations":[]}]}],"usage":{"input_tokens":310,"output_tokens":12,"total_tokens":322}}}`)
 		}}
 		sideUpstream(t, provider.Responses, u)
-		s := New()
+		s := serverOf(t)
 		rec := askSide(t, s, "thread_title", sideTurnBody(lite, titleSchema, threadToolExec, threadToolUpdatePlan), lite, nil)
 		if text, _ := outputText(t, rec.Body.String()); rec.Code != 200 || text != `{"title":"Fix login bug"}` {
 			t.Fatalf("lite %v: %d %q, upstream got %s", lite, rec.Code, rec.Body.String(), u.last())
@@ -260,7 +260,7 @@ func TestCodexTitleKeepsTheHooksTool(t *testing.T) {
 	name := codex.TitleTool
 	u := &threadToolsUp{t: t, answer: func(bool) string { return call(name) }}
 	sideUpstream(t, provider.Chat, u)
-	s := New()
+	s := serverOf(t)
 	completed := func(rec *httptest.ResponseRecorder) []any {
 		t.Helper()
 		for _, ev := range events(rec.Body.String()) {
@@ -322,7 +322,7 @@ func TestCodexSideTurnsOfferNoThreadTools(t *testing.T) {
 			`data: [DONE]`)
 	}}
 	sideUpstream(t, provider.Chat, u)
-	s := New()
+	s := serverOf(t)
 	for _, c := range []struct{ source, schema, want string }{
 		{"thread_description", sideDescriptionSchema, `"description":"Fixed the login bug"`},
 		{"thread_summary", sideSummarySchema, `"summary":"Fixed the login bug"`},
@@ -356,7 +356,7 @@ func TestCodexSideToolsOnlyOnMagpiesSideTurns(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"{\"title\":\"Fix login bug\"}","annotations":[]}]}],"usage":{"input_tokens":30,"output_tokens":4}}}`)
 	}}
 	sideUpstream(t, provider.Responses, u)
-	s := New()
+	s := serverOf(t)
 
 	askSide(t, s, "", sideTurnBody(false, titleSchema, threadToolExec, threadToolUpdatePlan), false, nil)
 	if names := sideOffered(t, u.last()); !slices.Equal(names, []string{"exec_command", "update_plan"}) {

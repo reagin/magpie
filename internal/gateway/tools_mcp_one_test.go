@@ -36,7 +36,7 @@ func TestToolsMCPOnePlugin(t *testing.T) {
 		}},
 		{Spec: "opencode-weather-tools", Tools: []plugin.Tool{{Name: "now"}}},
 	})
-	h := lanGuard(New().Handler())
+	h := lanGuard(serverOf(t).Handler())
 	at := mcpserver.ToolsOne + "search1api"
 	m := readMCP(t, toolsPostTo(h, at, toolsList))
 	var names []string

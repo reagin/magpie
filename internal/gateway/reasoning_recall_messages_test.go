@@ -197,7 +197,7 @@ func TestKimiMessagesToolLoopGetsItsThinkingBack(t *testing.T) {
 				Models: []string{"k3.1-pro", "k3.1-pro-highspeed"}}); err != nil {
 				t.Fatal(err)
 			}
-			srv := New()
+			srv := serverOf(t)
 			key := TokenFor("claude")
 			ask := func(model string, turns []kimiTurn) kimiTurn {
 				t.Helper()
@@ -333,7 +333,7 @@ func TestRecalledThinkingStaysInItsClass(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	srv := New()
+	srv := serverOf(t)
 	key := TokenFor("claude")
 	_, reply := messagesClient(t, srv, key, kimiHistory("kimi/k3.1-pro", true, nil))
 	c0 := replyCall(t, reply)
@@ -381,7 +381,7 @@ func TestRecalledThinkingStaysInItsClass(t *testing.T) {
 // it holds as asking.
 func TestRecalledThinkingLeavesBodyAlone(t *testing.T) {
 	setup(t, provider.Anthropic, &fake{})
-	s := New()
+	s := serverOf(t)
 	kimi := provider.Provider{ID: "kimi", Anthropic: "https://api.kimi.com/coding", Models: []string{"k3.1-pro"}}
 	ant := provider.Provider{ID: "ant", Anthropic: "https://api.anthropic.com", Models: []string{"k3.1-pro"}}
 	ctx := context.WithValue(context.Background(), recallScopeKey{}, "k/claude")

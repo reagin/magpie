@@ -18,25 +18,26 @@ func TestSticksWrittenBehind(t *testing.T) {
 	fresh(t)
 	was := sticksFlushAfter
 	sticksFlushAfter = 2 * time.Second // as outside a test binary
-	t.Cleanup(func() { serverOf(t).flushSticks(); sticksFlushAfter = was })
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	s := serverOf(t)
+	t.Cleanup(func() { s.flushSticks(); sticksFlushAfter = was })
+	s.sticks.Lock()
+	s.sticks.m = map[string]stick{}
+	s.sticks.Unlock()
 	os.Remove(sticksPath())
 	c := candidate{p: provider.Provider{ID: "a", Key: "k"}, model: "m", rest: "a"}
 	for i := range 200 {
-		answered(fmt.Sprintf("conv-%d", i), c, 1, ir.Usage{})
+		s.answered(fmt.Sprintf("conv-%d", i), c, 1, ir.Usage{})
 	}
 	if _, err := os.Stat(sticksPath()); err == nil {
 		t.Fatal("affinity.json written on a request answered")
 	}
-	sticks.Lock()
-	_, ok := stickOf("conv-199")
-	sticks.Unlock()
+	s.sticks.Lock()
+	_, ok := s.stickOf("conv-199")
+	s.sticks.Unlock()
 	if !ok {
 		t.Fatal("the last answer isn't known in memory")
 	}
-	serverOf(t).flushSticks() // as the gateway ends
+	s.flushSticks() // as the gateway ends
 	b, err := os.ReadFile(sticksPath())
 	if err != nil {
 		t.Fatalf("not written as the gateway ends: %v", err)
@@ -49,7 +50,7 @@ func TestSticksWrittenBehind(t *testing.T) {
 	// and by itself, a moment later
 	sticksFlushAfter = 10 * time.Millisecond
 	os.Remove(sticksPath())
-	answered("conv-late", c, 1, ir.Usage{})
+	s.answered("conv-late", c, 1, ir.Usage{})
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if b, err := os.ReadFile(sticksPath()); err == nil && json.Unmarshal(b, &saved) == nil && saved["conv-late"].Who != "" {
 			break
@@ -64,16 +65,16 @@ func BenchmarkAnswered(b *testing.B) {
 	was := sticksFlushAfter
 	sticksFlushAfter = 2 * time.Second // as outside a test binary
 	b.Cleanup(func() { serverOf(b).flushSticks(); sticksFlushAfter = was })
-	sticks.Lock()
-	sticks.m = map[string]stick{}
+	serverOf(b).sticks.Lock()
+	serverOf(b).sticks.m = map[string]stick{}
 	for i := range sticksKept {
-		sticks.m[fmt.Sprintf("conv-%d", i)] = stick{rest: "a", who: "a#k", model: "m", turn: 3, at: time.Now()}
+		serverOf(b).sticks.m[fmt.Sprintf("conv-%d", i)] = stick{rest: "a", who: "a#k", model: "m", turn: 3, at: time.Now()}
 	}
-	sticks.Unlock()
+	serverOf(b).sticks.Unlock()
 	c := candidate{p: provider.Provider{ID: "a", Key: "k"}, model: "m", rest: "a"}
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		answered(fmt.Sprintf("conv-%d", i%sticksKept), c, 3, ir.Usage{Input: 100})
+		serverOf(b).answered(fmt.Sprintf("conv-%d", i%sticksKept), c, 3, ir.Usage{Input: 100})
 	}
 	b.StopTimer()
 	serverOf(b).flushSticks()

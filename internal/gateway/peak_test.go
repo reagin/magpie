@@ -220,9 +220,10 @@ func TestPlanPeakInAGroupInTheGroup(t *testing.T) {
 // stand-in.
 func TestPlanPeakKeepsACachedConversation(t *testing.T) {
 	fresh(t)
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	up := &cacheWriter{wrote: 3000}
 	srv := httptest.NewServer(up)
 	t.Cleanup(srv.Close)

@@ -833,12 +833,12 @@ func TestForeignSealedItemsAfterAColdSwitch(t *testing.T) {
 				}
 				up.setOut("acct-1", nil)
 				up.took()
-				sticks.Lock()
-				for k, st := range sticks.m {
+				s.sticks.Lock()
+				for k, st := range s.sticks.m {
 					st.at = st.at.Add(-2 * time.Hour)
-					sticks.m[k] = st
+					s.sticks.m[k] = st
 				}
-				sticks.Unlock()
+				s.sticks.Unlock()
 
 				turn = append(turn, replayedTurn("acct-2", "1"), codexUser("明天呢"))
 				code, body := askThread(s, on.path, on.model, "acct-1", turn...)

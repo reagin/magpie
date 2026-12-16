@@ -173,13 +173,13 @@ func TestCompactionBrokeOffKeepsTheStick(t *testing.T) {
 	// an ordinary turn: flaky answers it, and the conversation stays there
 	post(`{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	t.Logf("first turn: %+v", s.trace.routes[len(s.trace.routes)-1])
-	sticks.Lock()
+	s.sticks.Lock()
 	var key string
 	var st stick
-	for k, v := range sticks.m { // the one conversation of this test
+	for k, v := range s.sticks.m { // the one conversation of this test
 		key, st = k, v
 	}
-	sticks.Unlock()
+	s.sticks.Unlock()
 	if st.who != "flaky#"+provider.KeyID("broken") {
 		t.Fatalf("the first turn's answerer: %+v", st)
 	}
@@ -191,9 +191,9 @@ func TestCompactionBrokeOffKeepsTheStick(t *testing.T) {
 	if n := len(r.Tries); n != 1 || r.Tries[0].Status != 200 || r.Tries[0].Fail == "" {
 		t.Fatalf("the broken compaction isn't told as failed: %+v", r.Tries)
 	}
-	sticks.Lock()
-	_, kept := sticks.m[key]
-	sticks.Unlock()
+	s.sticks.Lock()
+	_, kept := s.sticks.m[key]
+	s.sticks.Unlock()
 	if !kept {
 		t.Fatal("a compaction that broke off took the conversation off the account that answers it")
 	}

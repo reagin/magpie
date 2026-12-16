@@ -297,10 +297,10 @@ func TestGroupStandInSurvivesARestart(t *testing.T) {
 	if on, why := g.ask(t, "s1", 1); on != "mimo" {
 		t.Fatalf("turn 1 with Codex out went to %s (%s)", on, why)
 	}
-	saveSticks()
-	sticks.Lock()
-	sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-	sticks.Unlock()
+	g.s.saveSticks()
+	g.s.sticks.Lock()
+	g.s.sticks.m, g.s.sticks.from, g.s.sticks.mod = map[string]stick{}, "", time.Time{}
+	g.s.sticks.Unlock()
 	g.up()
 	if on, why := g.ask(t, "s1", 2); on != "codex" || why != "back" {
 		t.Fatalf("turn 2 after a restart, Codex back, went to %s (%s), want codex (back)", on, why)

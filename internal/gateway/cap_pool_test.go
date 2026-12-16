@@ -269,9 +269,10 @@ func TestCapStopSkipsTheFallbacks(t *testing.T) {
 	// an account with room still takes it (the first request's stick to
 	// the fallback let go, as it would be once the session moves on)
 	capUsage(t, map[string]float64{"me@example.com": 50, "spare@example.com": 92})
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	code, body = post()
 	if tried, _ := b.seen(); code != 200 || tried != "acct-1" || len(fb.tried) != 0 {
 		t.Fatalf("room left: %d %s, codex tried %q, fallback %v", code, body, tried, fb.tried)

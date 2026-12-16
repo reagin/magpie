@@ -80,9 +80,9 @@ func TestCodexCreditsLastAfterTheFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := func() (int, string) {
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
+		serverOf(t).sticks.Lock()
+		serverOf(t).sticks.m = map[string]stick{}
+		serverOf(t).sticks.Unlock()
 		return postAs(t, serverOf(t), "", `{"model":"codex/gpt-5.5","messages":[{"role":"user","content":"hi"}]}`)
 	}
 	code, body := post()
@@ -116,17 +116,18 @@ func TestCodexCreditsLastNotKept(t *testing.T) {
 	h := http.Header{}
 	h.Set("x-claude-code-session-id", "credits-last-kept")
 	body := []byte(`{"messages":[{"role":"user","content":"hi"}]}`)
-	_, _, _, key := affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, pl)
-	answered(key, cs[1], 1, ir.Usage{CacheRead: 50_000})
-	t.Cleanup(func() { sticks.Lock(); delete(sticks.m, key); sticks.Unlock() })
-	got, _, aff, _ := affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, pl)
+	gw := serverOf(t)
+	_, _, _, key := gw.affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, pl)
+	gw.answered(key, cs[1], 1, ir.Usage{CacheRead: 50_000})
+	t.Cleanup(func() { gw.sticks.Lock(); delete(gw.sticks.m, key); gw.sticks.Unlock() })
+	got, _, aff, _ := gw.affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, pl)
 	if got[0].rest != "codex/spare@example.com" || aff.Kept || aff.Why != "credits" {
 		t.Fatalf("first %s, kept %v, why %s", got[0].rest, aff.Kept, aff.Why)
 	}
 
 	// every one on its credits and last: kept where it was
 	both := planned{order: []Weighed{{Who: "spare@example.com", CreditsLast: true}, {Who: "me@example.com", CreditsLast: true}}}
-	got, _, aff, _ = affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, both)
+	got, _, aff, _ = gw.affine("t", provider.AffinitySession, false, false, false, false, h, provider.Chat, body, body, cs, both)
 	if got[0].rest != "codex/me@example.com" || !aff.Kept {
 		t.Fatalf("all last: first %s, kept %v, why %s", got[0].rest, aff.Kept, aff.Why)
 	}

@@ -67,9 +67,6 @@ func TestCodexSpentMovesToNextGroupMember(t *testing.T) {
 		for _, path := range []string{codex.Path + "/responses", "/v1/responses"} {
 			t.Run(x.name+" "+path, func(t *testing.T) {
 				codexSignedIn(t)
-				sticks.Lock()
-				sticks.m = map[string]stick{}
-				sticks.Unlock()
 				var tried []string
 				chatgptRefusing(t, &tried, x.refuse)
 				grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}}}
@@ -114,9 +111,6 @@ func TestCodexSpentMovesToGrokWithSealedReasoning(t *testing.T) {
 		for _, inStream := range []bool{false, true} {
 			t.Run(x.name, func(t *testing.T) {
 				codexSignedIn(t)
-				sticks.Lock()
-				sticks.m = map[string]stick{}
-				sticks.Unlock()
 				var tried []string
 				chatgptRefusing(t, &tried, x.refuse)
 				g := &sealer{name: "grok", stream: inStream}
@@ -162,9 +156,6 @@ func usedUpShapes(t *testing.T, run func(t *testing.T, refuse func(w http.Respon
 func TestCodexSpentGrokBusyIsAskedAgain(t *testing.T) {
 	usedUpShapes(t, func(t *testing.T, refuse func(w http.ResponseWriter)) {
 		codexSignedIn(t)
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
 		var tried []string
 		chatgptRefusing(t, &tried, refuse)
 		grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}, {503, "", `{"error":{"message":"upstream busy"}}`}, {200, "text/event-stream", grokAnswer}}}
@@ -188,9 +179,6 @@ func TestCodexSpentGrokBusyIsAskedAgain(t *testing.T) {
 func TestCodexSpentGrokFailingIsTold(t *testing.T) {
 	usedUpShapes(t, func(t *testing.T, refuse func(w http.ResponseWriter)) {
 		codexSignedIn(t)
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
 		var tried []string
 		chatgptRefusing(t, &tried, refuse)
 		grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}, {503, "", `{"error":{"message":"upstream busy"}}`}}}

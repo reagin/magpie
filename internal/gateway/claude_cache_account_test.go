@@ -98,15 +98,15 @@ func TestClaudeConversationKeepsItsAccountsCache(t *testing.T) {
 	send := func(msgs string) string { t.Helper(); return sendAs("s-1", "", msgs) }
 	msg := func(role, text string) string { return `{"role":"` + role + `","content":` + strconv.Quote(text) + `}` }
 	age := func(d time.Duration) {
-		sticks.Lock()
-		for k, st := range sticks.m {
+		s.sticks.Lock()
+		for k, st := range s.sticks.m {
 			st.at = st.at.Add(-d)
 			if !st.hour.at.IsZero() {
 				st.hour.at = st.hour.at.Add(-d)
 			}
-			sticks.m[k] = st
+			s.sticks.m[k] = st
 		}
-		sticks.Unlock()
+		s.sticks.Unlock()
 	}
 	who := func(reply string) string { tok, _, _ := strings.Cut(reply, " pid"); return tok }
 	run := func(reply string) string {

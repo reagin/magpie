@@ -16,8 +16,9 @@ import (
 // copies each and marshals a map of them (about 9 MB a write).
 func TestSticksWrittenAConversationAtATime(t *testing.T) {
 	fresh(t)
-	sticks.Lock()
-	sticks.m = map[string]stick{}
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
 	now := time.Now().Round(0)
 	want := map[string]savedStick{}
 	for i := range sticksKept + 300 {
@@ -34,16 +35,16 @@ func TestSticksWrittenAConversationAtATime(t *testing.T) {
 			st.effort = "high"
 			st.hour = hourCache{tokens: i * 3, at: now.Add(-time.Duration(i) * time.Second)}
 		}
-		sticks.m[k] = st
+		gw.sticks.m[k] = st
 		if i < sticksKept {
 			want[k] = savedStick{st.rest, st.who, st.model, st.effort, st.turn, st.at, st.cacheRead, st.cacheWrite, st.hour.tokens, st.hour.at, st.stoodIn, st.pin, st.probed}
 		}
 	}
 	// past stickKeep: not written
-	sticks.m["old"] = stick{who: "x", at: now.Add(-stickKeep - time.Hour)}
-	sticks.Unlock()
+	gw.sticks.m["old"] = stick{who: "x", at: now.Add(-stickKeep - time.Hour)}
+	gw.sticks.Unlock()
 
-	saveSticks()
+	gw.saveSticks()
 	b, err := os.ReadFile(sticksPath())
 	if err != nil {
 		t.Fatal(err)
@@ -72,11 +73,11 @@ func TestSticksWrittenAConversationAtATime(t *testing.T) {
 	}
 
 	// read back after a restart, through the gateway's own reader
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.from, sticks.mod = "", time.Time{}
-	st, ok := stickOf("codex|\"quoted\" <b>&</b> \\ é 中文  \n")
-	sticks.Unlock()
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.from, gw.sticks.mod = "", time.Time{}
+	st, ok := gw.stickOf("codex|\"quoted\" <b>&</b> \\ é 中文  \n")
+	gw.sticks.Unlock()
 	if !ok || st.who != want["codex|\"quoted\" <b>&</b> \\ é 中文  \n"].Who {
 		t.Fatalf("an escaped key not read back: %+v %v", st, ok)
 	}
@@ -90,7 +91,7 @@ func TestSticksWrittenAConversationAtATime(t *testing.T) {
 	}
 	var m0, m1 runtime.MemStats
 	runtime.ReadMemStats(&m0)
-	saveSticks()
+	gw.saveSticks()
 	runtime.ReadMemStats(&m1)
 	if n := m1.TotalAlloc - m0.TotalAlloc; n > 2<<20 {
 		t.Fatalf("a write of %d conversations allocated %d bytes", len(want), n)

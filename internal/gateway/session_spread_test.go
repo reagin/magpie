@@ -143,27 +143,27 @@ func TestWholeSessionSpreadLeavesTheNearlyUsedAndFallbacks(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			scope := "sx/m1:" + c.name
 			cs := []candidate{key("k1"), key("k2"), key("k3")}
-			sticks.Lock()
+			serverOf(t).sticks.Lock()
 			for i, ses := range []string{"a", "b"} {
-				sticks.m[scope+"|"+ses] = stick{rest: cs[i].rest, who: cs[i].who(), model: "m1", at: time.Now()}
+				serverOf(t).sticks.m[scope+"|"+ses] = stick{rest: cs[i].rest, who: cs[i].who(), model: "m1", at: time.Now()}
 			}
-			sticks.Unlock()
+			serverOf(t).sticks.Unlock()
 			t.Cleanup(func() {
-				sticks.Lock()
-				for k := range sticks.m {
+				serverOf(t).sticks.Lock()
+				for k := range serverOf(t).sticks.m {
 					if strings.HasPrefix(k, scope+"|") {
-						delete(sticks.m, k)
+						delete(serverOf(t).sticks.m, k)
 					}
 				}
-				for k := range sticks.opening {
+				for k := range serverOf(t).sticks.opening {
 					if strings.HasPrefix(k, scope+"|") {
-						delete(sticks.opening, k)
+						delete(serverOf(t).sticks.opening, k)
 					}
 				}
-				sticks.Unlock()
+				serverOf(t).sticks.Unlock()
 			})
 			pl := planned{order: []Weighed{{}, {}, c.last}}
-			got, _ := leastHeld(scope, scope+"|c", cs, pl, true)
+			got, _ := serverOf(t).leastHeld(scope, scope+"|c", cs, pl, true)
 			if got[0].who() != cs[0].who() {
 				t.Errorf("a new session went to %s, %s", got[0].who(), c.name)
 			}
@@ -175,7 +175,7 @@ func TestWholeSessionSpreadLeavesTheNearlyUsedAndFallbacks(t *testing.T) {
 			if c.last.Fallback {
 				want = cs[1]
 			}
-			got, _ = leastHeld(scope, scope+"|d", cs, planned{order: []Weighed{{}, {}, c.last}}, false)
+			got, _ = serverOf(t).leastHeld(scope, scope+"|d", cs, planned{order: []Weighed{{}, {}, c.last}}, false)
 			if got[0].who() != want.who() {
 				t.Errorf("in turn, a new conversation went to %s, want %s", got[0].who(), want.who())
 			}

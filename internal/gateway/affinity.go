@@ -214,22 +214,22 @@ func (h hourCache) warm(now time.Time) bool {
 // more for each 4 MB Codex request in flight. inOrder: the request is to
 // a routing group, or a provider's keys or accounts, set to In order,
 // whose order the user chose (backToFirst).
-func affine(scope, mode string, rotate, spread, inOrder, hoursOver bool, in http.Header, from provider.Protocol, body, written []byte, cs []candidate, pl planned) ([]candidate, planned, *Affinity, string) {
-	return affineAt(stickKey(scope, in, body), scope, mode, rotate, spread, inOrder, hoursOver, in, from, written, cs, pl)
+func (s *Server) affine(scope, mode string, rotate, spread, inOrder, hoursOver bool, in http.Header, from provider.Protocol, body, written []byte, cs []candidate, pl planned) ([]candidate, planned, *Affinity, string) {
+	return s.affineAt(stickKey(scope, in, body), scope, mode, rotate, spread, inOrder, hoursOver, in, from, written, cs, pl)
 }
 
 // affineAt is affine of the conversation stickKey names key.
-func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, in http.Header, from provider.Protocol, written []byte, cs []candidate, pl planned) ([]candidate, planned, *Affinity, string) {
+func (s *Server) affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, in http.Header, from provider.Protocol, written []byte, cs []candidate, pl planned) ([]candidate, planned, *Affinity, string) {
 	a := &Affinity{Mode: mode}
 	a.Turn, a.Within = turnOf(from, written)
 	var st stick
 	var had bool
 	if mode == provider.AffinityStrict {
-		st, had, a.Forked = strictStick(scope, in, key, written)
+		st, had, a.Forked = s.strictStick(scope, in, key, written)
 	} else {
-		sticks.Lock()
-		st, had = stickOf(key)
-		sticks.Unlock()
+		s.sticks.Lock()
+		st, had = s.stickOf(key)
+		s.sticks.Unlock()
 	}
 	if had && time.Since(st.at) > stickKeep {
 		had = false
@@ -429,19 +429,19 @@ func affineAt(key, scope, mode string, rotate, spread, inOrder, hoursOver bool, 
 	case "first":
 		switch {
 		case rotate:
-			cs, pl = leastHeld(scope, key, cs, pl, false)
+			cs, pl = s.leastHeld(scope, key, cs, pl, false)
 		case (spread || mode == provider.AffinityStrict) && strings.Contains(key, "|agent:"):
 			// a subagent goes with its session's account, not to another
 			// as a session of its own: under Strict whatever the routing,
 			// its compaction included (Claude Code compacts a subagent's
 			// conversation under its agent id)
-			cs, pl = withLead(key, cs, pl)
+			cs, pl = s.withLead(key, cs, pl)
 		case spread:
-			cs, pl, a.Spread = leastHeldAt(scope, key, cs, pl, true)
+			cs, pl, a.Spread = s.leastHeldAt(scope, key, cs, pl, true)
 		}
 	}
 	if !rotate {
-		cs, pl = withSession(scope, key, sessionNamed(in), a, st, had, cs, pl)
+		cs, pl = s.withSession(scope, key, sessionNamed(in), a, st, had, cs, pl)
 	}
 	return cs, pl, a, key
 }
@@ -549,23 +549,23 @@ func after(cs []candidate, pl planned, at int) ([]candidate, planned) {
 // the next turn stays to read it rather than moving as no-cache and
 // building it afresh elsewhere. A reply that reports no usage at all
 // (Input 0) counts as no cache, as it did.
-func answered(key string, c candidate, turn int, u ir.Usage) {
-	answeredStanding(key, c, turn, u, false, false)
+func (s *Server) answered(key string, c candidate, turn int, u ir.Usage) {
+	s.answeredStanding(key, c, turn, u, false, false)
 }
 
 // answeredStanding is answered, with whether c stood in for a member
 // listed ahead of its own (standsInFor), and whether the request was
 // within a turn (Affinity.Within), which a probe's mark lasts through.
-func answeredStanding(key string, c candidate, turn int, u ir.Usage, stoodIn, within bool) {
+func (s *Server) answeredStanding(key string, c candidate, turn int, u ir.Usage, stoodIn, within bool) {
 	probed := probeLead(c)
 	cacheRead, cacheWrite := u.CacheRead, u.CacheWrite
 	if cacheRead == 0 && cacheWrite == 0 {
 		cacheWrite = u.Input
 	}
 	now := time.Now()
-	sticks.Lock()
+	s.sticks.Lock()
 	var hour hourCache
-	if st, ok := sticks.m[key]; ok && st.who == c.who() && st.model == c.model {
+	if st, ok := s.sticks.m[key]; ok && st.who == c.who() && st.model == c.model {
 		hour = st.hour // a cache is the account's, of the model
 		// a stand-in that answers the conversation on is a stand-in
 		// still: the member it stood in for, back and put behind it
@@ -575,17 +575,17 @@ func answeredStanding(key string, c candidate, turn int, u ir.Usage, stoodIn, wi
 		probed = probed || within && st.probed
 	}
 	hour = hour.after(u, now)
-	sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p)}
-	delete(sticks.opening, key)
-	if len(sticks.m) > 4096 {
-		for k, st := range sticks.m {
+	s.sticks.m[key] = stick{rest: c.rest, who: c.who(), model: c.model, effort: c.effort, turn: turn, at: now, cacheRead: cacheRead, cacheWrite: cacheWrite, hour: hour, stoodIn: stoodIn, probed: probed, pin: pinOf(c.p)}
+	delete(s.sticks.opening, key)
+	if len(s.sticks.m) > 4096 {
+		for k, st := range s.sticks.m {
 			if now.Sub(st.at) > stickKeep {
-				delete(sticks.m, k)
+				delete(s.sticks.m, k)
 			}
 		}
 	}
-	sticks.Unlock()
-	noteSticks()
+	s.sticks.Unlock()
+	s.noteSticks()
 }
 
 // unanswered forgets that c answered a conversation, when its reply to it
@@ -596,22 +596,22 @@ func answeredStanding(key string, c candidate, turn int, u ir.Usage, stoodIn, wi
 // would leave the next request kept on the account that just broke off.
 // opened ends a request's part in leastHeld's count of conversations being
 // opened, however it ended.
-func opened(key string) {
-	sticks.Lock()
-	delete(sticks.opening, key)
-	sticks.Unlock()
+func (s *Server) opened(key string) {
+	s.sticks.Lock()
+	delete(s.sticks.opening, key)
+	s.sticks.Unlock()
 }
 
-func unanswered(key string, c candidate) {
-	sticks.Lock()
-	st, ok := stickOf(key)
+func (s *Server) unanswered(key string, c candidate) {
+	s.sticks.Lock()
+	st, ok := s.stickOf(key)
 	ok = ok && c.sameVendor(st.who, st.model)
 	if ok {
-		delete(sticks.m, key)
+		delete(s.sticks.m, key)
 	}
-	sticks.Unlock()
+	s.sticks.Unlock()
 	if ok {
-		noteSticks()
+		s.noteSticks()
 	}
 }
 

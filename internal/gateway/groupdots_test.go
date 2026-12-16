@@ -24,9 +24,9 @@ func TestDottedGroupID(t *testing.T) {
 		restingUntil.Lock()
 		restingUntil.m = map[string]time.Time{}
 		restingUntil.Unlock()
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m = map[string]stick{}
+		s.sticks.Unlock()
 		code, body := postAs(t, s, "", `{"model":"`+id+`","messages":[{"role":"user","content":"hi"}]}`)
 		if code != 200 || !strings.Contains(body, "from ka") || strings.Join(b.tried, ",") != "kb" {
 			t.Fatalf("%s: %d %s, b tried %v", id, code, body, b.tried)

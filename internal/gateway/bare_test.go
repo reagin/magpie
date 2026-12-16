@@ -28,9 +28,9 @@ func TestBareIDIsTheGroups(t *testing.T) {
 		restingUntil.Lock()
 		restingUntil.m = map[string]time.Time{} // b is tried again each time
 		restingUntil.Unlock()
-		sticks.Lock()
-		sticks.m = map[string]stick{} // and no conversation stays with a
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m = map[string]stick{} // and no conversation stays with a
+		s.sticks.Unlock()
 		code, body := postAs(t, s, "", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 		return code, body, s.Recent()[0], s.trace.routes[len(s.trace.routes)-1]
 	}

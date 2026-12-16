@@ -91,9 +91,9 @@ func TestAffinityKeepsACacheJustWritten(t *testing.T) {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}
 		if c.restart {
-			sticks.Lock()
-			sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-			sticks.Unlock()
+			s.sticks.Lock()
+			s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+			s.sticks.Unlock()
 			s = New()
 		}
 		if code, body := postAs(t, s, "s1", again); code != 200 {
@@ -145,24 +145,24 @@ func TestAffinityKeepsAnHourCachePastFiveMinutes(t *testing.T) {
 		if code, body := postAs(t, s, "s1", first); code != 200 {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}
-		sticks.Lock()
-		if len(sticks.m) != 1 {
-			t.Fatalf("%s: %d conversations remembered, want 1", c.name, len(sticks.m))
+		s.sticks.Lock()
+		if len(s.sticks.m) != 1 {
+			t.Fatalf("%s: %d conversations remembered, want 1", c.name, len(s.sticks.m))
 		}
-		for k, st := range sticks.m {
+		for k, st := range s.sticks.m {
 			if want := c.hour; (want >= cacheWorth) != (st.hour.tokens >= cacheWorth) {
 				t.Errorf("%s: kept for an hour %d, want %d", c.name, st.hour.tokens, want)
 			}
 			st.at = st.at.Add(-c.ago)
 			st.hour.at = st.hour.at.Add(-c.ago)
-			sticks.m[k] = st
+			s.sticks.m[k] = st
 		}
-		sticks.Unlock()
+		s.sticks.Unlock()
 		if c.restart {
-			saveSticks()
-			sticks.Lock()
-			sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-			sticks.Unlock()
+			s.saveSticks()
+			s.sticks.Lock()
+			s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+			s.sticks.Unlock()
 			s = New()
 		}
 		if code, body := postAs(t, s, "s1", again); code != 200 {

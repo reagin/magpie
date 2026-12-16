@@ -48,9 +48,9 @@ func TestHeldReportSaysWhereItStood(t *testing.T) {
 	s := serverOf(t)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	sticks.Lock()
+	s.sticks.Lock()
 	var once sync.Once
-	unlock := func() { once.Do(sticks.Unlock) }
+	unlock := func() { once.Do(s.sticks.Unlock) }
 	t.Cleanup(unlock)
 
 	req, _ := http.NewRequest(http.MethodPost, srv.URL+codex.Path+"/responses", strings.NewReader(

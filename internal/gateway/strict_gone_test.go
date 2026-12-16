@@ -199,10 +199,10 @@ func TestStrictRepinnedMemberIsGone(t *testing.T) {
 				t.Fatalf("its second turn: %d %s tried %s (%s)", code, body, tried, lastWhy(t, s))
 			}
 			if restart {
-				saveSticks()
-				sticks.Lock()
-				sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-				sticks.Unlock()
+				s.saveSticks()
+				s.sticks.Lock()
+				s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+				s.sticks.Unlock()
 				s = New()
 			}
 			// the expired account replaced in the member's header
@@ -239,12 +239,12 @@ func TestStrictRepinnedRoutedAnew(t *testing.T) {
 		t.Fatalf("on c: %d tried %s (%s)", code, tried, lastWhy(t, s))
 	}
 	// a stick with no pin, as one written before pins were kept
-	sticks.Lock()
-	for k, st := range sticks.m {
+	s.sticks.Lock()
+	for k, st := range s.sticks.m {
 		st.pin = ""
-		sticks.m[k] = st
+		s.sticks.m[k] = st
 	}
-	sticks.Unlock()
+	s.sticks.Unlock()
 	remotePinned(t, v, "office-b", "d@example.com")
 	if code, _, tried := v.post(t, s, "s1"); code != 200 || tried != "d@example.com" || lastWhy(t, s) != "strict" {
 		t.Fatalf("a stick from before pins: %d tried %s (%s)", code, tried, lastWhy(t, s))

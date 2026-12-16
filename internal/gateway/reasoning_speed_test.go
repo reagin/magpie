@@ -122,11 +122,11 @@ func TestSpeedEndsWithTheReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := serverOf(t)
-	sticksSaving.Lock()
-	let := time.AfterFunc(held, sticksSaving.Unlock)
+	s.sticksSaving.Lock()
+	let := time.AfterFunc(held, s.sticksSaving.Unlock)
 	t.Cleanup(func() {
 		if let.Stop() {
-			sticksSaving.Unlock()
+			s.sticksSaving.Unlock()
 		}
 	})
 	began := time.Now()

@@ -89,9 +89,9 @@ func TestRotateSpreadsABurstOfNewConversations(t *testing.T) {
 		}
 	}
 	// and each ended its part in the count
-	sticks.Lock()
-	left := len(sticks.opening)
-	sticks.Unlock()
+	s.sticks.Lock()
+	left := len(s.sticks.opening)
+	s.sticks.Unlock()
 	if left != 0 {
 		t.Errorf("%d conversations still counted as opening after they were answered", left)
 	}

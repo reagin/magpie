@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 	"testing"
 	"time"
 
@@ -16,27 +15,6 @@ import (
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-var sticks = struct {
-	sync.Mutex
-	m map[string]stick // scope|conversation → who answered it last
-	// opening: scope|conversation → who a conversation that nobody has
-	// answered yet was sent to, while its first request is out. In turn,
-	// leastHeld counts them with those answered, so a burst of new
-	// conversations spreads rather than all going to the one holding the
-	// fewest a moment before (#1342)
-	opening map[string]stick
-	// forks: scope|historyID → the stick key of the conversation that
-	// history was last sent under, for a fork to find it by (forkOf)
-	forks map[string]string
-	// the file as last read or written: another magpie's writes (the one
-	// handing over to this one) are read again when a conversation is missed
-	from string
-	mod  time.Time
-}{m: map[string]stick{}, opening: map[string]stick{}, forks: map[string]string{}}
-
-// sticksSaving keeps one write of the file at a time, the latest last.
-var sticksSaving sync.Mutex
 
 // sticksFlushAfter is how long a conversation answered waits before the
 // file is written: what is answered meanwhile goes in the same write, so a
@@ -53,51 +31,44 @@ var sticksFlushAfter = func() time.Duration {
 	return 2 * time.Second
 }()
 
-// sticksFlush is the write noteSticks has waiting, for the file at path.
-var sticksFlush struct {
-	sync.Mutex
-	pending bool
-	path    string
-}
-
 // noteSticks has the file written within sticksFlushAfter: what this
 // magpie answered is in memory at once.
-func noteSticks() {
+func (s *Server) noteSticks() {
 	if sticksFlushAfter <= 0 {
-		saveSticks()
+		s.saveSticks()
 		return
 	}
 	path := sticksPath()
-	sticksFlush.Lock()
-	if sticksFlush.pending && sticksFlush.path == path {
-		sticksFlush.Unlock()
+	s.sticksFlush.Lock()
+	if s.sticksFlush.pending && s.sticksFlush.path == path {
+		s.sticksFlush.Unlock()
 		return
 	}
-	sticksFlush.pending, sticksFlush.path = true, path
-	sticksFlush.Unlock()
-	time.AfterFunc(sticksFlushAfter, func() { flushSticksAt(path) })
+	s.sticksFlush.pending, s.sticksFlush.path = true, path
+	s.sticksFlush.Unlock()
+	time.AfterFunc(sticksFlushAfter, func() { s.flushSticksAt(path) })
 }
 
 // flushSticks writes what noteSticks has waiting: the gateway calls it as
 // it ends, so the magpie it hands over to, or the next start, reads it.
 // What a group's rules kept of each conversation goes with it.
 func (s *Server) flushSticks() {
-	flushSticksAt(sticksPath())
+	s.flushSticksAt(sticksPath())
 	s.flushRulesAt(rulesPath())
 }
 
 // flushSticksAt writes the file at path when a write for it is waiting:
 // one waiting for another (a test's HOME before this one's) is dropped.
-func flushSticksAt(path string) {
-	sticksFlush.Lock()
-	if !sticksFlush.pending || sticksFlush.path != path {
-		sticksFlush.Unlock()
+func (s *Server) flushSticksAt(path string) {
+	s.sticksFlush.Lock()
+	if !s.sticksFlush.pending || s.sticksFlush.path != path {
+		s.sticksFlush.Unlock()
 		return
 	}
-	sticksFlush.pending = false
-	sticksFlush.Unlock()
+	s.sticksFlush.pending = false
+	s.sticksFlush.Unlock()
 	if path == sticksPath() {
-		saveSticks()
+		s.saveSticks()
 	}
 }
 
@@ -134,16 +105,16 @@ func sticksPath() string { return filepath.Join(filepath.Dir(provider.Path()), "
 // stickOf is who answered key last, read from the file again when it isn't
 // known here and the file changed since: after a restart, or written by
 // the magpie that handed over. Called with sticks held.
-func stickOf(key string) (stick, bool) {
-	if st, ok := sticks.m[key]; ok {
+func (s *Server) stickOf(key string) (stick, bool) {
+	if st, ok := s.sticks.m[key]; ok {
 		return st, true
 	}
 	path := sticksPath()
 	fi, err := os.Stat(path)
-	if err != nil || path == sticks.from && fi.ModTime().Equal(sticks.mod) {
+	if err != nil || path == s.sticks.from && fi.ModTime().Equal(s.sticks.mod) {
 		return stick{}, false
 	}
-	sticks.from, sticks.mod = path, fi.ModTime()
+	s.sticks.from, s.sticks.mod = path, fi.ModTime()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return stick{}, false
@@ -156,38 +127,38 @@ func stickOf(key string) (stick, bool) {
 		if time.Since(v.At) > stickKeep || v.Who == "" {
 			continue
 		}
-		if st, ok := sticks.m[k]; ok && !st.at.Before(v.At) {
+		if st, ok := s.sticks.m[k]; ok && !st.at.Before(v.At) {
 			continue
 		}
-		sticks.m[k] = stick{rest: v.Rest, who: v.Who, model: v.Model, effort: v.Effort, turn: v.Turn, at: v.At, cacheRead: v.CacheRead, cacheWrite: v.CacheWrite,
+		s.sticks.m[k] = stick{rest: v.Rest, who: v.Who, model: v.Model, effort: v.Effort, turn: v.Turn, at: v.At, cacheRead: v.CacheRead, cacheWrite: v.CacheWrite,
 			hour: hourCache{tokens: v.CacheHour, at: v.CacheHourAt}, stoodIn: v.StoodIn, pin: v.Pin, probed: v.Probed}
 	}
-	st, ok := sticks.m[key]
+	st, ok := s.sticks.m[key]
 	return st, ok
 }
 
 // saveSticks writes the latest conversations' answerers to the file, only
 // for this user to read.
-func saveSticks() {
-	sticksSaving.Lock()
-	defer sticksSaving.Unlock()
-	sticksFlush.Lock()
-	if sticksFlush.path == sticksPath() {
-		sticksFlush.pending = false // this write is the one waiting
+func (s *Server) saveSticks() {
+	s.sticksSaving.Lock()
+	defer s.sticksSaving.Unlock()
+	s.sticksFlush.Lock()
+	if s.sticksFlush.path == sticksPath() {
+		s.sticksFlush.pending = false // this write is the one waiting
 	}
-	sticksFlush.Unlock()
+	s.sticksFlush.Unlock()
 	now := time.Now()
 	// only each conversation's key and time are copied to sort by: a
 	// whole copy of each, and a map of them for json.Marshal, came to
 	// about 4 MB a write (2.7 GB of a live magpie's 111 GB in 10 hours)
-	sticks.Lock()
-	ks := make([]keptStick, 0, len(sticks.m))
-	for k, st := range sticks.m {
+	s.sticks.Lock()
+	ks := make([]keptStick, 0, len(s.sticks.m))
+	for k, st := range s.sticks.m {
 		if now.Sub(st.at) <= stickKeep {
 			ks = append(ks, keptStick{k, st.at})
 		}
 	}
-	sticks.Unlock()
+	s.sticks.Unlock()
 	slices.SortFunc(ks, func(a, b keptStick) int { return b.at.Compare(a.at) })
 	ks = ks[:min(len(ks), sticksKept)]
 	path := sticksPath()
@@ -199,7 +170,7 @@ func saveSticks() {
 		return
 	}
 	tmp := path + ".magpie-tmp"
-	if writeSticks(tmp, ks) != nil {
+	if s.writeSticks(tmp, ks) != nil {
 		os.Remove(tmp)
 		return
 	}
@@ -208,10 +179,10 @@ func saveSticks() {
 		return
 	}
 	if fi, err := os.Stat(path); err == nil {
-		sticks.Lock()
+		s.sticks.Lock()
 		// what this magpie wrote isn't read back as another's
-		sticks.from, sticks.mod = sticksPath(), fi.ModTime()
-		sticks.Unlock()
+		s.sticks.from, s.sticks.mod = sticksPath(), fi.ModTime()
+		s.sticks.Unlock()
 	}
 }
 
@@ -226,7 +197,7 @@ type keptStick struct {
 // object, key to savedStick, streamed a conversation at a time: each is
 // read as it is now, under sticks a moment, and one gone since is left
 // out.
-func writeSticks(path string, ks []keptStick) error {
+func (s *Server) writeSticks(path string, ks []keptStick) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -250,9 +221,9 @@ func writeSticks(path string, ks []keptStick) error {
 	var sv savedStick
 	for _, k := range ks {
 		name = k.key
-		sticks.Lock()
-		st, ok := sticks.m[name]
-		sticks.Unlock()
+		s.sticks.Lock()
+		st, ok := s.sticks.m[name]
+		s.sticks.Unlock()
 		if !ok {
 			continue
 		}

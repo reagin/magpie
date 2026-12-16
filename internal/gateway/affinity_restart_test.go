@@ -31,9 +31,9 @@ func TestAffinitySurvivesRestart(t *testing.T) {
 	}
 
 	// a restart: what magpie had in memory is gone, ka is no longer resting
-	sticks.Lock()
-	sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-	sticks.Unlock()
+	s.sticks.Lock()
+	s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+	s.sticks.Unlock()
 	restingUntil.Lock()
 	restingUntil.m = map[string]time.Time{}
 	restingUntil.Unlock()
@@ -58,18 +58,19 @@ func TestAffinitySurvivesRestart(t *testing.T) {
 func TestAffinityFileBounded(t *testing.T) {
 	fresh(t)
 	now := time.Now()
-	sticks.Lock()
+	s := serverOf(t)
+	s.sticks.Lock()
 	for i := range sticksKept + 50 {
-		sticks.m[strings.Repeat("k", 1+i%7)+string(rune('a'+i%26))+time.Duration(i).String()] = stick{rest: "a", who: "a", at: now.Add(-time.Duration(i) * time.Second)}
+		s.sticks.m[strings.Repeat("k", 1+i%7)+string(rune('a'+i%26))+time.Duration(i).String()] = stick{rest: "a", who: "a", at: now.Add(-time.Duration(i) * time.Second)}
 	}
-	sticks.m["old"] = stick{rest: "a", who: "a", at: now.Add(-stickKeep - time.Minute)}
-	sticks.Unlock()
-	saveSticks()
-	sticks.Lock()
-	sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-	_, old := stickOf("old")
-	n := len(sticks.m)
-	sticks.Unlock()
+	s.sticks.m["old"] = stick{rest: "a", who: "a", at: now.Add(-stickKeep - time.Minute)}
+	s.sticks.Unlock()
+	s.saveSticks()
+	s.sticks.Lock()
+	s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+	_, old := s.stickOf("old")
+	n := len(s.sticks.m)
+	s.sticks.Unlock()
 	if old || n != sticksKept {
 		t.Fatalf("read back %d (old kept %v), want the latest %d", n, old, sticksKept)
 	}
@@ -82,14 +83,15 @@ func TestAffinityFileBounded(t *testing.T) {
 func TestStickSurvivesDaysAway(t *testing.T) {
 	fresh(t)
 	at := time.Now().Add(-4 * 24 * time.Hour)
-	sticks.Lock()
-	sticks.m["long-task"] = stick{rest: "a", who: "a", at: at}
-	sticks.Unlock()
-	saveSticks()
-	sticks.Lock()
-	sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-	st, ok := stickOf("long-task")
-	sticks.Unlock()
+	s := serverOf(t)
+	s.sticks.Lock()
+	s.sticks.m["long-task"] = stick{rest: "a", who: "a", at: at}
+	s.sticks.Unlock()
+	s.saveSticks()
+	s.sticks.Lock()
+	s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+	st, ok := s.stickOf("long-task")
+	s.sticks.Unlock()
 	if !ok || st.who != "a" || time.Since(st.at) > stickKeep {
 		t.Fatalf("a 4-day-old binding was lost: found %v, who %q, keep %v", ok, st.who, stickKeep)
 	}

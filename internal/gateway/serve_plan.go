@@ -159,8 +159,8 @@ func (rq *serveTurn) sealedTaskLead() bool {
 			scope = provider.GroupPrefix + rq.g.ID
 		}
 		conv := conversationID(rq.r.Header, rq.body)
-		sealedLead = leadProvider(scope, parent)
-		rq.sealers = []string{sealedLead, leadProvider(scope, affinityID(rq.r.Header, rq.body))}
+		sealedLead = s.leadProvider(scope, parent)
+		rq.sealers = []string{sealedLead, s.leadProvider(scope, affinityID(rq.r.Header, rq.body))}
 		readable := func() bool {
 			return rq.isGroup && slices.ContainsFunc(rq.ms, func(m provider.Member) bool { return s.sealedReader(m.Provider, m.Model, rq.sealers) }) || !rq.isGroup && s.sealedReader(rq.p, rq.model, rq.sealers)
 		}
@@ -523,7 +523,7 @@ func (rq *serveTurn) noneLeft() bool {
 	// moved, while the account is held as it won't spend its credits
 	// (#1797)
 	var strictHeld []Weighed
-	rq.cands, rq.pl, strictHeld = strictKeep(rq.scope, rq.mode, rq.r.Header, rq.body, rq.plain, rq.cands, rq.pl)
+	rq.cands, rq.pl, strictHeld = s.strictKeep(rq.scope, rq.mode, rq.r.Header, rq.body, rq.plain, rq.cands, rq.pl)
 	if len(rq.cands) == 0 && len(rq.pl.held) > 0 && strings.TrimSpace(rq.r.Header.Get(AccountHeader)) == "" &&
 		(strictHeld != nil || !slices.ContainsFunc(rq.pl.left, func(w Weighed) bool { return !w.Barred && !w.Held && w.Capped == 0 && !w.StandIn })) {
 		// every account there is is held, and one held only as it won't
@@ -633,7 +633,7 @@ func (rq *serveTurn) keepAffinity() bool {
 	// Affinity and the trace can both need a hash of the same opening.
 	rq.convID = sync.OnceValue(func() string { return conversationID(rq.r.Header, rq.body) })
 	affinityKey := stickKeyOf(rq.scope, rq.r.Header, affinityIDOf(rq.r.Header, rq.convID))
-	rq.cands, rq.pl, rq.aff, rq.stuck = affineAt(affinityKey, rq.scope, rq.mode, rq.rotate, rq.spread, inOrder, rq.hit != nil && rq.hit.Ended > 0, rq.r.Header, from, rq.plain, rq.cands, rq.pl)
+	rq.cands, rq.pl, rq.aff, rq.stuck = s.affineAt(affinityKey, rq.scope, rq.mode, rq.rotate, rq.spread, inOrder, rq.hit != nil && rq.hit.Ended > 0, rq.r.Header, from, rq.plain, rq.cands, rq.pl)
 	if rq.isGroup && rq.g.NoReroute && rq.mode == provider.AffinityStrict && rq.aff.Why == "gone" {
 		// the key or account a strict conversation is on is gone from
 		// the group, and the user set it to be refused then, not routed
@@ -677,7 +677,7 @@ func (rq *serveTurn) ruleEffort() {
 		if parent == "" {
 			parent = rq.r.Header.Get("x-codex-parent-thread-id")
 		}
-		rq.cands, rq.pl, rq.leadAccount = leadFirst(rq.leadScope, parent, rq.cands, rq.pl)
+		rq.cands, rq.pl, rq.leadAccount = s.leadFirst(rq.leadScope, parent, rq.cands, rq.pl)
 	}
 	if rq.hit != nil && rq.hit.Use != "" {
 		// the rule's member first, over whoever answered last, as a turn

@@ -30,9 +30,9 @@ func TestUnroutedFastUploadBanksNothing(t *testing.T) {
 	s, up := slowEyed(t, 0)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	sticks.Lock()
+	s.sticks.Lock()
 	var once sync.Once
-	unlock := func() { once.Do(sticks.Unlock) }
+	unlock := func() { once.Do(s.sticks.Unlock) }
 	t.Cleanup(unlock)
 
 	body := unroutedHi + strings.Repeat(" ", 2<<20)

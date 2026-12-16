@@ -22,11 +22,11 @@ import (
 // isn't brought back, the user's own setting, and the conversation doesn't
 // move either: held is it, for the request to be refused as held. Neither
 // for another mode, nor for a conversation nobody has answered yet.
-func strictKeep(scope, mode string, in http.Header, body, written []byte, cs []candidate, pl planned) ([]candidate, planned, []Weighed) {
+func (s *Server) strictKeep(scope, mode string, in http.Header, body, written []byte, cs []candidate, pl planned) ([]candidate, planned, []Weighed) {
 	if mode != provider.AffinityStrict {
 		return cs, pl, nil
 	}
-	st, had, _ := strictStick(scope, in, stickKey(scope, in, body), written)
+	st, had, _ := s.strictStick(scope, in, stickKey(scope, in, body), written)
 	if !had || time.Since(st.at) > stickKeep || slices.ContainsFunc(cs, st.on) {
 		return cs, pl, nil
 	}
@@ -84,10 +84,10 @@ func strictKeep(scope, mode string, in http.Header, body, written []byte, cs []c
 // the session ran on two accounts (galaxy_huage on X). Its history is the
 // parent's, read and written in the parent's cache: it goes on there.
 // written is the request as the agent wrote it.
-func strictStick(scope string, in http.Header, key string, written []byte) (stick, bool, bool) {
-	sticks.Lock()
-	defer sticks.Unlock()
-	st, had := stickOf(key)
+func (s *Server) strictStick(scope string, in http.Header, key string, written []byte) (stick, bool, bool) {
+	s.sticks.Lock()
+	defer s.sticks.Unlock()
+	st, had := s.stickOf(key)
 	if had && time.Since(st.at) > stickKeep {
 		had = false
 	}
@@ -102,25 +102,25 @@ func strictStick(scope string, in http.Header, key string, written []byte) (stic
 	}
 	at := scope + "|" + hid
 	if had {
-		if from, ok := sticks.forks[at]; !ok || from == key {
-			sticks.forks[at] = key
-		} else if pst, ok := stickOf(from); !ok || time.Since(pst.at) > stickKeep {
-			sticks.forks[at] = key // the one it was is gone
+		if from, ok := s.sticks.forks[at]; !ok || from == key {
+			s.sticks.forks[at] = key
+		} else if pst, ok := s.stickOf(from); !ok || time.Since(pst.at) > stickKeep {
+			s.sticks.forks[at] = key // the one it was is gone
 		}
-		if len(sticks.forks) > 4096 {
-			for h, k := range sticks.forks {
-				if pst, ok := sticks.m[k]; !ok || time.Since(pst.at) > stickKeep {
-					delete(sticks.forks, h)
+		if len(s.sticks.forks) > 4096 {
+			for h, k := range s.sticks.forks {
+				if pst, ok := s.sticks.m[k]; !ok || time.Since(pst.at) > stickKeep {
+					delete(s.sticks.forks, h)
 				}
 			}
 		}
 		return st, had, false
 	}
-	from, ok := sticks.forks[at]
+	from, ok := s.sticks.forks[at]
 	if !ok || from == key {
 		return st, had, false
 	}
-	pst, ok := stickOf(from)
+	pst, ok := s.stickOf(from)
 	if !ok || time.Since(pst.at) > stickKeep {
 		return st, had, false
 	}
@@ -131,8 +131,8 @@ func strictStick(scope string, in http.Header, key string, written []byte) (stic
 // conversation kept strictly is on (strictStick), nobody where that one
 // isn't among them: the count is then the local estimate. A conversation
 // nobody has answered is counted as before.
-func strictCounts(scope string, in http.Header, body []byte, cs []candidate) []candidate {
-	st, had, _ := strictStick(scope, in, stickKey(scope, in, body), nil)
+func (s *Server) strictCounts(scope string, in http.Header, body []byte, cs []candidate) []candidate {
+	st, had, _ := s.strictStick(scope, in, stickKey(scope, in, body), nil)
 	if !had {
 		return cs
 	}

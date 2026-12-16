@@ -62,6 +62,7 @@ func TestSessionSideCallGoesWithItsMainAccount(t *testing.T) {
 // it stays on the reasoning it sealed, Strict keeps it, and a main
 // conversation no larger than its own leads nothing.
 func TestSessionSideCallFollowsItsMain(t *testing.T) {
+	s := serverOf(t) // the one its closures and cases set and ask
 	key := func(k string) candidate {
 		return candidate{p: provider.Provider{ID: "sx", Key: k}, model: "m2", rest: "sx#" + k}
 	}
@@ -72,20 +73,20 @@ func TestSessionSideCallFollowsItsMain(t *testing.T) {
 	set := func(t *testing.T, side, main int) {
 		t.Helper()
 		cs := []candidate{key("k1"), key("k2")}
-		sticks.Lock()
-		sticks.m["sx/m2|session-lead"] = stick{rest: cs[1].rest, who: cs[1].who(), model: "m2", turn: 1, at: time.Now(), cacheRead: side}
-		sticks.m["sx/m1|session-lead"] = stick{rest: cs[0].rest, who: cs[0].who(), model: "m1", turn: 1, at: time.Now(), cacheRead: main}
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m["sx/m2|session-lead"] = stick{rest: cs[1].rest, who: cs[1].who(), model: "m2", turn: 1, at: time.Now(), cacheRead: side}
+		s.sticks.m["sx/m1|session-lead"] = stick{rest: cs[0].rest, who: cs[0].who(), model: "m1", turn: 1, at: time.Now(), cacheRead: main}
+		s.sticks.Unlock()
 		t.Cleanup(func() {
-			sticks.Lock()
-			delete(sticks.m, "sx/m2|session-lead")
-			delete(sticks.m, "sx/m1|session-lead")
-			sticks.Unlock()
+			s.sticks.Lock()
+			delete(s.sticks.m, "sx/m2|session-lead")
+			delete(s.sticks.m, "sx/m1|session-lead")
+			s.sticks.Unlock()
 		})
 	}
 	run := func(mode string, body []byte) ([]candidate, *Affinity) {
 		cs := []candidate{key("k1"), key("k2")}
-		got, _, aff, _ := affine("sx/m2", mode, false, false, false, false, h, provider.Chat, body, body, cs, planned{order: make([]Weighed, 2)})
+		got, _, aff, _ := s.affine("sx/m2", mode, false, false, false, false, h, provider.Chat, body, body, cs, planned{order: make([]Weighed, 2)})
 		return got, aff
 	}
 	t.Run("new turn", func(t *testing.T) {
@@ -120,17 +121,17 @@ func TestSessionSideCallFollowsItsMain(t *testing.T) {
 	t.Run("no session named", func(t *testing.T) {
 		hashed := conversationID(http.Header{}, turn)
 		cs := []candidate{key("k1"), key("k2")}
-		sticks.Lock()
-		sticks.m["sx/m2|"+hashed] = stick{rest: cs[1].rest, who: cs[1].who(), model: "m2", turn: 1, at: time.Now(), cacheRead: 60_000}
-		sticks.m["sx/m1|"+hashed] = stick{rest: cs[0].rest, who: cs[0].who(), model: "m1", turn: 1, at: time.Now(), cacheRead: 120_000}
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m["sx/m2|"+hashed] = stick{rest: cs[1].rest, who: cs[1].who(), model: "m2", turn: 1, at: time.Now(), cacheRead: 60_000}
+		s.sticks.m["sx/m1|"+hashed] = stick{rest: cs[0].rest, who: cs[0].who(), model: "m1", turn: 1, at: time.Now(), cacheRead: 120_000}
+		s.sticks.Unlock()
 		t.Cleanup(func() {
-			sticks.Lock()
-			delete(sticks.m, "sx/m2|"+hashed)
-			delete(sticks.m, "sx/m1|"+hashed)
-			sticks.Unlock()
+			s.sticks.Lock()
+			delete(s.sticks.m, "sx/m2|"+hashed)
+			delete(s.sticks.m, "sx/m1|"+hashed)
+			s.sticks.Unlock()
 		})
-		got, _, aff, _ := affine("sx/m2", "", false, false, false, false, http.Header{}, provider.Chat, turn, turn, cs, planned{order: make([]Weighed, 2)})
+		got, _, aff, _ := s.affine("sx/m2", "", false, false, false, false, http.Header{}, provider.Chat, turn, turn, cs, planned{order: make([]Weighed, 2)})
 		if got[0].rest != "sx#k2" || aff.Why != "cache" {
 			t.Errorf("first %s, why %s; want kept on sx#k2", got[0].rest, aff.Why)
 		}
@@ -147,7 +148,7 @@ func TestSessionSideCallFollowsItsMain(t *testing.T) {
 		set(t, 60_000, 120_000)
 		cs := []candidate{key("k2"), key("k1")}
 		order := []Weighed{{}, {Rest: &Rest{}}}
-		got, _, aff, _ := affine("sx/m2", "", false, false, false, false, h, provider.Chat, turn, turn, cs, planned{order: order})
+		got, _, aff, _ := s.affine("sx/m2", "", false, false, false, false, h, provider.Chat, turn, turn, cs, planned{order: order})
 		if got[0].rest != "sx#k2" || aff.Why != "cache" {
 			t.Errorf("first %s, why %s; want kept on sx#k2", got[0].rest, aff.Why)
 		}

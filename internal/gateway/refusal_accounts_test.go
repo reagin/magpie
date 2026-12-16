@@ -162,9 +162,10 @@ func TestPolicyRefusalOneAccountRelayed(t *testing.T) {
 // model, rather than to Codex.
 func TestPolicyRefusalMovesToNextGroupMember(t *testing.T) {
 	codexSignedIn(t)
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}

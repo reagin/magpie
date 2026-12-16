@@ -31,15 +31,15 @@ const heldFor = 30 * time.Minute
 // not a fallback while the provider's own model leads, nor one used past
 // lowShare, which Smart puts behind for new conversations — and routing's
 // order is otherwise as it was, its turn marks too.
-func leastHeld(scope, key string, cs []candidate, pl planned, ready bool) ([]candidate, planned) {
-	cs, pl, _ = leastHeldAt(scope, key, cs, pl, ready)
+func (s *Server) leastHeld(scope, key string, cs []candidate, pl planned, ready bool) ([]candidate, planned) {
+	cs, pl, _ = s.leastHeldAt(scope, key, cs, pl, ready)
 	return cs, pl
 }
 
 // leastHeldAt is leastHeld, which also says how many were ahead of the
 // one it put first (0 when it moved none): order[1:n+1] after it, the
 // ones a new conversation passed over for the others they are on.
-func leastHeldAt(scope, key string, cs []candidate, pl planned, ready bool) ([]candidate, planned, int) {
+func (s *Server) leastHeldAt(scope, key string, cs []candidate, pl planned, ready bool) ([]candidate, planned, int) {
 	if len(cs) < 2 || len(pl.order) < len(cs) {
 		return cs, pl, 0
 	}
@@ -72,15 +72,15 @@ func leastHeldAt(scope, key string, cs []candidate, pl planned, ready bool) ([]c
 		}
 	}
 	seatOf := func(who, model, effort string) string {
-		if s, ok := spent[who+"/"+model]; ok {
-			return s
+		if seat, ok := spent[who+"/"+model]; ok {
+			return seat
 		}
 		return member(who, model, effort)
 	}
 	held := map[string]int{}
-	sticks.Lock()
-	defer sticks.Unlock()
-	for _, m := range []map[string]stick{sticks.m, sticks.opening} {
+	s.sticks.Lock()
+	defer s.sticks.Unlock()
+	for _, m := range []map[string]stick{s.sticks.m, s.sticks.opening} {
 		for k, st := range m {
 			if strings.HasPrefix(k, scope+"|") && now.Sub(st.at) <= heldFor && !(ready && strings.Contains(k, "|agent:")) {
 				held[seatOf(st.who, st.model, st.effort)]++
@@ -89,7 +89,7 @@ func leastHeldAt(scope, key string, cs []candidate, pl planned, ready bool) ([]c
 	}
 	defer func() {
 		// counted from now until it is answered or ends
-		sticks.opening[key] = stick{rest: cs[0].rest, who: cs[0].who(), model: cs[0].model, effort: cs[0].effort, at: now, pin: pinOf(cs[0].p)}
+		s.sticks.opening[key] = stick{rest: cs[0].rest, who: cs[0].who(), model: cs[0].model, effort: cs[0].effort, at: now, pin: pinOf(cs[0].p)}
 	}()
 	if len(held) == 0 {
 		return cs, pl, 0
@@ -191,11 +191,11 @@ func lastBehind(order []Weighed, i int) bool {
 // lead is on, while that one is readyForNew: under spreadsSessions the
 // session keeps its account, subagents included, rather than a subagent
 // counted as a session of its own and sent to another.
-func withLead(key string, cs []candidate, pl planned) ([]candidate, planned) {
+func (s *Server) withLead(key string, cs []candidate, pl planned) ([]candidate, planned) {
 	lead, _, _ := strings.Cut(key, "|agent:")
-	sticks.Lock()
-	st, ok := stickOf(lead)
-	sticks.Unlock()
+	s.sticks.Lock()
+	st, ok := s.stickOf(lead)
+	s.sticks.Unlock()
 	if !ok || time.Since(st.at) > heldFor || len(pl.order) < len(cs) {
 		return cs, pl
 	}
@@ -237,7 +237,7 @@ func withLead(key string, cs []candidate, pl planned) ([]candidate, planned) {
 // (readyForNew), as the model routing put first. A conversation it moves
 // off its own cache writes that once, where the session goes on reading
 // it.
-func withSession(scope, key string, named bool, a *Affinity, own stick, had bool, cs []candidate, pl planned) ([]candidate, planned) {
+func (s *Server) withSession(scope, key string, named bool, a *Affinity, own stick, had bool, cs []candidate, pl planned) ([]candidate, planned) {
 	switch a.Why {
 	case "first", "gone", "cold", "no-cache", "cache", "session":
 	default:
@@ -255,11 +255,11 @@ func withSession(scope, key string, named bool, a *Affinity, own stick, had bool
 		size = own.cacheRead + own.cacheWrite
 	}
 	now := time.Now()
-	sticks.Lock()
-	defer sticks.Unlock()
+	s.sticks.Lock()
+	defer s.sticks.Unlock()
 	var lead stick
 	found := false
-	for k, st := range sticks.m {
+	for k, st := range s.sticks.m {
 		if k == key || !strings.HasSuffix(k, "|"+id) || strings.Contains(k, "|agent:") || now.Sub(st.at) > heldFor {
 			continue
 		}
@@ -284,8 +284,8 @@ func withSession(scope, key string, named bool, a *Affinity, own stick, had bool
 		for j := range pl.order {
 			pl.order[j].Turn = false
 		}
-		if _, opening := sticks.opening[key]; opening {
-			sticks.opening[key] = stick{rest: cs[0].rest, who: cs[0].who(), model: cs[0].model, effort: cs[0].effort, at: now, pin: pinOf(cs[0].p)}
+		if _, opening := s.sticks.opening[key]; opening {
+			s.sticks.opening[key] = stick{rest: cs[0].rest, who: cs[0].who(), model: cs[0].model, effort: cs[0].effort, at: now, pin: pinOf(cs[0].p)}
 		}
 	}
 	if a.Kept && i == 0 || !a.Kept && i == 0 && pl.order[0].Rest != nil {

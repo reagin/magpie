@@ -122,9 +122,9 @@ func quietGroup(t *testing.T) (thinks, quiet *quietUp, reset func(fail int)) {
 		restingUntil.Lock()
 		restingUntil.m = map[string]time.Time{}
 		restingUntil.Unlock()
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
+		serverOf(t).sticks.Lock()
+		serverOf(t).sticks.m = map[string]stick{}
+		serverOf(t).sticks.Unlock()
 		thinks.mu.Lock()
 		thinks.fail = fail
 		thinks.mu.Unlock()

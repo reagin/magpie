@@ -215,7 +215,7 @@ func (y *serveTry) answered() tryEnd {
 		// session from Qoder CN to WorkBuddy AI after a reply broke
 		// off, the stick gone and the retry routed as a new one)
 		if (rq.hit == nil || !rq.hit.Compact) && rq.aff.Why != "strict" {
-			unanswered(rq.stuck, y.c)
+			s.unanswered(rq.stuck, y.c)
 		}
 		if hw.looped != "" {
 			// the model looped (#1359): its account and key are not at
@@ -264,7 +264,7 @@ func (y *serveTry) answered() tryEnd {
 		// a compaction a rule sent to a model of its own leaves the
 		// conversation, and the turn's size, where they were
 		if rq.hit == nil || !rq.hit.Compact {
-			answeredStanding(rq.stuck, y.c, rq.aff.Turn, rq.call.Usage, standsInFor(y.c, rq.plannedCs, rq.plannedOrder), rq.aff.Within)
+			s.answeredStanding(rq.stuck, y.c, rq.aff.Turn, rq.call.Usage, standsInFor(y.c, rq.plannedCs, rq.plannedOrder), rq.aff.Within)
 			// what it answered, it holds: whatever it refused as too
 			// long on the way is forgotten (#3453)
 			s.forgetOverflow(rq.stuck, y.c)

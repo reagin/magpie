@@ -22,13 +22,14 @@ import (
 func strictSetup(t *testing.T) *resetBackend {
 	t.Helper()
 	codexSignedIn(t, "spare@example.com")
-	sticks.Lock()
-	sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
-	sticks.Unlock()
+	s := serverOf(t)
+	s.sticks.Lock()
+	s.sticks.m, s.sticks.opening, s.sticks.from = map[string]stick{}, map[string]stick{}, ""
+	s.sticks.Unlock()
 	t.Cleanup(func() {
-		sticks.Lock()
-		sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m, s.sticks.opening, s.sticks.from = map[string]stick{}, map[string]stick{}, ""
+		s.sticks.Unlock()
 	})
 	b := newResetBackend(t)
 	if err := provider.SetRouting("codex", provider.Ordered); err != nil {

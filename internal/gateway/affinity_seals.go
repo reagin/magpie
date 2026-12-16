@@ -238,9 +238,9 @@ func (s *Server) attributeSeals(key string, cands []candidate, body []byte) {
 	if len(cands) < 2 || !fastjson.BodyHas(body, "encrypted_content") {
 		return
 	}
-	sticks.Lock()
-	st, ok := stickOf(key)
-	sticks.Unlock()
+	s.sticks.Lock()
+	st, ok := s.stickOf(key)
+	s.sticks.Unlock()
 	if !ok {
 		return
 	}

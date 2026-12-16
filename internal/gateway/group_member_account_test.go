@@ -40,9 +40,9 @@ func TestGroupMemberAccountsInOrder(t *testing.T) {
 	}
 	fresh := func() {
 		noRests()
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m = map[string]stick{}
+		s.sticks.Unlock()
 		relay.reset()
 		other.reset()
 	}

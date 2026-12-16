@@ -76,7 +76,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	if rq.keepAffinity() {
 		return
 	}
-	defer opened(rq.stuck)
+	defer s.opened(rq.stuck)
 	rq.ruleEffort()
 	if rq.groupMedia() {
 		return

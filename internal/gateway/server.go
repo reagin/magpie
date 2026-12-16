@@ -284,6 +284,34 @@ type Server struct {
 		sync.Mutex
 		m map[string]turnRule // group|conversation → what its turn's rule was
 	}
+
+	sticks struct {
+		sync.Mutex
+		m map[string]stick // scope|conversation → who answered it last
+		// opening: scope|conversation → who a conversation that nobody has
+		// answered yet was sent to, while its first request is out. In turn,
+		// leastHeld counts them with those answered, so a burst of new
+		// conversations spreads rather than all going to the one holding the
+		// fewest a moment before (#1342)
+		opening map[string]stick
+		// forks: scope|historyID → the stick key of the conversation that
+		// history was last sent under, for a fork to find it by (forkOf)
+		forks map[string]string
+		// the file as last read or written: another magpie's writes (the one
+		// handing over to this one) are read again when a conversation is missed
+		from string
+		mod  time.Time
+	}
+
+	// sticksSaving keeps one write of the file at a time, the latest last.
+	sticksSaving sync.Mutex
+
+	// sticksFlush is the write noteSticks has waiting, for the file at path.
+	sticksFlush struct {
+		sync.Mutex
+		pending bool
+		path    string
+	}
 }
 
 // New makes a gateway.
@@ -305,6 +333,9 @@ func New() *Server {
 		debug:         os.Getenv("MAGPIE_DEBUG") != "",
 		sightFile:     sightsPath(),
 	}
+	s.sticks.m = map[string]stick{}
+	s.sticks.opening = map[string]stick{}
+	s.sticks.forks = map[string]string{}
 	s.classified.m = map[string]classifiedAs{}
 	s.classified.failed = map[string]classifyFailure{}
 	s.classified.last = map[string]classifyFailure{}

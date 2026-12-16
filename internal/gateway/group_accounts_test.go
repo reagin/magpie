@@ -209,7 +209,8 @@ func TestGroupAccountsFallBackWithinTheGroup(t *testing.T) {
 	if err := provider.SaveGroup(provider.Group{Name: "Outer", Members: []string{"group/alone"}, Routing: provider.Ordered}); err != nil {
 		t.Fatal(err)
 	}
-	h := serverOf(t).Handler()
+	gw := serverOf(t)
+	h := gw.Handler()
 	chat := func(model string) *httptest.ResponseRecorder {
 		return askGroup(h, "", "/v1/chat/completions", `{"model":"`+model+`","messages":[{"role":"user","content":"hi"}]}`)
 	}
@@ -251,9 +252,9 @@ func TestGroupAccountsFallBackWithinTheGroup(t *testing.T) {
 	// the work key back: the pair is served by it, not by other
 	relay.refuse = nil
 	noRests()
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	relay.reset()
 	if w := chat("group/pair"); w.Code != 200 || !strings.Contains(w.Body.String(), "from sk-work") {
 		t.Fatalf("pair, work back: %d %s", w.Code, w.Body.String())

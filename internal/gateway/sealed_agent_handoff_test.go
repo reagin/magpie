@@ -105,9 +105,10 @@ func TestCodexSealedAgentHandoffGoesToGroupsChatGPTAccount(t *testing.T) {
 			`data: {"type":"response.completed","response":{"id":"r1","status":"completed","output":[]}}`))
 	})
 	codexSignedIn(t, "spare@example.com")
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	grok := &scripted{replies: []reply{{200, "text/event-stream", grokAnswer}}}
 	scriptedOn(t, "xai", provider.Chat, grok)
 	refusalGroup(t, "xai/m", "codex/gpt-5.5")

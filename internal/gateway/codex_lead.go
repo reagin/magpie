@@ -62,16 +62,16 @@ func (s *Server) sealedReaders(cands []candidate, pl planned, sealers []string) 
 // answered none of the lead's turns, or so long ago it no longer counts.
 // Given a lead's own conversation, it is the provider that answered the
 // lead.
-func leadProvider(scope, parent string) string {
+func (s *Server) leadProvider(scope, parent string) string {
 	parent = strings.TrimSpace(parent)
 	if parent == "" {
 		return ""
 	}
-	sticks.Lock()
-	defer sticks.Unlock()
-	st, had := stickOf(scope + "|" + parent) // reads what's kept on disk too
+	s.sticks.Lock()
+	defer s.sticks.Unlock()
+	st, had := s.stickOf(scope + "|" + parent) // reads what's kept on disk too
 	if !had {
-		for k, v := range sticks.m {
+		for k, v := range s.sticks.m {
 			if strings.HasSuffix(k, "|"+parent) && (!had || v.at.After(st.at)) {
 				st, had = v, true
 			}
@@ -150,24 +150,24 @@ func loggedAnswerers(convs ...string) []string {
 // leadFirst puts first the account that answered the lead, the thread
 // parent names, in scope: the one that sealed its subagent's task, which
 // another account may not open, as it doesn't another's reasoning.
-func leadFirst(scope, parent string, cands []candidate, pl planned) ([]candidate, planned, string) {
+func (s *Server) leadFirst(scope, parent string, cands []candidate, pl planned) ([]candidate, planned, string) {
 	parent = strings.TrimSpace(parent)
 	if parent == "" {
 		return cands, pl, ""
 	}
-	sticks.Lock()
-	st, had := stickOf(scope + "|" + parent)
+	s.sticks.Lock()
+	st, had := s.stickOf(scope + "|" + parent)
 	if !had {
 		// a group with rules keeps the lead's conversation under its
 		// first words too
-		for k, v := range sticks.m {
+		for k, v := range s.sticks.m {
 			if strings.HasPrefix(k, scope+"|") && strings.HasSuffix(k, "|"+parent) {
 				st, had = v, true
 				break
 			}
 		}
 	}
-	sticks.Unlock()
+	s.sticks.Unlock()
 	if !had || time.Since(st.at) > stickKeep {
 		// affinity let the lead go: the usage log still has which key or
 		// account answered it (#1367)

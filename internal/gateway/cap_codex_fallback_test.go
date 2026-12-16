@@ -45,9 +45,9 @@ func TestCappedLoneCodexAccountGoesToItsFallback(t *testing.T) {
 				t.Fatalf("past the cap: %d %s (codex %q, fallback %d)", rec.Code, rec.Body.String(), tried, a.n)
 			}
 			capUsage(t, map[string]float64{"me@example.com": 50})
-			sticks.Lock()
-			sticks.m = map[string]stick{}
-			sticks.Unlock()
+			serverOf(t).sticks.Lock()
+			serverOf(t).sticks.m = map[string]stick{}
+			serverOf(t).sticks.Unlock()
 			rec = post()
 			if tried, _ := b.seen(); rec.Code != 200 || tried != "acct-1" || a.n != 1 {
 				t.Fatalf("under the cap: %d %s (codex %q, fallback %d)", rec.Code, rec.Body.String(), tried, a.n)

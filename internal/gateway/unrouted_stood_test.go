@@ -51,9 +51,9 @@ func TestUnroutedStoodStillNotCountedUnknown(t *testing.T) {
 	s, _ := slowEyed(t, 0)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	sticks.Lock()
+	s.sticks.Lock()
 	var once sync.Once
-	unlock := func() { once.Do(sticks.Unlock) }
+	unlock := func() { once.Do(s.sticks.Unlock) }
 	t.Cleanup(unlock)
 
 	got := posted(srv, strings.NewReader(unroutedHi))
@@ -114,9 +114,9 @@ func TestUnroutedReportSaysStoodStill(t *testing.T) {
 	s, _ := slowEyed(t, 0)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	sticks.Lock()
+	s.sticks.Lock()
 	var once sync.Once
-	unlock := func() { once.Do(sticks.Unlock) }
+	unlock := func() { once.Do(s.sticks.Unlock) }
 	t.Cleanup(unlock)
 
 	got := posted(srv, strings.NewReader(unroutedHi))

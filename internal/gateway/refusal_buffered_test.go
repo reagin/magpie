@@ -95,9 +95,10 @@ func TestSafetyBufferedStreamHeldLonger(t *testing.T) {
 // on to Sonnet with the other Codex account never asked.
 func TestRefusalTriesTheModelsOtherAccountFirst(t *testing.T) {
 	codexSignedIn(t, "spare@example.com")
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	var tried []string
 	chatgptRefusing(t, &tried, refusing400)
 	b := &scripted{replies: []reply{{200, "text/event-stream", anthropicAnswer}}}
@@ -119,9 +120,9 @@ func TestRefusalTriesTheModelsOtherAccountFirst(t *testing.T) {
 	// within a turn: a tool's result sent back
 	body := `{"model":"group/g","stream":true,"input":[{"role":"user","content":[{"type":"input_text","text":"run it"}]},` +
 		`{"type":"function_call","call_id":"c1","name":"shell","arguments":"{}"},{"type":"function_call_output","call_id":"c1","output":"ok"}]}`
-	sticks.Lock()
-	sticks.m[provider.GroupPrefix+g.ID+"|"+conversationID(http.Header{}, []byte(body))] = stick{rest: own.rest, who: own.who(), model: own.model, turn: 1, at: time.Now()}
-	sticks.Unlock()
+	s.sticks.Lock()
+	s.sticks.m[provider.GroupPrefix+g.ID+"|"+conversationID(http.Header{}, []byte(body))] = stick{rest: own.rest, who: own.who(), model: own.model, turn: 1, at: time.Now()}
+	s.sticks.Unlock()
 	code, out := codexAskOn(s, body)
 	if code != 200 || !strings.Contains(out, "pong") || strings.Join(tried, ",") != "acct-1,acct-2" || b.n != 0 {
 		t.Fatalf("status %d: %s (codex %v, b %d)", code, out, tried, b.n)

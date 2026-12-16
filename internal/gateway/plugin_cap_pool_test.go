@@ -160,9 +160,9 @@ func TestPluginCarefulPool(t *testing.T) {
 		mu.Lock()
 		tried = nil
 		mu.Unlock()
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m = map[string]stick{}
+		s.sticks.Unlock()
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"`+m+`","stream":true,"messages":[{"role":"user","content":"hello"}]}`))
 		s.Handler().ServeHTTP(rec, req)

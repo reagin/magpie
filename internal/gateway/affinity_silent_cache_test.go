@@ -177,9 +177,9 @@ func TestAffinitySilentCacheGeminiRestartAndSmall(t *testing.T) {
 			t.Fatalf("%s: first turn %d %s", c.name, code, body)
 		}
 		if c.restart {
-			sticks.Lock()
-			sticks.m, sticks.from, sticks.mod = map[string]stick{}, "", time.Time{}
-			sticks.Unlock()
+			s.sticks.Lock()
+			s.sticks.m, s.sticks.from, s.sticks.mod = map[string]stick{}, "", time.Time{}
+			s.sticks.Unlock()
 			s = New()
 		}
 		if code, body := postAs(t, s, "s1", strings.ReplaceAll(again, "%s", "silent/m")); code != 200 {

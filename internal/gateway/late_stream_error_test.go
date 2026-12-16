@@ -67,9 +67,9 @@ func TestLateStreamErrorNotKept(t *testing.T) {
 			if n := len(r.Tries); n != 1 || r.Tries[0].Status != 200 || r.Tries[0].Fail == "" || r.Tries[0].Rest == nil {
 				t.Fatalf("the broken try isn't told as failed: %+v", r.Tries)
 			}
-			sticks.Lock()
-			kept := len(sticks.m)
-			sticks.Unlock()
+			s.sticks.Lock()
+			kept := len(s.sticks.m)
+			s.sticks.Unlock()
 			if kept != 0 {
 				t.Fatalf("the broken member is remembered as the conversation's answerer")
 			}
@@ -97,13 +97,14 @@ func TestUnansweredForgetsTheAccountWhenItsModelIsGone(t *testing.T) {
 	fresh(t)
 	const key = "group/g|s1"
 	flaky := candidate{p: provider.Provider{ID: "flaky", Key: "broken"}, rest: "flaky"}
-	answered(key, candidate{p: provider.Provider{ID: "flaky", Key: "broken"}, model: "m", rest: "flaky"}, 1, ir.Usage{})
-	answered(key+"-other", candidate{p: provider.Provider{ID: "steady", Key: "fine"}, model: "m", rest: "steady"}, 1, ir.Usage{})
-	unanswered(key, candidate{p: flaky.p, model: "m2", rest: flaky.rest}) // the model that answered is gone from the group; the account isn't
-	sticks.Lock()
-	_, kept := sticks.m[key]
-	_, other := sticks.m[key+"-other"]
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.answered(key, candidate{p: provider.Provider{ID: "flaky", Key: "broken"}, model: "m", rest: "flaky"}, 1, ir.Usage{})
+	gw.answered(key+"-other", candidate{p: provider.Provider{ID: "steady", Key: "fine"}, model: "m", rest: "steady"}, 1, ir.Usage{})
+	gw.unanswered(key, candidate{p: flaky.p, model: "m2", rest: flaky.rest}) // the model that answered is gone from the group; the account isn't
+	gw.sticks.Lock()
+	_, kept := gw.sticks.m[key]
+	_, other := gw.sticks.m[key+"-other"]
+	gw.sticks.Unlock()
 	if kept {
 		t.Fatal("the conversation is still kept on the account whose model has left the group")
 	}

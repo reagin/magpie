@@ -82,9 +82,10 @@ var (
 // conversations affinity.json keeps, leaves of who answered: nothing.
 func forgetSticks(t *testing.T) {
 	t.Helper()
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	s := serverOf(t)
+	s.sticks.Lock()
+	s.sticks.m = map[string]stick{}
+	s.sticks.Unlock()
 	if err := os.Remove(sticksPath()); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}

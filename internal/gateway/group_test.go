@@ -55,6 +55,9 @@ func fresh(t *testing.T) {
 	if !describedAll(describedWithin) {
 		t.Error("an image description an earlier test began was still being made 10s later")
 	}
+	// a fresh test is a fresh gateway too: one made before, under the home
+	// it had, is let go, and serverOf makes the next under this one
+	testServers.Delete(t)
 	// testenv's folders name what is left in them, and the goroutine
 	// writing it, when one is written after the test (#9282)
 	home := testenv.TempDir(t) // no agent signed in
@@ -78,9 +81,6 @@ func fresh(t *testing.T) {
 	// key told none of this home's cards is answered as held (#8130)
 	provider.ForgetAccounts()
 	t.Cleanup(provider.ForgetAccounts)
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
 	provider.ForgetReorders()
 	t.Cleanup(provider.ForgetReorders)
 	// a turn's state another test's account was told: its fake upstream

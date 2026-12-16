@@ -254,9 +254,9 @@ func TestForeignCarriedReasoningAskedAgainWithout(t *testing.T) {
 			grok.down = 0
 			grok.mu.Unlock()
 			grok.taken()
-			sticks.Lock()
-			sticks.m = map[string]stick{}
-			sticks.Unlock()
+			s.sticks.Lock()
+			s.sticks.m = map[string]stick{}
+			s.sticks.Unlock()
 			restingUntil.Lock()
 			restingUntil.m = map[string]time.Time{}
 			restingUntil.Unlock()

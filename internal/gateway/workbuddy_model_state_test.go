@@ -186,13 +186,14 @@ func TestWorkBuddyInvalidParamsStrictNobodyRests(t *testing.T) {
 	if err := provider.SetAffinity(workbuddy.AIID, provider.AffinityStrict); err != nil {
 		t.Fatal(err)
 	}
-	sticks.Lock()
-	sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m, gw.sticks.opening, gw.sticks.from = map[string]stick{}, map[string]stick{}, ""
+	gw.sticks.Unlock()
 	t.Cleanup(func() {
-		sticks.Lock()
-		sticks.m, sticks.opening, sticks.from = map[string]stick{}, map[string]stick{}, ""
-		sticks.Unlock()
+		gw.sticks.Lock()
+		gw.sticks.m, gw.sticks.opening, gw.sticks.from = map[string]stick{}, map[string]stick{}, ""
+		gw.sticks.Unlock()
 	})
 	s := serverOf(t)
 	turn := func(session string) (int, string, string) {

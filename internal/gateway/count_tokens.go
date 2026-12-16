@@ -197,7 +197,7 @@ func (s *Server) countOn(w http.ResponseWriter, r *http.Request, p provider.Prov
 		// again right after a compact, under the session's id, and a key
 		// it never uses for the session was sent them (galaxy_huage on X)
 		if p.Affinity == provider.AffinityStrict {
-			counts = strictCounts(p.ID+"/"+model, r.Header, body, counts)
+			counts = s.strictCounts(p.ID+"/"+model, r.Header, body, counts)
 		}
 	}
 	// the names in force, read at most once however many candidates are

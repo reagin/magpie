@@ -141,9 +141,9 @@ func TestPluginFailover(t *testing.T) {
 		restingUntil.Lock()
 		restingUntil.m = map[string]time.Time{}
 		restingUntil.Unlock()
-		sticks.Lock()
-		sticks.m = map[string]stick{}
-		sticks.Unlock()
+		s.sticks.Lock()
+		s.sticks.m = map[string]stick{}
+		s.sticks.Unlock()
 	}
 	streamed, claude := false, false // the client asks for a stream; Anthropic's Messages
 	ask := func(model string) (int, string, []string) {
@@ -231,9 +231,9 @@ func TestPluginFailover(t *testing.T) {
 					restingUntil.Lock()
 					restingUntil.m = map[string]time.Time{}
 					restingUntil.Unlock()
-					sticks.Lock()
-					sticks.m = map[string]stick{}
-					sticks.Unlock()
+					s.sticks.Lock()
+					s.sticks.m = map[string]stick{}
+					s.sticks.Unlock()
 					mu.Lock()
 					tried = nil
 					mu.Unlock()

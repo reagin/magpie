@@ -37,9 +37,6 @@ func TestGroupLastMemberSpentGoesBackToEarlier(t *testing.T) {
 	} {
 		t.Run(x.name, func(t *testing.T) {
 			codexSignedIn(t)
-			sticks.Lock()
-			sticks.m = map[string]stick{}
-			sticks.Unlock()
 			// the ChatGPT backend: answers until the quota is gone
 			var mu sync.Mutex
 			spent, codexN := false, 0
@@ -151,9 +148,6 @@ func TestGroupRelayBlipDoesNotEndOnSpentLast(t *testing.T) {
 		for _, blip := range []int{503, 502, 429, 500} {
 			t.Run(x.name+" "+http.StatusText(blip), func(t *testing.T) {
 				codexSignedIn(t)
-				sticks.Lock()
-				sticks.m = map[string]stick{}
-				sticks.Unlock()
 				var mu sync.Mutex
 				codexN, relayN := 0, 0
 				up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -216,9 +210,10 @@ func TestGroupRelayBlipDoesNotEndOnSpentLast(t *testing.T) {
 // and the relay's next failure has the relay asked again, not Codex.
 func TestGroupSpentLastAccountRests(t *testing.T) {
 	codexSignedIn(t)
-	sticks.Lock()
-	sticks.m = map[string]stick{}
-	sticks.Unlock()
+	gw := serverOf(t)
+	gw.sticks.Lock()
+	gw.sticks.m = map[string]stick{}
+	gw.sticks.Unlock()
 	var mu sync.Mutex
 	codexN, relayN := 0, 0
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

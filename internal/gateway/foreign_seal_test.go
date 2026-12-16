@@ -102,9 +102,6 @@ func (s *sealer) sent() [][]string {
 func TestForeignSealAcrossGroupMembers(t *testing.T) {
 	for _, inStream := range []bool{false, true} {
 		fresh(t)
-		refusedSeals.Lock()
-		refusedSeals.m = map[string]sealsRefused{}
-		refusedSeals.Unlock()
 		a, b := &sealer{name: "a"}, &sealer{name: "b", stream: inStream}
 		for _, u := range []struct {
 			id string
@@ -270,9 +267,6 @@ func TestForeignSealGrokToCodexAccount(t *testing.T) {
 	for _, inStream := range []bool{false, true} {
 		fresh(t)
 		home := os.Getenv("HOME")
-		refusedSeals.Lock()
-		refusedSeals.m = map[string]sealsRefused{}
-		refusedSeals.Unlock()
 		claims := func(m map[string]any) string {
 			b, _ := json.Marshal(m)
 			return "h." + base64.RawURLEncoding.EncodeToString(b) + ".s"
@@ -418,9 +412,6 @@ func (g *grokRelay) sent() [][]string {
 // leaves it out up front, instead of 400ing on every turn.
 func TestForeignSealAzureSummary(t *testing.T) {
 	fresh(t)
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
 	az := &sealer{name: "azure", errJSON: azureSummary}
 	up := httptest.NewServer(az)
 	t.Cleanup(up.Close)
@@ -474,9 +465,6 @@ func TestForeignSealAzureOtherResource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh(t)
-			refusedSeals.Lock()
-			refusedSeals.m = map[string]sealsRefused{}
-			refusedSeals.Unlock()
 			az := &sealer{name: "azure", errJSON: tc.errJSON, errStream: tc.errStream}
 			up := httptest.NewServer(az)
 			t.Cleanup(up.Close)
@@ -525,9 +513,6 @@ func TestForeignSealAzureOtherResource(t *testing.T) {
 // retrying.
 func TestForeignSealGrokRelayCompactionBlob(t *testing.T) {
 	fresh(t)
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
 	rel := &grokRelay{}
 	up := httptest.NewServer(rel)
 	t.Cleanup(up.Close)
@@ -907,6 +892,7 @@ func TestForeignSealedItemsRelayedToAnotherSignIn(t *testing.T) {
 // conversation's later requests to who refused it, and only that.
 func TestSealsTakenOutLeaveTheRest(t *testing.T) {
 	fresh(t)
+	s := New()
 	in := `{"input":[` + codexUser("上海天气怎么样") + `,` +
 		`{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gAAAA-r1"},` +
 		`{"encrypted_content":"gAAAA-w1","type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"上海天气"}},` +
@@ -938,27 +924,26 @@ func TestSealsTakenOutLeaveTheRest(t *testing.T) {
 	}
 
 	// the next turn, with what the one that refused sealed itself
-	refused("thread", "codex@b", []byte(in), left)
+	s.refused("thread", "codex@b", []byte(in), left)
 	own := `,{"type":"message","role":"assistant","content":[{"type":"output_text","text":"多云"}],"encrypted_content":"gAAAA-b2"}`
 	next := strings.Replace(in, `],"model"`, own+`],"model"`, 1)
-	if got, ok := withoutRefused("thread", "codex@b", []byte(next)); !ok || string(got) != strings.Replace(want, `],"model"`, own+`],"model"`, 1) {
+	if got, ok := s.withoutRefusedSeals("thread", "codex@b", []byte(next)); !ok || string(got) != strings.Replace(want, `],"model"`, own+`],"model"`, 1) {
 		t.Fatalf("next turn: %s", got)
 	}
 	for _, other := range [][2]string{{"thread", "codex@a"}, {"another", "codex@b"}} {
-		if got, ok := withoutRefused(other[0], other[1], []byte(next)); ok {
+		if got, ok := s.withoutRefusedSeals(other[0], other[1], []byte(next)); ok {
 			t.Fatalf("%v: %s", other, got)
 		}
 	}
 }
 
-// Sealed agent_message items carrying Message Type: MESSAGE are replaced with
-// a note when another backend can't open them (withoutSeals / withoutRefused),
-// while NEW_TASK sealed tasks stay untouched (#7830).
+// Sealed agent_message items carrying Message Type: MESSAGE are replaced
+// with a note when another backend can't open them (withoutSeals /
+// withoutRefusedSeals), while NEW_TASK sealed tasks stay untouched
+// (#7830).
 func TestSealsTakenOutHandlesAgentMessages(t *testing.T) {
 	fresh(t)
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
+	s := New()
 
 	msgA := `{"type":"agent_message","id":"amsg_a","author":"/root/sub","recipient":"/root","content":[{"type":"input_text","text":"Message Type: MESSAGE\nTask name: /root\nSender: /root/sub\nPayload:\n"},{"type":"encrypted_content","encrypted_content":"gAAAAASealedByProviderA=="}]}`
 	msgB := `{"type":"agent_message","id":"amsg_b","author":"/root/sub2","recipient":"/root","content":[{"type":"input_text","text":"Message Type: MESSAGE\nTask name: /root\nSender: /root/sub2\nPayload:\n"},{"type":"encrypted_content","encrypted_content":"gAAAAASealedByCodexB=="}]}`
@@ -989,11 +974,12 @@ func TestSealsTakenOutHandlesAgentMessages(t *testing.T) {
 		}
 	}
 
-	// refused + withoutRefused remembers msgA's seal for codex@b so later turns
-	// strip msgA up front while keeping msgB sealed by codex@b itself.
-	refused("thread-amsg", "codex@b", []byte(in), left)
+	// refused + withoutRefusedSeals remembers msgA's seal for codex@b so
+	// later turns strip msgA up front while keeping msgB sealed by codex@b
+	// itself.
+	s.refused("thread-amsg", "codex@b", []byte(in), left)
 	next := `{"input":[` + codexUser("hi") + `,` + msgA + `,` + msgB + `],"model":"gpt-5.5"}`
-	got, ok := withoutRefused("thread-amsg", "codex@b", []byte(next))
+	got, ok := s.withoutRefusedSeals("thread-amsg", "codex@b", []byte(next))
 	if !ok {
 		t.Fatalf("withoutRefused did not strip previously refused agent_message seal")
 	}
@@ -1003,7 +989,7 @@ func TestSealsTakenOutHandlesAgentMessages(t *testing.T) {
 	if !strings.Contains(string(got), "gAAAAASealedByCodexB==") {
 		t.Fatalf("codex@b's own msgB was wrongly stripped: %s", got)
 	}
-	if _, ok := withoutRefused("thread-amsg", "provider-a", []byte(next)); ok {
+	if _, ok := s.withoutRefusedSeals("thread-amsg", "provider-a", []byte(next)); ok {
 		t.Fatalf("provider-a should still receive its own sealed message")
 	}
 }
@@ -1018,9 +1004,6 @@ func TestSealsTakenOutHandlesAgentMessages(t *testing.T) {
 func TestForeignSealedAgentMessageFailoverToCodex(t *testing.T) {
 	fresh(t)
 	home := os.Getenv("HOME")
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
 
 	claims := func(m map[string]any) string {
 		b, _ := json.Marshal(m)

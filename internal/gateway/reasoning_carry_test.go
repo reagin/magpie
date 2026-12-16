@@ -231,6 +231,7 @@ func TestGrokReasoningGoesBackThroughOtherAPIs(t *testing.T) {
 // Only Grok's plugin is asked for sealed reasoning by a client of another
 // API, and a Responses client keeps its own include and its calls' ids.
 func TestSealedReasoningAskedOfGrokAlone(t *testing.T) {
+	s := New()
 	grok := provider.PluginForTest("grok", "grok")
 	other := provider.PluginForTest("kiro", "kiro")
 	for _, c := range []struct {
@@ -256,7 +257,7 @@ func TestSealedReasoningAskedOfGrokAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ids []string
-	dec := carryReasoning(decoder(provider.Responses), provider.Responses, provider.Responses, "")
+	dec := s.carryReasoning(decoder(provider.Responses), provider.Responses, provider.Responses, "")
 	for _, l := range strings.Split(string(reply), "\n") {
 		if d, ok := strings.CutPrefix(l, "data: "); ok {
 			dec(d, func(ev ir.Event) {

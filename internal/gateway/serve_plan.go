@@ -655,7 +655,7 @@ func (rq *serveTurn) keepAffinity() bool {
 	if from == provider.Responses {
 		// what this request carries sealed that wasn't known came in
 		// the reply of the conversation's last answerer (sealedWho)
-		attributeSeals(rq.stuck, beforeAff, rq.body)
+		s.attributeSeals(rq.stuck, beforeAff, rq.body)
 	}
 	// a strict conversation left with its own account of several: its
 	// failure rests the account as it would with the others still there,
@@ -811,7 +811,7 @@ func (rq *serveTurn) spreadLoad() {
 	// no more than this size is asked last: what it refused once the
 	// grown conversation is refused again, and the member that answered
 	// is asked first (#3453)
-	rq.cands, rq.pl = behindOverflow(stuck, rq.cands, rq.pl, len(rq.body))
+	rq.cands, rq.pl = rq.s.behindOverflow(stuck, rq.cands, rq.pl, len(rq.body))
 	// requests that came together go to as many keys or accounts as are
 	// alike for them, each counted where it goes until it ends (#5242);
 	// one kept, pinned, sealed to its account, or a new conversation

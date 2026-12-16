@@ -267,7 +267,7 @@ func (y *serveTry) answered() tryEnd {
 			answeredStanding(rq.stuck, y.c, rq.aff.Turn, rq.call.Usage, standsInFor(y.c, rq.plannedCs, rq.plannedOrder), rq.aff.Within)
 			// what it answered, it holds: whatever it refused as too
 			// long on the way is forgotten (#3453)
-			forgetOverflow(rq.stuck, y.c)
+			s.forgetOverflow(rq.stuck, y.c)
 		}
 		// the trigger was kept, so whoever answered sealed it: a
 		// fallback whose own native compaction is off too, whose seal

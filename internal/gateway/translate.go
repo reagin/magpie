@@ -106,7 +106,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 	}
 	// the carried reasoning this key or account refused in the
 	// conversation (reasoning_carry.go, #4798)
-	withoutRefusedCarry(r.Context(), p, request)
+	s.withoutRefusedCarry(r.Context(), p, request)
 	// a glm-5.3-flash* replica's CR stitched into a call's arguments
 	// (tool_args_cr.go, #4256)
 	request.CR = glmServed(wiresOf(r.Context()), p, model)
@@ -203,7 +203,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		}
 		return writeVendorErrorFrom(w, from, actual, p, res, msg, b), msg
 	}
-	dec := carryReasoning(decoderFor(p, actual, request.Tools), from, actual, sealerIn(r.Context(), p))
+	dec := s.carryReasoning(decoderFor(p, actual, request.Tools), from, actual, sealerIn(r.Context(), p))
 	rd, sse := eventStream(res)
 	if !sse {
 		// the provider ignored stream:true; read the whole reply as one

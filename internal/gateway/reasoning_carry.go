@@ -102,7 +102,7 @@ func unreasonedID(id string) (string, []json.RawMessage) {
 // Responses upstream gives before a call carried in that call's id, when
 // the client is of another API; who, the key or account answering, is
 // noted as its sealer (sealedWho).
-func carryReasoning(dec func(string, func(ir.Event)) error, from, actual provider.Protocol, who string) func(string, func(ir.Event)) error {
+func (s *Server) carryReasoning(dec func(string, func(ir.Event)) error, from, actual provider.Protocol, who string) func(string, func(ir.Event)) error {
 	if from == provider.Responses || actual != provider.Responses {
 		return dec
 	}
@@ -113,7 +113,7 @@ func carryReasoning(dec func(string, func(ir.Event)) error, from, actual provide
 			case ev.Kind == ir.KSealed && ev.Name == ir.SealResponses && ev.Text != "":
 				held = append(held, json.RawMessage(ev.Text))
 				if h, ok := carriedSeal(ir.Part{Kind: ir.Thinking, Sealed: json.RawMessage(ev.Text), SealedBy: ir.SealResponses}); ok {
-					noteSealed(who, [][sha256.Size]byte{h})
+					s.noteSealed(who, [][sha256.Size]byte{h})
 				}
 			case ev.Kind == ir.KToolStart && len(held) > 0:
 				ev.ID = reasonedID(ev.ID, held)
@@ -172,10 +172,10 @@ func unreasonCalls(r *Request) {
 // client's history, so every later turn carried the same item and was
 // refused the same way (#4798, zane668: Pi's Chat to Grok, then Codex;
 // ZanderH-code: Claude Desktop's Messages to Codex). A Responses client's
-// own items are asked again without them (withoutSeals) and left out
-// of the conversation's later requests there (withoutRefused); a carried
-// item goes the same way: refused, the items the request carried are
-// remembered as refused by that key or account in the conversation
+// own items are asked again without them (withoutSeals) and left out of
+// the conversation's later requests there (withoutRefusedSeals); a
+// carried item goes the same way: refused, the items the request carried
+// are remembered as refused by that key or account in the conversation
 // (refuseCarried), the request is asked again, and the translation leaves
 // them out of this and every later request to it (withoutRefusedCarry).
 // The calls, their results and the text stay as they were; the call's id
@@ -228,14 +228,14 @@ func carriedSeal(p ir.Part) ([sha256.Size]byte, bool) {
 // withoutRefusedCarry leaves out of req the carried reasoning the key or
 // account of ctx's try to p refused earlier in the conversation. Nothing
 // else changes; a request with none goes as it is.
-func withoutRefusedCarry(ctx context.Context, p provider.Provider, req *Request) {
+func (s *Server) withoutRefusedCarry(ctx context.Context, p provider.Provider, req *Request) {
 	sc, ok := ctx.Value(sealScopeKey{}).(sealScope)
 	if !ok || sc.id != p.ID {
 		return
 	}
-	refusedSeals.Lock()
-	r, ok := refusedSeals.m[sc.key+"|"+sc.who]
-	refusedSeals.Unlock()
+	s.refusedSeals.Lock()
+	r, ok := s.refusedSeals.m[sc.key+"|"+sc.who]
+	s.refusedSeals.Unlock()
 	if !ok || time.Since(r.at) > stickKeep {
 		return
 	}
@@ -256,7 +256,7 @@ func withoutRefusedCarry(ctx context.Context, p provider.Provider, req *Request)
 // True when the body carries any of it, recorded before or not: a request
 // sent while another of the conversation was being refused carried it
 // still, and gets its own retry, which serve bounds (resealed; #8664).
-func refuseCarried(key, who string, from provider.Protocol, body []byte, others bool) bool {
+func (s *Server) refuseCarried(key, who string, from provider.Protocol, body []byte, others bool) bool {
 	if from == provider.Responses || !fastjson.BodyHas(body, reasonTail) {
 		return false
 	}
@@ -273,21 +273,21 @@ func refuseCarried(key, who string, from provider.Protocol, body []byte, others 
 		}
 	}
 	if others {
-		ss = othersSeals(who, ss)
+		ss = s.othersSeals(who, ss)
 	}
 	k := key + "|" + who
-	refusedSeals.Lock()
-	r := refusedSeals.m[k]
+	s.refusedSeals.Lock()
+	r := s.refusedSeals.m[k]
 	fresh := false
 	for _, h := range ss {
 		if !r.seals[h] || time.Since(r.at) > stickKeep {
 			fresh = true
 		}
 	}
-	refusedSeals.Unlock()
+	s.refusedSeals.Unlock()
 	if !fresh {
 		return len(ss) > 0
 	}
-	noteRefused(key, who, ss)
+	s.noteRefused(key, who, ss)
 	return true
 }

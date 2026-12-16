@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/daylog"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -103,7 +104,7 @@ func TestRouteKeepsItsFolderShort(t *testing.T) {
 		r.Time = now
 		saveRoute(r)
 	}
-	_, kept, _ := History(now.Format(dayForm))
+	_, kept, _ := History(now.Format(daylog.Form))
 	var folders []string
 	for _, r := range kept {
 		folders = append(folders, r.Folder)

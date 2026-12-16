@@ -69,9 +69,6 @@ func (g *grokUpstream) sent() [][]string {
 // both up front while Grok's own reasoning goes along.
 func TestForeignCompactionToGrok(t *testing.T) {
 	fresh(t)
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
 	g := &grokUpstream{}
 	up := httptest.NewServer(g)
 	t.Cleanup(up.Close)
@@ -126,9 +123,6 @@ func TestForeignCompactionToGrok(t *testing.T) {
 // Now it goes as a compaction does, and later turns leave it out up front.
 func TestForeignContextCompactionToGrok(t *testing.T) {
 	fresh(t)
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
 	g := &grokUpstream{}
 	up := httptest.NewServer(g)
 	t.Cleanup(up.Close)

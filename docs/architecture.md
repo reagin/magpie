@@ -17,6 +17,7 @@ internal/
       codex/                ChatGPT 账号的 Codex 后端：请求的形状、WebSocket 与保活、模型目录、额度、Cookie、压缩、子线程、标题、搜索（与网关的 codex_*.go 同名对应）
       cursor/               Cursor 账号：Agent 接口的 Run、Connect 分帧与 protobuf、回复的事件流
     classify/             路由组分类模型被告知什么、它的回答怎么读：问意图与难度的提示词和 Chat 请求体、上一轮的摘要、随消息的缩略图、把回答读成意图或级别（问模型、记住回答、让失败的分类模型休息留在网关的 classify.go）
+    daylog/               按天存放的记录：一天一个文件、超过大小接着写下一个编号的文件、过完的一天压缩、按天数和总大小清理（网关的路由历史存在这里，Route 的读法和每日统计留在网关的 history.go）
     failwords/            上游失败的措辞怎么读：余额、套餐、限速、并发上限、厂商繁忙等各类限额的说法，各厂商对受限或停用账号的原话，Go 连接无应答的错误，以及拒绝里写的恢复时间（与网关的 rest_*.go、error_reply.go、fallback_refusals.go 同名对应；歇多久、接着试谁留在网关）
     fastjson/             请求体的 JSON 读写（共享请求体字节、按成员查找、快速序列化、按位置改写）
     ir/                   统一中间表示：请求、消息、流式事件、用量
@@ -93,7 +94,7 @@ docs/                   部署、接入、开发与代码结构的文档
 | --- | --- | --- |
 | 基础库 | `platform/`、`settings/` | 与业务无关的通用能力 |
 | 领域 | `provider/`（及它导入的 `provider/codex`、`provider/claude`、`provider/antigravity`、`provider/copilot`、`provider/opencode`、`provider/cursor`、`provider/grok`、`provider/devin`、`provider/workbuddy`、`provider/catalog`、`provider/qoder`）、`access/`、`usage/`、`privacy/`、`plugin/`、`bridge/`、`mcp/` | 供应商与账号、密钥、用量、脱敏、插件、订阅桥接 |
-| 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio` | JSON 读写、统一中间表示、SSE 读写 |
+| 网关基础 | `gateway/fastjson`、`gateway/ir`、`gateway/sseio`、`gateway/daylog` | JSON 读写、统一中间表示、SSE 读写、按天存放的记录 |
 | 网关扩展点 | `gateway/gwmw`、`gateway/gwbudget`、`gateway/routes`、`gateway/mtls`、`gateway/egress` | 中间件、密钥限额、路由策略、双向 TLS、出口检测 |
 | 网关领域 | `gateway/media`、`gateway/media/videogen`、`gateway/media/imagegen`、`gateway/media/speech`、`gateway/media/embedding`、`gateway/picture`、`gateway/toolschema`、`gateway/websearch`、`gateway/backend`、`gateway/backend/cursor`、`gateway/backend/codex`、`gateway/backend/claude`、`gateway/mcpserver`、`gateway/wire`、`gateway/textcalls`、`gateway/stepsignals`、`gateway/antigravity`、`gateway/classify`、`gateway/failwords`、`gateway/replyread` | 媒体供应商、协议转换、搜索、MCP 服务、订阅后端、正文里的工具调用、卡住信号、Antigravity 的提示词改写、分类模型的提示与回答、上游失败与回复的读法；拆出之前都在 `gateway` 包里 |
 | 组装 | `gateway`、`admin/`、`server/` | `Server`、HTTP 路由、请求处理、启动 |
@@ -128,7 +129,7 @@ docs/                   部署、接入、开发与代码结构的文档
 
 ## 4. 拆分方法
 
-拆分有三种：在包内把大文件拆成几个文件，只搬动声明；把长函数拆成步骤，一次调用的状态收进结构体；把一部分代码拆成子包，要改名、导出和改写引用。每个阶段做完是一个能单独审查和回滚的提交。
+拆分有四种：在包内把大文件拆成几个文件，只搬动声明；把长函数拆成步骤，一次调用的状态收进结构体；把包级状态收进持有它的类型；把一部分代码拆成子包，要改名、导出和改写引用。每个阶段做完是一个能单独审查和回滚的提交。
 
 本节的 `mvpkg` 是 `tools/mvpkg` 编出的程序。它是一个独立模块，有自己的 `go.mod`，不进入主程序，也不改变主模块的依赖。用之前先安装到 `$(go env GOPATH)/bin`：
 
@@ -216,6 +217,28 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 
 拆完编译，运行 `go vet ./...` 和全量测试。`moved` 应当只报被拆的函数本身：它逐行对照注释，不计缩进。
 
+### 把包级状态收进 Server
+
+网关自己的运行状态，例如学到的超长上限、被拒的加密内容和它的归属、Jev 对意图的判断，是 `Server` 的字段，不是包级变量。这样每个 `New()` 都从空开始，两个 `Server` 互不影响，测试也不用在 `fresh()` 里逐个清空。几个进程共用、存在磁盘上的状态（路由历史）写成自带锁的存储对象，目录由调用方给出（`daylog.Store`），它的测试用临时目录，不必设置 `HOME`。
+
+| 要做的事 | 命令 |
+| --- | --- |
+| 列出包里每个包级变量，以及用到它的类型和普通函数 | `mvpkg -dir internal/gateway holders` |
+| 列出几个变量各自的使用方，包括测试 | `mvpkg -dir internal/gateway holders refusedSeals sealedWho` |
+| 看几个函数在哪里被调用，调用处有没有 `*Server` | `mvpkg -dir internal/gateway callsites Server noteRefused refused` |
+| 把变量变成 `Server` 的字段，把用到它们的普通函数变成方法 | `mvpkg -dir internal/gateway hold Server refusedSeals,sealedWho noteRefused,refused` |
+
+`hold` 把每处引用改写成作用域里那个 `*Server` 的字段或方法：在变成方法的函数里用接收者 `s`；在其他地方用类型为 `*Server` 的变量，或者指向一个含 `*Server` 字段的结构体的变量（`rq.s`）。变量的文档注释随它移到字段上，初始值改在 `New()` 里设置。
+
+遇到下面的情况，`hold` 只列出问题，一处也不改。先手工处理，再重跑：
+
+| 问题 | 处理 |
+| --- | --- |
+| 某处引用找不到 `*Server` | `fresh()` 和测试里清空这个变量的语句直接删掉；直接调用这些函数的单元测试，开头加上 `s := New()` |
+| 函数里有名为 `s` 的参数或局部变量 | 先给它改名 |
+| `Server` 已有同名的字段或方法 | 先用 `mvpkg rename` 给函数改名（`withoutRefused` 改为 `withoutRefusedSeals`） |
+| 变量不是单独声明，或者初始值不是它那个类型的复合字面量 | 先改写声明 |
+
 ### 拆成子包
 
 每个阶段都按这三步做：
@@ -253,5 +276,7 @@ step responsesBody 130-224 // responsesBody fits a Responses request to the prov
 | 16 | 拆第二批子包：`failwords`（上游失败的措辞与恢复时间）、`replyread`（回复的内容、空回复、拒绝码与 magpie 自己写进错误的话）、`classify`（分类模型的提示与回答的读法）。留在网关的：各项休息策略；分类模型的回答缓存、失败休息，以及从请求里读出用户原话的部分；判断整个事件的 `eventOf`（要认 magpie 多语言的循环提示）。`history` 的文件存储与按账号的统计共用一把锁和一个状态结构，拆开要先改锁，并入阶段 19 | 已完成 |
 | 17 | 拆其他包里超过 2000 行的文件：`provider` 的 `models.go`、`provider.go`、`group.go`、`balance.go`、`logins.go`、`account.go`、`test.go`，以及 `settings.go`、`catalog.go`、`backend/claude/subscription.go`、`plugin/host.go`、`plugin/providers.go`、`fastjson.go`、`redact.go`、`sessions.go`，共 15 个文件按职责拆出 108 个，只搬动声明。新文件沿用原文件名作前缀（`models_*`、`group_*`、`host_*` 等），`backend/claude` 的新文件与网关的 `claude_*.go` 同名对应。`settings.go` 仍有 1814 行，其中 `Settings` 结构体一个声明就占 1666 行；`usage/request_page.go` 决定调用缓存的键，不拆 | 已完成 |
 | 18 | 拆 `serve`（4341 行）和 `passthrough`（1779 行）两个超长函数：一次请求的状态收进 `serveTurn`、`passTurn`，`serve` 循环的每一轮收进 `serveTry`，各段成为它们的方法，按职责分进 `serve_*.go`、`passthrough_*.go`；每个方法都不到 300 行 | 已完成 |
-| 19 | 去掉测试之间共享的包级状态：`fresh()` 每次清空的缓存改由 `Server` 持有，配置目录由调用方传入、不再从 `HOME` 推出；之后测试可以在一个进程里并行。`history` 的状态收进一个自带锁的存储对象后，把按天存放、压缩、清理的文件存储拆成子包 | 待做 |
+| 19 | 去掉测试之间共享的包级状态，第一批：路由历史的文件存储拆成 `gateway/daylog`，状态收进自带锁的 `daylog.Store`，目录由调用方给出；`fresh()` 清空的缓存里，超长上限、加密内容的拒收与归属、Jev 的级别判断、远端刷新和 Codex 重置的记录改由 `Server` 持有 | 已完成 |
 | 20 | 拆其余超过 300 行的函数（26 个，最长的是 `admin/api` 的 `providerAction`，1716 行），按同样的方法 | 待做 |
+| 21 | 其余由 `fresh()` 清空的网关状态收进 `Server`：会话粘性、休息表与限额提示（存在磁盘上，`admin/api` 经 `RestsUnder` 等函数读取，改为经 `Server` 读取）、轮次规则、分类结果、路由计数、认证限流、Codex 的轮次状态 | 待做 |
+| 22 | 配置目录由调用方传入，不再从 `HOME` 推出，之后测试可以在一个进程里并行。`HOME` 同时指向各 agent 自己的配置（`~/.claude`、`~/.codex`），这些路径也要由调用方给出 | 待做 |

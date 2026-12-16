@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"crypto/sha256"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -84,24 +83,12 @@ func fresh(t *testing.T) {
 	sticks.Unlock()
 	provider.ForgetReorders()
 	t.Cleanup(provider.ForgetReorders)
-	refusedSeals.Lock()
-	refusedSeals.m = map[string]sealsRefused{}
-	refusedSeals.Unlock()
-	sealedWho.Lock()
-	sealedWho.m = map[[sha256.Size]byte]sealing{}
-	sealedWho.Unlock()
-	overflowLearned.Lock()
-	overflowLearned.m = map[string]map[string]refusedLong{}
-	overflowLearned.Unlock()
 	turnRules.Lock()
 	turnRules.m = map[string]turnRule{}
 	turnRules.Unlock()
 	classified.Lock()
 	classified.m, classified.failed = map[string]classifiedAs{}, map[string]classifyFailure{}
 	classified.Unlock()
-	levelled.Lock()
-	levelled.m = map[string]levelling{}
-	levelled.Unlock()
 	// a turn's state another test's account was told: its fake upstream
 	// numbers states by request, so -count=2 sent the first count's state
 	// on the second count's first request
@@ -112,9 +99,6 @@ func fresh(t *testing.T) {
 	provider.ForgetRemoteCardsForTest()
 	provider.ForgetKeptCardsForTest()
 	provider.ForgetCodexClientsForTest()
-	remoteRefreshes.Lock()
-	remoteRefreshes.at = map[string]time.Time{}
-	remoteRefreshes.Unlock()
 	resetAuthThrottle()
 	forgetRouting()
 }

@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"slices"
 	"testing"
+
+	"github.com/yetone/magpie/internal/gateway/daylog"
 )
 
 func dshMessageID(msg string) string {
@@ -67,7 +69,7 @@ func TestHistoryKeepsNoTurnIDs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := historyNoon(t)
 	saveRoute(Route{ID: 1, Time: now, Agent: "dsh", Conv: "magpie-open", ResponseID: "chatcmpl-1", LastConvs: []string{"magpie-msg"}, Done: true})
-	_, routes, _ := History(now.Format(dayForm))
+	_, routes, _ := History(now.Format(daylog.Form))
 	if len(routes) != 1 || routes[0].ResponseID != "chatcmpl-1" || routes[0].LastConvs != nil {
 		t.Fatalf("history route %+v, want its reply and no turn ids", routes)
 	}

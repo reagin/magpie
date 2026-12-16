@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/daylog"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -236,7 +237,7 @@ func TestRecentRequests(t *testing.T) {
 			line, _ := json.Marshal(r)
 			b = append(append(b, line...), '\n')
 		}
-		if err := os.WriteFile(filepath.Join(dir, day.Format(dayForm)+".jsonl"), b, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, day.Format(daylog.Form)+".jsonl"), b, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

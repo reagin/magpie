@@ -940,14 +940,14 @@ func buildResponses(r *Request, model, host string, rejectTemp bool) []byte {
 	} else if r.Thinking {
 		out["reasoning"] = map[string]any{"summary": "auto"}
 	}
-	// the client's include goes on as the request would have without
-	// magpie. Sealed reasoning is asked for only with reasoning, as Codex
-	// asks for it: OpenAI refuses it of a model that doesn't reason. What
-	// comes back sealed goes to a Responses client as it came, and the
-	// input's goes back to a Responses upstream, as it would without magpie
-	// (#1445); an account or vendor that can't read another's turns it away,
-	// and is asked again without it (foreignReasoning, withoutRefused).
-	// Output token replay's include is OpenAI's alone, as Codex sends it
+	// the client's include goes on as the request would have without magpie.
+	// Sealed reasoning is asked for only with reasoning, as Codex asks for
+	// it: OpenAI refuses it of a model that doesn't reason. What comes back
+	// sealed goes to a Responses client as it came, and the input's goes
+	// back to a Responses upstream, as it would without magpie (#1445); an
+	// account or vendor that can't read another's turns it away, and is
+	// asked again without it (foreignReasoning, withoutRefusedSeals). Output
+	// token replay's include is OpenAI's alone, as Codex sends it
 	// (forVendor): Copilot refuses it (echo_ts).
 	var include []string
 	for _, v := range r.Include {

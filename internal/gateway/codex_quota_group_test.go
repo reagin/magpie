@@ -117,9 +117,6 @@ func TestCodexSpentMovesToGrokWithSealedReasoning(t *testing.T) {
 				sticks.Lock()
 				sticks.m = map[string]stick{}
 				sticks.Unlock()
-				refusedSeals.Lock()
-				refusedSeals.m = map[string]sealsRefused{}
-				refusedSeals.Unlock()
 				var tried []string
 				chatgptRefusing(t, &tried, x.refuse)
 				g := &sealer{name: "grok", stream: inStream}

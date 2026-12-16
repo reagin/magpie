@@ -538,7 +538,7 @@ func (y *serveTry) tryBody() tryEnd {
 	if from == provider.Responses {
 		// what another sealed, which this one refused earlier in the
 		// conversation, isn't sent to be refused again; its own is
-		if b, ok := withoutRefused(rq.stuck, y.c.vendor(), y.attemptBody); ok {
+		if b, ok := s.withoutRefusedSeals(rq.stuck, y.c.vendor(), y.attemptBody); ok {
 			y.attemptBody = b
 		}
 	}

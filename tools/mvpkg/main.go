@@ -23,6 +23,9 @@
 //	mvpkg docnames dir …                                                       doc comments to the names' case
 //	mvpkg -dir . docs                                                          check the docs' folders
 //	mvpkg -dir internal/gateway outline Server.serve [line]                  a long function's statements and locals
+//	mvpkg -dir internal/gateway holders v w                                  the functions each package-level variable has
+//	mvpkg -dir internal/gateway hold Server v,w f,g                          make v and w fields, f and g methods
+//	mvpkg -dir internal/gateway callsites Server f g                         where each is called, and the *Server there
 //	mvpkg -dir internal/gateway steps plan.txt                               a long function's steps as methods of its state
 //	mvpkg -dir internal/gateway moved old.go                                   a file split only moved code
 package main
@@ -128,6 +131,22 @@ func main() {
 	}
 	if flag.Arg(0) == "fix" {
 		fixImports(flag.Args()[1:])
+		return
+	}
+	if flag.Arg(0) == "hold" {
+		var funcs []string
+		if flag.Arg(3) != "" {
+			funcs = strings.Split(flag.Arg(3), ",")
+		}
+		hold(*dir, flag.Arg(1), strings.Split(flag.Arg(2), ","), funcs)
+		return
+	}
+	if flag.Arg(0) == "callsites" {
+		callsites(*dir, flag.Arg(1), flag.Args()[2:])
+		return
+	}
+	if flag.Arg(0) == "holders" {
+		holders(*dir, flag.Args()[1:])
 		return
 	}
 	if flag.Arg(0) == "steps" {

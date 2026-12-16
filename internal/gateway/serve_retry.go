@@ -107,10 +107,10 @@ func (y *serveTry) retryShape() tryEnd {
 		// of it
 		others := rq.resealed == 0
 		rq.resealed = 3
-		if others && refuseCarried(rq.stuck, y.c.vendor(), from, y.attemptBody, true) {
+		if others && s.refuseCarried(rq.stuck, y.c.vendor(), from, y.attemptBody, true) {
 			rq.resealed = 1
 		}
-		if rq.resealed == 1 || refuseCarried(rq.stuck, y.c.vendor(), from, y.attemptBody, false) {
+		if rq.resealed == 1 || s.refuseCarried(rq.stuck, y.c.vendor(), from, y.attemptBody, false) {
 			y.try.Fail = failForeign
 			s.trace.update(rq.tr, func(t *Route) { t.Tries[len(t.Tries)-1] = y.try })
 			y.i--
@@ -123,7 +123,7 @@ func (y *serveTry) retryShape() tryEnd {
 		// first with only the other's left out (sealedWho), for its
 		// cache to read on past them
 		rq.resealed = 1
-		if others, all := refuseOthers(rq.stuck, y.c.vendor(), y.attemptBody); others {
+		if others, all := s.refuseOthers(rq.stuck, y.c.vendor(), y.attemptBody); others {
 			if all {
 				// nothing of its own kept: asked as without every seal,
 				// whoever is asked next, and only the compaction is
@@ -153,7 +153,7 @@ func (y *serveTry) retryShape() tryEnd {
 		if rq.resealed == 1 {
 			rq.resealed = 2
 			if b, ok = withoutSeals(rq.body); ok {
-				refused(rq.stuck, y.c.vendor(), y.attemptBody, b)
+				s.refused(rq.stuck, y.c.vendor(), y.attemptBody, b)
 			}
 		}
 		// a compaction sealed where native compaction is on is never
@@ -161,7 +161,7 @@ func (y *serveTry) retryShape() tryEnd {
 		if !ok && rq.checkpoint == nil && !s.compactsNatively(y.c.p, y.c.model) {
 			rq.resealed = 3
 			if b, ok = withoutRefusedCompaction(rq.body); ok {
-				refused(rq.stuck, y.c.vendor(), y.attemptBody, b)
+				s.refused(rq.stuck, y.c.vendor(), y.attemptBody, b)
 			}
 		}
 		if ok {
@@ -468,7 +468,7 @@ func (y *serveTry) failover() tryEnd {
 				// refused as too long, to ask it last next time
 				// (#3453); a byte cap (413 above) isn't the
 				// conversation too long for the model, and isn't one
-				noteOverflow(rq.stuck, y.c, len(rq.body))
+				s.noteOverflow(rq.stuck, y.c, len(rq.body))
 			}
 			s.trace.update(rq.tr, func(t *Route) { t.Tries[len(t.Tries)-1] = y.try })
 			rq.skipped = append(rq.skipped, y.c.label()+": "+rq.call.Error)

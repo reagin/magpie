@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -180,6 +181,78 @@ type Server struct {
 	// #4166)
 	thoughtMu    sync.Mutex
 	thoughtClean map[string]int
+
+	// overflowLearned remembers, per conversation and the provider's model
+	// that refused it, how large the request was when the model answered it
+	// too long (#3453: a rule sent every request of a conversation to a
+	// member whose bridge refused it as too long; another member answered,
+	// and the next request tried the first all over again — twice within one
+	// turn). An overflow says nothing is wrong with the account — the
+	// request was too long for the model — so nobody rests, and the memory
+	// is the conversation's, not the member's: another conversation, or a
+	// key or account of the model on it, goes to it as before. The next
+	// request of the same conversation, grown or unchanged, is refused the
+	// same way, the fallback each time spending the member's answer and the
+	// agent's wait.
+	overflowLearned struct {
+		sync.Mutex
+		m map[string]map[string]refusedLong // conversation → provider\x00model → what it refused
+	}
+
+	// refusedSeals remembers, per conversation and the key or account that
+	// refused it, what another one sealed: its reasoning, and the sealed copy
+	// output token replay keeps of each message, call and web search (#3887).
+	// Codex hands every earlier turn's items back on each request, so once a
+	// conversation has moved, what was sealed before it moved is left out of
+	// its later requests there up front, rather than refused and asked again
+	// each turn. What the one it moved to sealed itself still goes along, for
+	// its cache and its train of thought, and so does what it sealed before,
+	// when the conversation comes back to it (sealedWho).
+	refusedSeals struct {
+		sync.Mutex
+		m map[string]sealsRefused // scope|conversation|who → what it refused
+	}
+
+	// sealedWho remembers who sealed each sealed item magpie has seen a
+	// conversation carry: the key or account (candidate.vendor) whose reply
+	// it came in. A conversation that moves comes back to an account with
+	// that account's own seals in it beside another's, and only the other's
+	// are what it refuses (@WestLinkin on X: Hermes on three ChatGPT
+	// accounts in turn, its cache read from the opening alone each time a
+	// conversation came back, as everything sealed was left out, the
+	// account's own too). A carried seal is noted as its reply comes
+	// (carryReasoning); a Responses client's, when the next request of the
+	// conversation carries it, by who answered that conversation last
+	// (attributeSeals). One not known is anybody's, so it goes when refused.
+	sealedWho struct {
+		sync.Mutex
+		m map[[sha256.Size]byte]sealing
+	}
+
+	// levelled is what Jev said of each set of intents: whether they are
+	// levels every message is at, and what each is for (jevLevelled). It
+	// holds as long as the intents do.
+	levelled struct {
+		sync.Mutex
+		m map[string]levelling
+	}
+
+	// remoteRefreshes is when another magpie last had each card read again
+	// here: one refreshed by hand is read at most once in remoteRefreshGap,
+	// however often it is asked, so the vendor sees no more than this
+	// computer's own refresh button would make it.
+	remoteRefreshes struct {
+		sync.Mutex
+		at map[string]time.Time
+	}
+
+	// codexResetsAsked are the Codex accounts a reset is being spent on now
+	// (codexReset): a second ask while the first is out is refused, not
+	// spent as well.
+	codexResetsAsked struct {
+		sync.Mutex
+		m map[string]bool
+	}
 }
 
 // New makes a gateway.
@@ -201,6 +274,12 @@ func New() *Server {
 		debug:         os.Getenv("MAGPIE_DEBUG") != "",
 		sightFile:     sightsPath(),
 	}
+	s.overflowLearned.m = map[string]map[string]refusedLong{}
+	s.refusedSeals.m = map[string]sealsRefused{}
+	s.sealedWho.m = map[[sha256.Size]byte]sealing{}
+	s.levelled.m = map[string]levelling{}
+	s.remoteRefreshes.at = map[string]time.Time{}
+	s.codexResetsAsked.m = map[string]bool{}
 	s.loadSights()
 	return s
 }

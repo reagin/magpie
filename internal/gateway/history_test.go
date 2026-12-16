@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/daylog"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -25,8 +26,8 @@ import (
 // turned since the test began.
 func historyNoon(t *testing.T) time.Time {
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.Local)
-	historyClock = func() time.Time { return now }
-	t.Cleanup(func() { historyClock = time.Now })
+	history.Clock = func() time.Time { return now }
+	t.Cleanup(func() { history.Clock = time.Now })
 	return now
 }
 
@@ -36,8 +37,8 @@ func TestHistoryKeepsSessionAndTokenTiers(t *testing.T) {
 	records := routeUsage("relay", "m", "0123456789", ir.Usage{Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40}, "", "")
 	saveRoute(Route{ID: 1, Time: now, Session: "conversation", ParentSession: "parent-conversation", Kind: "thread_title", Usage: records, Done: true})
 	saveRoute(Route{ID: 2, Time: now, Tokens: 1000, Done: true}) // legacy route
-	pruneHistory(HistoryDir(), now.AddDate(0, 0, 1))
-	_, routes, _ := History(now.Format(dayForm))
+	history.Prune(HistoryDir(), now.AddDate(0, 0, 1))
+	_, routes, _ := History(now.Format(daylog.Form))
 	if len(routes) != 2 || routes[0].Session != "conversation" || routes[0].ParentSession != "parent-conversation" || len(routes[0].Usage) != 1 || routes[0].Usage[0] != (RouteUsage{Provider: "relay", ProviderKeyID: "0123456789", Model: "m", Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40}) {
 		t.Fatalf("compressed history lost accounting: %+v", routes)
 	}
@@ -56,34 +57,34 @@ func TestHistoryKeepsDaysAndDropsOld(t *testing.T) {
 	saveRoute(Route{ID: 2, Time: now, Model: "b", Done: true})
 	saveRoute(Route{ID: 3, Time: now.Add(time.Second), Model: "c", Done: true})
 	dir := HistoryDir()
-	old := filepath.Join(dir, now.AddDate(0, 0, -historyDays-2).Format(dayForm)+".jsonl")
+	old := filepath.Join(dir, now.AddDate(0, 0, -historyDays-2).Format(daylog.Form)+".jsonl")
 	os.WriteFile(old, []byte(`{"id":9,"model":"z"}`+"\n"), 0o600)
 
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatal("a day older than the days kept is still there")
 	}
-	if _, err := os.Stat(filepath.Join(dir, yday.Format(dayForm)+".jsonl.gz")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, yday.Format(daylog.Form)+".jsonl.gz")); err != nil {
 		t.Fatal("yesterday isn't gzipped:", err)
 	}
-	days, rs, _ := History(now.Format(dayForm))
+	days, rs, _ := History(now.Format(daylog.Form))
 	if len(days) != 2 || days[0].Requests != 2 || days[1].Requests != 1 || len(rs) != 2 || rs[0].Model != "b" || rs[1].Model != "c" {
 		t.Fatalf("days %+v routes %+v", days, rs)
 	}
-	if _, rs, _ := History(yday.Format(dayForm)); len(rs) != 1 || rs[0].Model != "a" {
+	if _, rs, _ := History(yday.Format(daylog.Form)); len(rs) != 1 || rs[0].Model != "a" {
 		t.Fatalf("yesterday, gzipped: %+v", rs)
 	}
 	// over the bytes kept: the oldest go, today stays
 	big := strings.Repeat("x", historyBytes/3)
 	for i := 3; i <= 5; i++ {
-		os.WriteFile(filepath.Join(dir, now.AddDate(0, 0, -i).Format(dayForm)+".jsonl.gz"), []byte(big), 0o600)
+		os.WriteFile(filepath.Join(dir, now.AddDate(0, 0, -i).Format(daylog.Form)+".jsonl.gz"), []byte(big), 0o600)
 	}
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	var left []string
-	for _, d := range historyFiles(dir) {
-		left = append(left, d.day)
+	for _, d := range daylog.Files(dir) {
+		left = append(left, d.Day)
 	}
-	want := []string{now.AddDate(0, 0, -4).Format(dayForm), now.AddDate(0, 0, -3).Format(dayForm), yday.Format(dayForm), now.Format(dayForm)}
+	want := []string{now.AddDate(0, 0, -4).Format(daylog.Form), now.AddDate(0, 0, -3).Format(daylog.Form), yday.Format(daylog.Form), now.Format(daylog.Form)}
 	if strings.Join(left, ",") != strings.Join(want, ",") {
 		t.Fatalf("kept %v, want %v", left, want)
 	}
@@ -100,21 +101,21 @@ func TestHistoryTodayTakesNoRoomFromPastDays(t *testing.T) {
 	saveRoute(Route{ID: 1, Time: now, Model: "a", Done: true})
 	var want []string
 	for i := 3; i >= 1; i-- {
-		day := now.AddDate(0, 0, -i).Format(dayForm)
+		day := now.AddDate(0, 0, -i).Format(daylog.Form)
 		if err := os.WriteFile(filepath.Join(dir, day+".jsonl.gz"), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		want = append(want, day)
 	}
-	want = append(want, now.Format(dayForm))
+	want = append(want, now.Format(daylog.Form))
 	// today's file past the whole budget (sparse: no bytes written)
-	if err := os.Truncate(filepath.Join(dir, now.Format(dayForm)+".jsonl"), historyBytes+1); err != nil {
+	if err := os.Truncate(filepath.Join(dir, now.Format(daylog.Form)+".jsonl"), historyBytes+1); err != nil {
 		t.Fatal(err)
 	}
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	var left []string
-	for _, d := range historyFiles(dir) {
-		left = append(left, d.day)
+	for _, d := range daylog.Files(dir) {
+		left = append(left, d.Day)
 	}
 	if !slices.Equal(left, want) {
 		t.Fatalf("kept %v, want %v: the days before today dropped for today's size", left, want)
@@ -133,11 +134,11 @@ func TestHistoryKeepsALateRouteWithItsDay(t *testing.T) {
 	y, m, d := now.AddDate(0, 0, -1).Date()
 	yday := time.Date(y, m, d, 23, 59, 0, 0, time.Local)
 	before := yday.AddDate(0, 0, -1)
-	day, dir := yday.Format(dayForm), HistoryDir()
+	day, dir := yday.Format(daylog.Form), HistoryDir()
 	late := filepath.Join(dir, day+".jsonl")
 	kept := func(when string, ids ...int64) {
 		t.Helper()
-		want := []HistoryDay{{day, len(ids)}, {before.Format(dayForm), 1}}
+		want := []HistoryDay{{day, len(ids)}, {before.Format(daylog.Form), 1}}
 		days, rs, _ := History(day)
 		var got []int64
 		for _, r := range rs {
@@ -157,7 +158,7 @@ func TestHistoryKeepsALateRouteWithItsDay(t *testing.T) {
 	}
 	prune := func() {
 		t.Helper()
-		pruneHistory(dir, now)
+		history.Prune(dir, now)
 		if _, err := os.Stat(late); !os.IsNotExist(err) {
 			t.Errorf("the late file is still there: %v", err)
 		}
@@ -224,14 +225,14 @@ func TestHistoryKeepsADayCutShort(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			now := time.Now()
-			day, dir := now.AddDate(0, 0, -1).Format(dayForm), HistoryDir()
+			day, dir := now.AddDate(0, 0, -1).Format(daylog.Form), HistoryDir()
 			path := filepath.Join(dir, day+".jsonl")
 			os.MkdirAll(dir, 0o700)
 			var gz bytes.Buffer
 			c.gz(gzip.NewWriter(&gz))
 			os.WriteFile(path+".gz", gz.Bytes(), 0o600)
 			os.WriteFile(path, []byte(c.file), 0o600)
-			pruneHistory(dir, now)
+			history.Prune(dir, now)
 			days, rs, _ := History(day)
 			var got []int64
 			for _, r := range rs {
@@ -263,15 +264,15 @@ func TestHistoryDropsALeftGzTmp(t *testing.T) {
 	now := time.Now()
 	dir := HistoryDir()
 	os.MkdirAll(dir, 0o700)
-	left := filepath.Join(dir, now.AddDate(0, 0, -2).Format(dayForm)+".jsonl.gz.tmp")
-	young := filepath.Join(dir, now.AddDate(0, 0, -1).Format(dayForm)+".jsonl.gz.tmp")
+	left := filepath.Join(dir, now.AddDate(0, 0, -2).Format(daylog.Form)+".jsonl.gz.tmp")
+	young := filepath.Join(dir, now.AddDate(0, 0, -1).Format(daylog.Form)+".jsonl.gz.tmp")
 	os.WriteFile(left, []byte("\x1f\x8b\x08"), 0o600)
 	os.WriteFile(young, []byte("\x1f\x8b\x08"), 0o600)
 	then := now.Add(-time.Hour - time.Minute)
 	if err := os.Chtimes(left, then, then); err != nil {
 		t.Fatal(err)
 	}
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	if _, err := os.Stat(left); !os.IsNotExist(err) {
 		t.Errorf("the .gz.tmp left over an hour ago is still there: %v", err)
 	}
@@ -286,7 +287,7 @@ func TestHistoryDropsALeftGzTmp(t *testing.T) {
 func TestHistoryLeavesADayItCantRead(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := time.Now()
-	day, dir := now.AddDate(0, 0, -1).Format(dayForm), HistoryDir()
+	day, dir := now.AddDate(0, 0, -1).Format(daylog.Form), HistoryDir()
 	path := filepath.Join(dir, day+".jsonl")
 	os.MkdirAll(dir, 0o700)
 	var gz bytes.Buffer
@@ -301,12 +302,12 @@ func TestHistoryLeavesADayItCantRead(t *testing.T) {
 	if _, err := os.ReadFile(path + ".gz"); err == nil {
 		t.Skip("a file at mode 0 still reads here: root, Windows, or a file system without Unix permissions")
 	}
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("the file is gone with the .gz unread: %v", err)
 	}
 	os.Chmod(path+".gz", 0o600)
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	days, rs, _ := History(day)
 	var got []int64
 	for _, r := range rs {
@@ -326,10 +327,10 @@ func TestHistoryDropsADayWhole(t *testing.T) {
 	now := historyNoon(t)
 	y, m, d := now.AddDate(0, 0, -2).Date()
 	late := time.Date(y, m, d, 23, 59, 0, 0, time.Local)
-	day, dir := late.Format(dayForm), HistoryDir()
+	day, dir := late.Format(daylog.Form), HistoryDir()
 	path := filepath.Join(dir, day+".jsonl")
 	saveRoute(Route{ID: 1, Time: late, Model: "a", Done: true})
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	saveRoute(Route{ID: 2, Time: late.Add(10 * time.Second), Model: "b", Done: true}) // done after the prune
 	if err := os.Chmod(path+".gz", 0); err != nil {
 		t.Fatal(err)
@@ -347,18 +348,18 @@ func TestHistoryDropsADayWhole(t *testing.T) {
 	}
 	// a newer day takes the rest of the size kept: the day's two files are
 	// over it, and either of them alone isn't
-	newer := filepath.Join(dir, now.AddDate(0, 0, -1).Format(dayForm)+".jsonl.gz")
+	newer := filepath.Join(dir, now.AddDate(0, 0, -1).Format(daylog.Form)+".jsonl.gz")
 	if err := os.WriteFile(newer, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Truncate(newer, historyBytes-max(gz.Size(), file.Size())); err != nil {
 		t.Fatal(err)
 	}
-	pruneHistory(dir, now)
+	history.Prune(dir, now)
 	os.Chmod(path+".gz", 0o600)
 	var left []string
-	for _, f := range historyFiles(dir) {
-		left = append(left, filepath.Base(f.path))
+	for _, f := range daylog.Files(dir) {
+		left = append(left, filepath.Base(f.Path))
 	}
 	days, rs, _ := History(day)
 	var got []int64
@@ -426,14 +427,14 @@ func TestHistoryRouteOutsideDayLimit(t *testing.T) {
 		if err := os.MkdirAll(HistoryDir(), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join(HistoryDir(), at.Format(dayForm)+".jsonl")
+		path := filepath.Join(HistoryDir(), at.Format(daylog.Form)+".jsonl")
 		if err := os.WriteFile(path, []byte(data.String()), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if at == yesterday {
-			gzipFile(path)
+			daylog.Gzip(path)
 		}
-		_, rows, cut := History(at.Format(dayForm))
+		_, rows, cut := History(at.Format(daylog.Form))
 		if !cut || len(rows) != historyMax {
 			t.Fatalf("history: %d, cut %v", len(rows), cut)
 		}
@@ -451,21 +452,21 @@ func TestHistoryRouteDayAndNoLock(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	day := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	os.MkdirAll(HistoryDir(), 0o700)
-	path := filepath.Join(HistoryDir(), day.AddDate(0, 0, -1).Format(dayForm)+".jsonl")
+	path := filepath.Join(HistoryDir(), day.AddDate(0, 0, -1).Format(daylog.Form)+".jsonl")
 	os.WriteFile(path, []byte(`{"id":1234,"model":"wrong"}`+"\n"+`{"id":123,"model":"wanted"}`+"\n"), 0o600)
-	gzipFile(path)
+	daylog.Gzip(path)
 	// A lookup must finish even while a history writer holds its mutex.
-	history.mu.Lock()
+	history.Lock()
 	done := make(chan Route, 1)
 	go func() { r, _ := HistoryRoute(123, day); done <- r }()
 	select {
 	case r := <-done:
-		history.mu.Unlock()
+		history.Unlock()
 		if r.ID != 123 || r.Model != "wanted" {
 			t.Fatalf("%+v", r)
 		}
 	case <-time.After(time.Second):
-		history.mu.Unlock()
+		history.Unlock()
 		t.Fatal("lookup waited for history mutex")
 	}
 	if _, ok := HistoryRoute(123, day.AddDate(0, 0, -2)); !ok {
@@ -517,8 +518,8 @@ func TestNoRouteWrittenInATestSandbox(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		// saveRoute holds the lock until its write and prune are done
-		history.mu.Lock()
-		history.mu.Unlock()
+		history.Lock()
+		history.Unlock()
 	})
 }
 
@@ -529,7 +530,7 @@ func TestNoRouteWrittenInATestSandbox(t *testing.T) {
 // again would count fewer.
 func TestHistoryReadsOnlyWhatWasAdded(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	day, dir := time.Now().Format(dayForm), HistoryDir()
+	day, dir := time.Now().Format(daylog.Form), HistoryDir()
 	path := filepath.Join(dir, day+".jsonl")
 	os.MkdirAll(dir, 0o700)
 	at := time.Now().Add(-time.Hour)
@@ -574,7 +575,7 @@ func TestHistoryReadsOnlyWhatWasAdded(t *testing.T) {
 // at a busy day's file: 20k routes, one more since the last look.
 func BenchmarkHistoryLook(b *testing.B) {
 	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
-	day, dir := time.Now().Format(dayForm), HistoryDir()
+	day, dir := time.Now().Format(daylog.Form), HistoryDir()
 	path := filepath.Join(dir, day+".jsonl")
 	os.MkdirAll(dir, 0o700)
 	r := Route{ID: 1, Model: "m", Time: time.Now(), Order: make([]Weighed, 40)}
@@ -612,12 +613,12 @@ func TestHistoryParsesOnlyAGzDaysLatest(t *testing.T) {
 		z.Write(append(b, '\n'))
 	}
 	z.Close()
-	os.WriteFile(filepath.Join(dir, day.Format(dayForm)+".jsonl.gz"), buf.Bytes(), 0o600)
-	history.mu.Lock()
+	os.WriteFile(filepath.Join(dir, day.Format(daylog.Form)+".jsonl.gz"), buf.Bytes(), 0o600)
+	history.Lock()
 	history.counts = nil
 	historyParsed.Store(0)
-	history.mu.Unlock()
-	days, rs, cut := History(day.Format(dayForm))
+	history.Unlock()
+	days, rs, cut := History(day.Format(daylog.Form))
 	if len(days) != 1 || days[0].Requests != n || len(rs) != historyMax || !cut || rs[len(rs)-1].ID != int64(n) || rs[0].ID != int64(n-historyMax+1) {
 		t.Fatalf("days %+v, %d routes, cut %v", days, len(rs), cut)
 	}

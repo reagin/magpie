@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/daylog"
 )
 
 // The live Routing page asks for today's tallies every 15s (#3351), and a
@@ -68,7 +70,7 @@ func TestDayTalliesFoldOnlyWhatWasAdded(t *testing.T) {
 	// half a line, as another magpie writing it leaves it: not counted
 	// until its end is there, and then counted once
 	b, _ := json.Marshal(route(102, "B", 200))
-	path := filepath.Join(HistoryDir(), now.Format(dayForm)+".jsonl")
+	path := filepath.Join(HistoryDir(), now.Format(daylog.Form)+".jsonl")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)

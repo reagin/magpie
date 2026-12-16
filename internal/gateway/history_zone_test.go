@@ -35,8 +35,8 @@ func TestHistoryDaysInTheZoneSet(t *testing.T) {
 	// Los Angeles
 	call := time.Date(2026, 12, 7, 1, 0, 0, 0, time.UTC)
 	now := call.Add(time.Hour)
-	historyClock = func() time.Time { return now }
-	t.Cleanup(func() { historyClock = time.Now })
+	history.Clock = func() time.Time { return now }
+	t.Cleanup(func() { history.Clock = time.Now })
 	route := func(id int64) Route {
 		w := Weighed{ID: "p/a", Provider: "p", Name: "P", Kind: "account", Who: "a", Model: "m"}
 		return Route{ID: id, Time: call, Done: true, Model: "m", Provider: "p", Order: []Weighed{w},
@@ -64,7 +64,7 @@ func TestHistoryDaysInTheZoneSet(t *testing.T) {
 			t.Cleanup(func() { systemZone = old })
 			setZone(c.set)
 			saveRoute(route(1))
-			pruneHistory(HistoryDir(), now)
+			history.Prune(HistoryDir(), now)
 			days, _, _ := History("")
 			if len(days) != 1 || days[0].Day != c.day || days[0].Requests != 1 {
 				t.Fatalf("days %+v, want the request on %s", days, c.day)

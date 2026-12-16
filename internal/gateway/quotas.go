@@ -5,7 +5,6 @@ import (
 	"log"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
@@ -78,15 +77,6 @@ func (s *Server) quotaCards(w http.ResponseWriter, r *http.Request) {
 	writeCards(w, r, scope)
 }
 
-// remoteRefreshes is when another magpie last had each card read again
-// here: one refreshed by hand is read at most once in remoteRefreshGap,
-// however often it is asked, so the vendor sees no more than this
-// computer's own refresh button would make it.
-var remoteRefreshes = struct {
-	sync.Mutex
-	at map[string]time.Time
-}{at: map[string]time.Time{}}
-
 const remoteRefreshGap = 30 * time.Second
 
 // quotaCardsRefresh is a card's refresh pressed on another magpie: the
@@ -118,12 +108,12 @@ func (s *Server) quotaCardsRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := id + "|" + strings.ToLower(user)
-	remoteRefreshes.Lock()
-	due := time.Since(remoteRefreshes.at[key]) >= remoteRefreshGap
+	s.remoteRefreshes.Lock()
+	due := time.Since(s.remoteRefreshes.at[key]) >= remoteRefreshGap
 	if due {
-		remoteRefreshes.at[key] = time.Now()
+		s.remoteRefreshes.at[key] = time.Now()
 	}
-	remoteRefreshes.Unlock()
+	s.remoteRefreshes.Unlock()
 	if due {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		switch {
@@ -138,14 +128,6 @@ func (s *Server) quotaCardsRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	writeCards(w, r, scope)
 }
-
-// codexResetsAsked are the Codex accounts a reset is being spent on now
-// (codexReset): a second ask while the first is out is refused, not
-// spent as well.
-var codexResetsAsked = struct {
-	sync.Mutex
-	m map[string]bool
-}{m: map[string]bool{}}
 
 // codexReset spends one of a Codex account's rate-limit resets, as the
 // Usage page's "Use a reset" does (provider.SpendCodexReset, the same
@@ -181,18 +163,18 @@ func (s *Server) codexReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.ToLower(user)
-	codexResetsAsked.Lock()
-	busy := codexResetsAsked.m[key]
-	codexResetsAsked.m[key] = true
-	codexResetsAsked.Unlock()
+	s.codexResetsAsked.Lock()
+	busy := s.codexResetsAsked.m[key]
+	s.codexResetsAsked.m[key] = true
+	s.codexResetsAsked.Unlock()
 	if busy {
 		writeError(w, provider.Chat, http.StatusConflict, "a reset of "+user+" is being used already; read its card to see what it did")
 		return
 	}
 	defer func() {
-		codexResetsAsked.Lock()
-		delete(codexResetsAsked.m, key)
-		codexResetsAsked.Unlock()
+		s.codexResetsAsked.Lock()
+		delete(s.codexResetsAsked.m, key)
+		s.codexResetsAsked.Unlock()
 	}()
 	log.Printf("Codex reset of %s asked by gateway key %q", user, who.KeyName)
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)

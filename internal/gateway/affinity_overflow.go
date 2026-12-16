@@ -1,26 +1,8 @@
 package gateway
 
 import (
-	"sync"
 	"time"
 )
-
-// overflowLearned remembers, per conversation and the provider's model
-// that refused it, how large the request was when the model answered it
-// too long (#3453: a rule sent every request of a conversation to a
-// member whose bridge refused it as too long; another member answered,
-// and the next request tried the first all over again — twice within one
-// turn). An overflow says nothing is wrong with the account — the
-// request was too long for the model — so nobody rests, and the memory
-// is the conversation's, not the member's: another conversation, or a
-// key or account of the model on it, goes to it as before. The next
-// request of the same conversation, grown or unchanged, is refused the
-// same way, the fallback each time spending the member's answer and the
-// agent's wait.
-var overflowLearned = struct {
-	sync.Mutex
-	m map[string]map[string]refusedLong // conversation → provider\x00model → what it refused
-}{m: map[string]map[string]refusedLong{}}
 
 // refusedLong is a request a conversation's member refused as too long:
 // its own bytes as they came, at the time it was refused. A conversation
@@ -34,18 +16,18 @@ type refusedLong struct {
 
 // noteOverflow remembers that c's model refused this conversation as too
 // long at size bytes.
-func noteOverflow(key string, c candidate, size int) {
+func (s *Server) noteOverflow(key string, c candidate, size int) {
 	now := time.Now()
-	overflowLearned.Lock()
-	defer overflowLearned.Unlock()
-	m := overflowLearned.m[key]
+	s.overflowLearned.Lock()
+	defer s.overflowLearned.Unlock()
+	m := s.overflowLearned.m[key]
 	if m == nil {
 		m = map[string]refusedLong{}
-		overflowLearned.m[key] = m
+		s.overflowLearned.m[key] = m
 	}
 	m[c.p.ID+"\x00"+c.model] = refusedLong{at: now, bytes: size}
-	if len(overflowLearned.m) > 4096 {
-		for k, m := range overflowLearned.m {
+	if len(s.overflowLearned.m) > 4096 {
+		for k, m := range s.overflowLearned.m {
 			old := true
 			for _, r := range m {
 				if now.Sub(r.at) <= stickKeep {
@@ -53,7 +35,7 @@ func noteOverflow(key string, c candidate, size int) {
 				}
 			}
 			if old {
-				delete(overflowLearned.m, k)
+				delete(s.overflowLearned.m, k)
 			}
 		}
 	}
@@ -62,16 +44,16 @@ func noteOverflow(key string, c candidate, size int) {
 // forgetOverflow drops what was remembered of c's model refusing this
 // conversation: it has just answered it, whatever its size — the bridge
 // that refused it a moment ago may take it now.
-func forgetOverflow(key string, c candidate) {
-	overflowLearned.Lock()
-	defer overflowLearned.Unlock()
-	m := overflowLearned.m[key]
+func (s *Server) forgetOverflow(key string, c candidate) {
+	s.overflowLearned.Lock()
+	defer s.overflowLearned.Unlock()
+	m := s.overflowLearned.m[key]
 	if m == nil {
 		return
 	}
 	delete(m, c.p.ID+"\x00"+c.model)
 	if len(m) == 0 {
-		delete(overflowLearned.m, key)
+		delete(s.overflowLearned.m, key)
 	}
 }
 
@@ -84,14 +66,14 @@ func forgetOverflow(key string, c candidate) {
 // answers the memory of its refusal is dropped. A request smaller than
 // what was refused — the agent has compacted the conversation — leaves
 // the member where it was.
-func behindOverflow(key string, cs []candidate, pl planned, size int) ([]candidate, planned) {
+func (s *Server) behindOverflow(key string, cs []candidate, pl planned, size int) ([]candidate, planned) {
 	if len(cs) < 2 || len(pl.order) != len(cs) {
 		return cs, pl
 	}
 	// the conversation's map is read under the lock: another request of
 	// the same conversation may be noting or forgetting in it at once
-	overflowLearned.Lock()
-	noted := overflowLearned.m[key]
+	s.overflowLearned.Lock()
+	noted := s.overflowLearned.m[key]
 	var behind, ready []candidate
 	var behindW, readyW []Weighed
 	for i, c := range cs {
@@ -101,7 +83,7 @@ func behindOverflow(key string, cs []candidate, pl planned, size int) ([]candida
 		}
 		ready, readyW = append(ready, c), append(readyW, pl.order[i])
 	}
-	overflowLearned.Unlock()
+	s.overflowLearned.Unlock()
 	if len(behind) == 0 || len(ready) == 0 {
 		return cs, pl
 	}

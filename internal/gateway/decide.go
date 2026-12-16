@@ -23,7 +23,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
@@ -415,14 +414,6 @@ func intentNamed(intents []string, name string) string {
 	return ""
 }
 
-// levelled is what Jev said of each set of intents: whether they are
-// levels every message is at, and what each is for (jevLevelled). It
-// holds as long as the intents do.
-var levelled = struct {
-	sync.Mutex
-	m map[string]levelling
-}{m: map[string]levelling{}}
-
 type levelling struct {
 	levels bool
 	work   map[string]string // levelsOf; nil when Jev didn't rate them
@@ -434,9 +425,9 @@ type levelling struct {
 // of them.
 func (s *Server) jevLevelled(ctx context.Context, p provider.Provider, model string, intents []string) (levelling, error) {
 	key := model + "\x00" + strings.ToLower(strings.Join(intents, "\x00"))
-	levelled.Lock()
-	l, ok := levelled.m[key]
-	levelled.Unlock()
+	s.levelled.Lock()
+	l, ok := s.levelled.m[key]
+	s.levelled.Unlock()
 	if ok {
 		return l, nil
 	}
@@ -482,9 +473,9 @@ func (s *Server) jevLevelled(ctx context.Context, p provider.Provider, model str
 		}
 		l.work = levelsOf(intents, scores)
 	}
-	levelled.Lock()
-	levelled.m[key] = l
-	levelled.Unlock()
+	s.levelled.Lock()
+	s.levelled.m[key] = l
+	s.levelled.Unlock()
 	return l, nil
 }
 

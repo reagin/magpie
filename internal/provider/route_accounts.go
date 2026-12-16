@@ -7,7 +7,7 @@ import (
 
 // Which of a provider's accounts or keys a model goes to. The gateway's
 // routing (gateway/fallback_keys.go, perKeyEvery) and magpie's own test of a
-// model (test.go) both take them from here, so a test asks the account
+// model (test_keys.go) both take them from here, so a test asks the account
 // or key a real request would: a pool whose accounts list different
 // models tested every one of them with its first account, and a model
 // only another account serves failed a test the gateway answered (#4992,

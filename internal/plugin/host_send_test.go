@@ -438,7 +438,7 @@ func benchRequest(body []byte) FetchRequest {
 // BenchmarkFetchBodyProd is the production path: Fetch builds its params with
 // the body as a []byte and sends them. The pipe write, head dispatch and
 // cancellation cleanup are part of every iteration. The paired comparison
-// with the older encoding is this same benchmark run twice, overlaying host.go
+// with the older encoding is this same benchmark run twice, overlaying host_fetch.go
 // with the old Fetch body representation — there is no mirrored copy of it here
 // to drift from the production path.
 func BenchmarkFetchBodyProd(b *testing.B) {

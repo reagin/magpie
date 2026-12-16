@@ -56,7 +56,7 @@ func regionSetup(t *testing.T, region string, picks []string) (at *atomic.Value,
 	old := listPluginAgain
 	listPluginAgain = func(ctx context.Context, p Provider) error {
 		reads.Add(1)
-		// as Refetch reads a plugin's list (models.go)
+		// as Refetch reads a plugin's list (models_fetch.go)
 		before := plugin.Cached()
 		plugin.UseCached(regionCo(at.Load().(string)))
 		dropGonePluginPicks(before, plugin.Cached())

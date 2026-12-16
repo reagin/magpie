@@ -112,9 +112,10 @@ function queueLine(line) {
 }
 
 // wireLineMax is the longest line magpie reads from this process, its
-// newline included (maxWireLine in host.go, told at init as lineMax). A
-// longer one is read as a child that never ends a line: magpie kills this
-// process, and every plugin's provider goes down with it (#5699).
+// newline included (maxWireLine in host_call.go, told at init as
+// lineMax). A longer one is read as a child that never ends a line:
+// magpie kills this process, and every plugin's provider goes down with
+// it (#5699).
 let wireLineMax = 32 << 20
 
 // lineFor is msg's line, or, when that would be longer than wireLineMax,
@@ -399,8 +400,9 @@ let listWait = 20 * 1000
 // watchHeavy says once when this host holds more than heavy.mb MiB, a
 // full collection run first so garbage not yet collected doesn't count:
 // magpie then starts a new host for the calls to come and stops this one
-// once its own are answered (host.go's heavyBound and recycle). It checks
-// every heavy.everyMillis, from heavy.afterMillis after the host started.
+// once its own are answered (host_restart.go's heavyBound and recycle).
+// It checks every heavy.everyMillis, from heavy.afterMillis after the
+// host started.
 function watchHeavy(heavy) {
   const mb = Number(heavy?.mb)
   if (!(mb > 0)) return
@@ -3561,7 +3563,7 @@ function renewal(provider, key) {
   pending++ // the host doesn't leave in the middle of it
   r = renew(provider, key, a).finally(() => {
     renewing.delete(key)
-    // nor does magpie stop it in the middle of one (host.go's stop)
+    // nor does magpie stop it in the middle of one (host_restart.go's stop)
     tellRenewing()
     done()
   })
@@ -4546,7 +4548,7 @@ const done = () => {
 
 const gatewayInflight = new Map() // RPC id -> AbortController
 // A sign-in's steps are given up on by magpie as a gateway request is
-// (host.go's cancellable): the user cancelled it, or it timed out. Its
+// (host_call.go's cancellable): the user cancelled it, or it timed out. Its
 // answer is then nobody's, and it counts as done at once, whether the
 // plugin's wait ends or not (#5016).
 const signInSteps = new Set(["authorize", "callback", "apiKey", "importFiles"])

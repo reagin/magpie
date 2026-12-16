@@ -253,7 +253,7 @@ func TestCursor(t *testing.T) {
 		want = "cd '/work/cur' && " + want
 	} else {
 		// the same prefix every other resume here gets on Windows
-		// (sessions.go's resumeCommand), as TestCarryPiToOmp expects
+		// (resume.go's resumeCommand), as TestCarryPiToOmp expects
 		want = "Set-Location -LiteralPath '/work/cur'; " + want
 	}
 	if s.Resume != want {

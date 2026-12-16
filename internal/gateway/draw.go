@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
@@ -633,11 +634,11 @@ func keyLacksModel(code int, err error) bool {
 // rate limited, it is the 429 it would have been; out of credit, the 402;
 // anything else the 502 it was, which asks no other account.
 func saidStatus(msg string) int {
-	b := wordsOf([]byte(msg))
+	b := failwords.Of([]byte(msg))
 	switch {
-	case usedUpWords.Match(b), quotaCodes.Match(b), rateWords.Match(b):
+	case failwords.UsedUp.Match(b), failwords.QuotaCodes.Match(b), failwords.Rate.Match(b):
 		return http.StatusTooManyRequests
-	case creditWords.Match(b):
+	case failwords.Credit.Match(b):
 		return http.StatusPaymentRequired
 	}
 	return http.StatusBadGateway

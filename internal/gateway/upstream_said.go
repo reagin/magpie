@@ -10,14 +10,9 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// magpieSays begins the line of an error told to the agent that is
-// magpie's own, after the vendor's: what magpie read of the error and
-// what to do, kept apart from the vendor's words so a user can copy
-// those as they were said, to the vendor (@gptchan404 on X).
-const magpieSays = "\nmagpie: "
 
 // upstreamTold is a vendor's error as the agent is told it: on its first
 // line the provider's name, the vendor's own words as it said them and
@@ -65,7 +60,7 @@ func upstreamTold(name string, status int, header http.Header, b []byte, msg str
 	if rest == "" || rest == words {
 		return line
 	}
-	return line + magpieSays + rest
+	return line + replyread.MagpieSays + rest
 }
 
 // providerError is the provider's error message, with its name added only
@@ -161,7 +156,7 @@ func refusalTold(p provider.Provider, model string, status int, reqID, why strin
 	if named := upstreamNamed(status, code, reqID, words); named != "" {
 		line += " (" + named + ")"
 	}
-	return line + magpieSays + refusedError(p, model, "safety filter: "+code) + advice
+	return line + replyread.MagpieSays + refusedError(p, model, "safety filter: "+code) + advice
 }
 
 // pluginWords is the vendor's part of a plugin's error message: what comes

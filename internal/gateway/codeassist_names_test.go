@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/wire"
 )
 
@@ -44,7 +45,7 @@ func TestCodeAssistToolNamesGoogleTakes(t *testing.T) {
 // A reply that answered nothing is asked again in place, so the request
 // is asked again once, not as often as an outage (fwxkogaia on X).
 func TestEmptyReplyAskedAgainOnce(t *testing.T) {
-	body := []byte(`{"error":{"message":"antigravity: ` + emptyReply + `"}}`)
+	body := []byte(`{"error":{"message":"antigravity: ` + replyread.Empty + `"}}`)
 	if _, ok := passing(502, nil, body, 0); !ok {
 		t.Error("an empty reply is asked again once")
 	}

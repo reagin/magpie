@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -74,7 +75,7 @@ func copilotAccount(p provider.Provider) bool {
 // learnedImageCap is the cap res's body b names for a request over it, as
 // p's vendor words it, 0 for none.
 func learnedImageCap(p provider.Provider, b []byte) int {
-	words := string(wordsOf(b))
+	words := string(failwords.Of(b))
 	for _, r := range imageCapWords {
 		if r.copilot && !copilotAccount(p) {
 			continue

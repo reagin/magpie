@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -25,7 +26,7 @@ func withoutUnreadable(body, msg []byte) ([]byte, bool) {
 		// (passthrough_refused.go)
 		return withoutPassthrough(body, f)
 	}
-	if codex.AgentMessageRefused.Match(wordsOf(msg)) {
+	if codex.AgentMessageRefused.Match(failwords.Of(msg)) {
 		// the ChatGPT backend doesn't run MultiAgentV2 for this model and
 		// turns its agent_message items away: each plain one is asked again
 		// as the user's turn (codex.WithoutAgentMessages)

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/stepsignals"
@@ -110,7 +111,7 @@ func priorCall(c *ir.Part) string {
 	if what == "" {
 		return name
 	}
-	return name + " " + mcpserver.OneLine(cutMiddle(what, priorCallCap*3/4, priorCallCap/4))
+	return name + " " + mcpserver.OneLine(classify.CutMiddle(what, priorCallCap*3/4, priorCallCap/4))
 }
 
 // priorResult is how a call went: failed, with its text's head and end,
@@ -130,7 +131,7 @@ func priorResult(c *ir.Part, r *ir.Part) string {
 	}
 	said := mcpserver.OneLine(text)
 	if said != "" {
-		said = mcpserver.OneLine(cutMiddle(said, priorResultCap*2/3, priorResultCap/3))
+		said = mcpserver.OneLine(classify.CutMiddle(said, priorResultCap*2/3, priorResultCap/3))
 	}
 	switch {
 	case failed && said != "":

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/workbuddy"
 )
@@ -94,7 +95,7 @@ func TestContentRefusalStillAsksTheAccount(t *testing.T) {
 		n++
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		io.WriteString(w, `{"error":{"code":400,"message":"`+highRiskRefusal+`","status":"INVALID_ARGUMENT"}}`)
+		io.WriteString(w, `{"error":{"code":400,"message":"`+replyread.HighRiskRefusal+`","status":"INVALID_ARGUMENT"}}`)
 	})
 	for want := 1; want <= 3; want++ {
 		if code, out := agyTurn(s); code < 400 || n != want {

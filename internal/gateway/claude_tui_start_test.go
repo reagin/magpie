@@ -11,6 +11,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudetui"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -179,8 +180,8 @@ exit 1`)
 // Claude Code's cold-resume dialog saying "Resuming it will use about 6%
 // of your 5-hour usage limit.") is not an account out of quota: a 400
 // tuiRefusal stays non-retryable, a start failure stays 502 instead of
-// becoming 429 in bridgeFailed/streamStatus, and failure() classifies it
-// as failOther rather than resting the route as failQuota.
+// becoming 429 in bridgeFailed/replyread.StreamStatus, and failure()
+// classifies it as failOther rather than resting the route as failQuota.
 func TestClaudeTUIErrNotMisclassifiedAsQuota(t *testing.T) {
 	screen := "Resume this conversation? This conversation has been inactive for 12m and is 314.7k tokens long. " +
 		"Resuming it will use about 6% of your 5-hour usage limit. ❯ 1. Resume 2. Start a new conversation"
@@ -210,7 +211,7 @@ exit 1`)
 		if code, _ := bridgeFailed("Claude Code", msg, 0); code != 502 {
 			t.Fatalf("bridgeFailed = %d, want 502", code)
 		}
-		if code := streamStatus(msg); code != 502 {
+		if code := replyread.StreamStatus(msg); code != 502 {
 			t.Fatalf("streamStatus = %d, want 502", code)
 		}
 		for _, status := range []int{200, 400, 429, 502} {

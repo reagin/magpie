@@ -15,6 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/bridge/claudetui"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -259,7 +260,7 @@ func assertSilentTurnStreamError(t *testing.T, body, why string) {
 	}
 	for frame := range strings.SplitSeq(body, "\n\n") {
 		kind, _, msg := streamEvent([]byte(frame))
-		if kind == eventError && strings.Contains(msg, why) && strings.Contains(msg, "you can retry") {
+		if kind == replyread.EventError && strings.Contains(msg, why) && strings.Contains(msg, "you can retry") {
 			return
 		}
 	}

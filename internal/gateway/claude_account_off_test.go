@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -201,7 +202,7 @@ func TestClaudeAccountOffScoped(t *testing.T) {
 		{claude, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"Third-party apps now draw from your extra usage, not your plan limits."}}`, false},
 		{claude, 400, `{"type":"error","error":{"type":"invalid_request_error","message":"Claude Code is unable to respond to this request, which appears to violate our Usage Policy"}}`, false},
 	} {
-		if got := claudeAccountOff(c.p, c.status, []byte(c.body)); got != c.want {
+		if got := failwords.ClaudeAccountOff(c.p, c.status, []byte(c.body)); got != c.want {
 			t.Errorf("%s %d %.80s: %v, want %v", c.p.ID, c.status, c.body, got, c.want)
 		}
 		if got := failureOf(candidate{p: c.p}, c.status, []byte(c.body)) == failRestricted; got != c.want {

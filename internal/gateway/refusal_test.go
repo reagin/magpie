@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -389,34 +390,34 @@ func TestStreamEventRefusals(t *testing.T) {
 		ev   string
 		kind int
 	}{
-		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`, eventLead},
-		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"x","input":{}}}`, eventContent},
-		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`, eventThinking},
-		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}`, eventLead},
-		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hm"}}`, eventThinking},
-		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}}`, eventContent},
-		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}`, eventRefusal},
-		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, eventEmptyEnd},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}`, eventRefusal},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"content_filter"}]}`, eventContent},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, eventEmptyEnd},
-		{`data: {"type":"response.output_item.added","item":{"type":"reasoning","summary":[]}}`, eventThinking},
-		{`data: {"type":"response.reasoning_summary_text.delta","delta":"**Plan**"}`, eventThinking},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"reasoning_content":"hm"}}]}`, eventThinking},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"reasoning_content":"hm"},"finish_reason":"content_filter"}]}`, eventRefusal},
-		{`data: {"candidates":[{"content":{"parts":[{"text":"hm","thought":true}]}}]}`, eventThinking},
-		{`data: {"type":"response.output_item.added","item":{"type":"function_call","name":"x"}}`, eventContent},
-		{`data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"hi"}]}}`, eventContent},
-		{`data: {"type":"response.output_text.delta","delta":""}`, eventLead},
-		{`data: {"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}`, eventThinking},
-		{`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}}`, eventRefusal},
-		{`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}`, eventContent},
-		{`data: {"type":"response.completed","response":{"status":"completed"}}`, eventEmptyEnd},
-		{`data: {"type":"error","error":{"code":"content_filter","message":"filtered"}}`, eventRefusalError},
-		{`data: {"candidates":[{"content":{"parts":[]},"finishReason":"SAFETY"}]}`, eventRefusal},
-		{`data: {"candidates":[{"content":{"parts":[{"text":"hi"}]},"finishReason":"SAFETY"}]}`, eventContent},
-		{`data: {"candidates":[{"content":{"parts":[{"text":"hi"}]}}]}`, eventContent},
-		{`data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}`, eventRefusal},
+		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`, replyread.EventLead},
+		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"x","input":{}}}`, replyread.EventContent},
+		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`, replyread.EventThinking},
+		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}`, replyread.EventLead},
+		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hm"}}`, replyread.EventThinking},
+		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}}`, replyread.EventContent},
+		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}`, replyread.EventRefusal},
+		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, replyread.EventEmptyEnd},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}`, replyread.EventRefusal},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"content_filter"}]}`, replyread.EventContent},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, replyread.EventEmptyEnd},
+		{`data: {"type":"response.output_item.added","item":{"type":"reasoning","summary":[]}}`, replyread.EventThinking},
+		{`data: {"type":"response.reasoning_summary_text.delta","delta":"**Plan**"}`, replyread.EventThinking},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"reasoning_content":"hm"}}]}`, replyread.EventThinking},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"reasoning_content":"hm"},"finish_reason":"content_filter"}]}`, replyread.EventRefusal},
+		{`data: {"candidates":[{"content":{"parts":[{"text":"hm","thought":true}]}}]}`, replyread.EventThinking},
+		{`data: {"type":"response.output_item.added","item":{"type":"function_call","name":"x"}}`, replyread.EventContent},
+		{`data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"hi"}]}}`, replyread.EventContent},
+		{`data: {"type":"response.output_text.delta","delta":""}`, replyread.EventLead},
+		{`data: {"type":"response.reasoning_summary_part.added","part":{"type":"summary_text","text":""}}`, replyread.EventThinking},
+		{`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"}}}`, replyread.EventRefusal},
+		{`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}`, replyread.EventContent},
+		{`data: {"type":"response.completed","response":{"status":"completed"}}`, replyread.EventEmptyEnd},
+		{`data: {"type":"error","error":{"code":"content_filter","message":"filtered"}}`, replyread.EventRefusalError},
+		{`data: {"candidates":[{"content":{"parts":[]},"finishReason":"SAFETY"}]}`, replyread.EventRefusal},
+		{`data: {"candidates":[{"content":{"parts":[{"text":"hi"}]},"finishReason":"SAFETY"}]}`, replyread.EventContent},
+		{`data: {"candidates":[{"content":{"parts":[{"text":"hi"}]}}]}`, replyread.EventContent},
+		{`data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}`, replyread.EventRefusal},
 	} {
 		if k, _, _ := streamEvent([]byte(x.ev)); k != x.kind {
 			t.Errorf("streamEvent(%s) = %d, want %d", x.ev, k, x.kind)

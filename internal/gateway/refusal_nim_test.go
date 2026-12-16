@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -72,7 +73,7 @@ func TestNIMContentSafetyScreeningIsAPolicyRefusal(t *testing.T) {
 		{"answer quoting it", `{"choices":[{"message":{"role":"assistant","content":"input rejected by content safety screening"}}]}`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			note, ok := policyRefusal([]byte(c.body))
+			note, ok := replyread.PolicyRefusal([]byte(c.body))
 			if ok != c.refused {
 				t.Fatalf("policyRefusal = %v (%q), want %v", ok, note, c.refused)
 			}

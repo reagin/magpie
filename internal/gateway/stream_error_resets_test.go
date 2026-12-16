@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -67,7 +69,8 @@ func TestStreamErrorSaysItsReset(t *testing.T) {
 
 // The error event magpie writes in the client's own shape says that time
 // too: a stream held before its reply began is failed, and rested, from
-// that event (holdWriter.scan, resetsAt), whatever the upstream's shape.
+// that event (holdWriter.scan, failwords.ResetsAt), whatever the
+// upstream's shape.
 func TestStreamErrorWrittenSaysItsReset(t *testing.T) {
 	at := time.Now().Add(20 * 24 * time.Hour).Truncate(time.Second)
 	for _, proto := range []provider.Protocol{provider.Chat, provider.Anthropic, provider.Responses} {
@@ -81,7 +84,7 @@ func TestStreamErrorWrittenSaysItsReset(t *testing.T) {
 			if end < 0 {
 				break
 			}
-			if kind, _, msg := streamEvent(out[:end]); kind == eventError {
+			if kind, _, msg := streamEvent(out[:end]); kind == replyread.EventError {
 				said = []byte(msg)
 			}
 			out = out[end:]
@@ -89,7 +92,7 @@ func TestStreamErrorWrittenSaysItsReset(t *testing.T) {
 		if said == nil {
 			t.Fatalf("%s: no error event in %s", proto, rec.Body.String())
 		}
-		if d := resetsAt(said, time.Now()); d < time.Until(at)-time.Minute || d > time.Until(at)+time.Minute {
+		if d := failwords.ResetsAt(said, time.Now()); d < time.Until(at)-time.Minute || d > time.Until(at)+time.Minute {
 			t.Errorf("%s: the error written resets in %v, want %v: %s", proto, d, time.Until(at), said)
 		}
 	}

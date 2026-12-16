@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -45,12 +47,12 @@ func (h *holdWriter) refusalAfter(b []byte) {
 		ev := buf[gone : gone+end]
 		gone += end
 		if mayRefuse(ev) {
-			if kind, status, msg := streamEvent(ev); kind == eventRefusal || kind == eventRefusalError {
+			if kind, status, msg := streamEvent(ev); kind == replyread.EventRefusal || kind == replyread.EventRefusalError {
 				h.refusedAfter = true
 				// an error event mid-reply is a stream's accident, kept as
 				// it came (#733); the finish code is the vendor's word that
 				// the turn it had begun was never answered (#5075)
-				if kind == eventRefusal && h.handsOff() {
+				if kind == replyread.EventRefusal && h.handsOff() {
 					// what of this write went by before the code — the
 					// reply's last words — goes out with the rest; the
 					// code, and what came with it, does not
@@ -168,9 +170,9 @@ func (h *holdWriter) settle() {
 		// 400 bio_policy, which Codex was handed with the next account
 		// never asked (#248)
 		if msg := h.header.Get(refusedHeader); msg != "" {
-			h.failure, h.failMsg, h.refused = refusedStatus, msg, true
-		} else if msg, ok := policyRefusal(h.held.Bytes()); ok {
-			h.failure, h.failMsg, h.refused = refusedStatus, msg, true
+			h.failure, h.failMsg, h.refused = replyread.RefusedStatus, msg, true
+		} else if msg, ok := replyread.PolicyRefusal(h.held.Bytes()); ok {
+			h.failure, h.failMsg, h.refused = replyread.RefusedStatus, msg, true
 		}
 		return
 	}
@@ -183,15 +185,15 @@ func (h *holdWriter) settle() {
 	if !h.whole {
 		return
 	}
-	msg, refused, empty := readWhole(h.held.Bytes())
+	msg, refused, empty := replyread.Whole(h.held.Bytes())
 	if refused {
-		h.failure, h.failMsg, h.refused = refusedStatus, msg, true
+		h.failure, h.failMsg, h.refused = replyread.RefusedStatus, msg, true
 		return
 	}
 	if empty && h.emptyFails && h.status < 400 {
-		// a reply given whole that said nothing at all (emptyEnded), read
+		// a reply given whole that said nothing at all (replyread.EmptyEnded), read
 		// in the same parse as for a refusal
-		h.failure, h.failMsg = http.StatusBadGateway, emptyEnded
+		h.failure, h.failMsg = http.StatusBadGateway, replyread.EmptyEnded
 		return
 	}
 	if h.status < 400 {
@@ -216,15 +218,15 @@ func (h *holdWriter) settle() {
 // vendor refusing the request: its error status, a 200 carrying such an
 // error, or a stream's error event naming it, before any of it went to
 // the agent or once it was handed over. The refusal goes to the group's
-// next member, as policyRefusal's do (#248), and its account doesn't
-// rest: Winnie7572 on X had a group end at its first member's bare 451,
-// tries=1, while five members stood ready.
+// next member, as replyread.PolicyRefusal's do (#248), and its account
+// doesn't rest: Winnie7572 on X had a group end at its first member's
+// bare 451, tries=1, while five members stood ready.
 func (h *holdWriter) settleLegal() {
 	if h.passing || h.refused || h.code() != http.StatusUnavailableForLegalReasons {
 		return
 	}
 	if body := h.errBody(); legalRefused(h.code(), body) {
-		h.failure, h.failMsg, h.refused = refusedStatus, legalNote(body), true
+		h.failure, h.failMsg, h.refused = replyread.RefusedStatus, legalNote(body), true
 	}
 }
 
@@ -233,7 +235,7 @@ func (h *holdWriter) failed() bool {
 	if h.refused {
 		return !h.passing
 	}
-	return !h.passing && h.code() >= 400 && (retryable(h.code(), h.errBody()) || h.modelState || wbModelState(h.p, h.code(), h.errBody()))
+	return !h.passing && h.code() >= 400 && (retryable(h.code(), h.errBody()) || h.modelState || failwords.WorkBuddyModelState(h.p, h.code(), h.errBody()))
 }
 
 // mayAskAgain tells whether a failure now is still held, for the request

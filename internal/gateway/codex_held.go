@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -47,7 +48,7 @@ func noteCodexHold(who string, status int, header http.Header, body []byte, onCr
 	}
 	now := time.Now()
 	d := retryAfter(header, now)
-	d = max(d, min(resetsNoted(header, now), longestQuota), min(resetsAt(body, now), longestQuota))
+	d = max(d, min(resetsNoted(header, now), longestQuota), min(failwords.ResetsAt(body, now), longestQuota))
 	if onCredits && why == failQuota {
 		d = min(d, fallbackCooldown)
 	}
@@ -161,7 +162,7 @@ func (s *Server) writeCodexHeld(w http.ResponseWriter, r *http.Request, h codex.
 	case failQuota, failCredit:
 		what = "out of its allowance"
 	}
-	said := provider.APIError(h.Body, http.StatusText(h.Status)) + " (" + what + ": not asked again before " + heldClock(h.Until, time.Now()) + ")"
+	said := provider.APIError(h.Body, http.StatusText(h.Status)) + " (" + what + ": not asked again before " + failwords.HeldClock(h.Until, time.Now()) + ")"
 	if h.Why == "overloaded" {
 		writeError(w, provider.Responses, h.Status, said)
 	} else {

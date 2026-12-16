@@ -1,4 +1,4 @@
-package gateway
+package replyread
 
 import (
 	"bytes"
@@ -12,17 +12,17 @@ import (
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
-// refusedStatus is what a refusal with nothing said is answered as: a
+// RefusedStatus is what a refusal with nothing said is answered as: a
 // request the agent is told not to send again as it is, rather than a
 // reply that looks whole but empty, which Codex asks for again and again,
 // each time paying for the prompt (#248).
-const refusedStatus = http.StatusBadRequest
+const RefusedStatus = http.StatusBadRequest
 
-// filterReasons are how a vendor says its safety filter stopped the reply:
+// FilterReasons are how a vendor says its safety filter stopped the reply:
 // Anthropic's stop_reason, OpenAI's finish_reason and incomplete reason,
 // an OpenAI or Azure error's code, Factory's error code, and Gemini's
 // finishReason and blockReason.
-var filterReasons = map[string]string{
+var FilterReasons = map[string]string{
 	"refusal":                  "refusal",
 	"content_filter":           "content_filter",
 	"content-filter":           "content_filter",
@@ -54,13 +54,13 @@ var filterReasons = map[string]string{
 	"IMAGE_SAFETY":           "safety",
 }
 
-// finishFailed is what a 200 stream the vendor ends with finish_reason
+// FinishFailed is what a 200 stream the vendor ends with finish_reason
 // "error" (#2471) says of itself, in the failure the hold keeps: the turn
 // failed, as the word says, and the group's next member answers it, while
 // taken for content it reached the agent and the try stood as a success.
-const finishFailed = `the reply ended with finish_reason "error"`
+const FinishFailed = `the reply ended with finish_reason "error"`
 
-// emptyCompleted is what a 200 Responses stream the vendor ends with a
+// EmptyCompleted is what a 200 Responses stream the vendor ends with a
 // response.completed that named its output empty and its usage zero
 // (#2471, MurmuredVelpro) says of itself, in the failure the hold keeps:
 // the turn was answered with nothing, as a translated reply that said
@@ -70,32 +70,32 @@ const finishFailed = `the reply ended with finish_reason "error"`
 // One that counted a token stays a reply, as Claude's own empty end_turn
 // does; one that names neither field is taken as it came, a relay's
 // completed carrying neither — the fields said are what is read.
-const emptyCompleted = `the reply completed with nothing in it and counted no tokens`
+const EmptyCompleted = `the reply completed with nothing in it and counted no tokens`
 
-// outputEmpty tells whether a Responses reply named its output as carrying
+// OutputEmpty tells whether a Responses reply named its output as carrying
 // nothing: an empty list, or null — the field said, not left out.
-func outputEmpty(raw json.RawMessage) bool {
+func OutputEmpty(raw json.RawMessage) bool {
 	raw = bytes.TrimSpace(raw)
 	return string(raw) == "null" || string(raw) == "[]"
 }
 
-// refusedNote is what a refusal is noted as: the vendor's own reason.
-func refusedNote(reason string) string {
+// RefusedNote is what a refusal is noted as: the vendor's own reason.
+func RefusedNote(reason string) string {
 	return "safety filter: " + reason
 }
 
-// refusedDetail is a refusal's note with what Anthropic's classifier said
+// RefusedDetail is a refusal's note with what Anthropic's classifier said
 // of it in stop_details, when it said anything (#1768: which of cyber,
 // bio, frontier_llm… it was, for a user to tell one refusal from
 // another): its category as given, unknown ones too, and its
 // explanation, the vendor's own words, kept to a line. None is made up
 // when it gave none.
-func refusedDetail(reason string, details json.RawMessage) string {
+func RefusedDetail(reason string, details json.RawMessage) string {
 	var d struct {
 		Category    *string `json:"category"`
 		Explanation *string `json:"explanation"`
 	}
-	note := refusedNote(reason)
+	note := RefusedNote(reason)
 	if len(details) == 0 || json.Unmarshal(details, &d) != nil {
 		return note
 	}
@@ -203,15 +203,15 @@ func codedRefusal(code, msg string) (string, bool) {
 // of its own. Its code is the submatch.
 var magpieRefusedLine = lazyre.New(`(?:^|\n)magpie: [^\n]* refused this request \(safety filter: ([^)\s]+)\) via `)
 
-// policyRefusal tells whether an error — an error object, a body holding
+// PolicyRefusal tells whether an error — an error object, a body holding
 // one, or a stream's error event — is the vendor's safety filter refusing
 // the request: Azure's content_filter, OpenAI's content_policy_violation,
 // bio_policy and invalid_prompt flagged as against its usage policy. It is
 // not the request at fault, as another 400 is: another account or model
 // may answer it (#248).
-func policyRefusal(raw []byte) (string, bool) {
+func PolicyRefusal(raw []byte) (string, bool) {
 	if said, ok := nimScreened(raw); ok {
-		return refusedNote("content_safety") + " — " + said, true
+		return RefusedNote("content_safety") + " — " + said, true
 	}
 	var e struct {
 		Code    any    `json:"code"`
@@ -246,16 +246,16 @@ func policyRefusal(raw []byte) (string, bool) {
 			if len(msg) > 1000 {
 				msg = msg[:1000] + "…"
 			}
-			return refusedNote(reason) + " — " + msg, true
+			return RefusedNote(reason) + " — " + msg, true
 		}
-		return refusedNote(reason), true
+		return RefusedNote(reason), true
 	}
-	switch r, ok := filterReasons[c]; {
+	switch r, ok := FilterReasons[c]; {
 	case ok:
 		return note(r)
 	case policyCode.MatchString(c), sensitiveCode.MatchString(c):
 		return note(c)
-	case strings.TrimSpace(msg) == highRiskRefusal:
+	case strings.TrimSpace(msg) == HighRiskRefusal:
 		return note("high risk")
 	}
 	if reason, ok := codedRefusal(coded, msg); ok {
@@ -266,7 +266,7 @@ func policyRefusal(raw []byte) (string, bool) {
 		// at): its member's filter refused, which is about the content,
 		// not this account, as every refusal is (Winnie7572 on X: the
 		// group ended at it). Its member's words go on, without its line.
-		msg, _, _ = strings.Cut(msg, magpieSays)
+		msg, _, _ = strings.Cut(msg, MagpieSays)
 		return note(m[1])
 	}
 	return "", false
@@ -306,36 +306,36 @@ func nimScreened(raw []byte) (string, bool) {
 	return "", false
 }
 
-// highRiskRefusal is an error's whole message that is a refusal with no
+// HighRiskRefusal is an error's whole message that is a refusal with no
 // code beside it (#2400, Jichao: what the agent showed, the vendor not
 // known). It says the request was turned away, not the account, so it goes
 // to the next candidate as other refusals do and rests nobody. Only an
 // error's own message is matched, and only whole: an answer quoting it is
 // an answer.
-const highRiskRefusal = "The request was rejected because it was considered high risk"
+const HighRiskRefusal = "The request was rejected because it was considered high risk"
 
-// filterRefused is a stream's error event (its data) as an Event carries
+// FilterRefused is a stream's error event (its data) as an Event carries
 // it when it is the vendor's safety filter refusing the request: its code
-// (refusedCode), status refusedStatus, and an error of the request's own
+// (refusedCode), status RefusedStatus, and an error of the request's own
 // (Said) with that code. A client answered whole is then told it as a 400
-// refusal, which the hold reads as one (policyRefusal) and asks the next
+// refusal, which the hold reads as one (PolicyRefusal) and asks the next
 // account, resting nobody; without the status it was answered 502
 // api_error, asked again on every account, and each one rested (#3274: a
 // Codex account's response.failed cyber_policy, its error with no type).
-// A code policyRefusal doesn't know as a refusal goes as content_filter,
+// A code PolicyRefusal doesn't know as a refusal goes as content_filter,
 // for the hold to know it still. Not a refusal, it is "", 0 and nil.
-func filterRefused(data string) (string, int, json.RawMessage) {
+func FilterRefused(data string) (string, int, json.RawMessage) {
 	code := refusedCode(data)
 	if code == "" {
 		return "", 0, nil
 	}
 	said := code
 	c, _ := json.Marshal(map[string]string{"code": code})
-	if _, ok := policyRefusal(c); !ok {
+	if _, ok := PolicyRefusal(c); !ok {
 		said = "content_filter"
 	}
 	b, _ := json.Marshal(map[string]any{"error": map[string]string{"type": "invalid_request_error", "code": said}})
-	return code, refusedStatus, b
+	return code, RefusedStatus, b
 }
 
 // refusedCode is the code of a stream's error event (its data) when it is
@@ -357,7 +357,7 @@ func refusedCode(data string) string {
 		if len(raw) == 0 || string(raw) == "null" {
 			continue
 		}
-		if _, ok := policyRefusal(raw); ok {
+		if _, ok := PolicyRefusal(raw); ok {
 			if c := errorCode(raw); c != "" && c != "error" {
 				return c
 			}
@@ -367,11 +367,11 @@ func refusedCode(data string) string {
 	return ""
 }
 
-// refusedReply tells whether a whole reply, not streamed, is the vendor's
+// Refused tells whether a whole reply, not streamed, is the vendor's
 // safety filter refusing with nothing said: Anthropic's stop_reason
 // "refusal", Chat's finish_reason "content_filter", Responses' incomplete
 // for content_filter, Gemini's SAFETY — with no text or call in it.
-func refusedReply(b []byte) (string, bool) {
-	msg, refused, _ := readWhole(b)
+func Refused(b []byte) (string, bool) {
+	msg, refused, _ := Whole(b)
 	return msg, refused
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -249,7 +250,7 @@ func heldReasons(ws []Weighed, now time.Time) ([]string, time.Time) {
 			s = fmt.Sprintf("%s (%s) is held, as %s and its provider is set to check usage near the cap", w.Name, w.shown(), w.Unread)
 		}
 		if w.CapBack != nil {
-			s += ", until " + heldClock(*w.CapBack, now)
+			s += ", until " + failwords.HeldClock(*w.CapBack, now)
 			if soonest.IsZero() || w.CapBack.Before(soonest) {
 				soonest = *w.CapBack
 			}

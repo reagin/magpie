@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -65,7 +66,7 @@ func zcodeTrialBlocked(c candidate, status int, body []byte) bool {
 	if status < 400 || c.p.PluginProvider() != "zcode" || !strings.HasSuffix(strings.ToLower(c.model), "-trial") {
 		return false
 	}
-	return provider.EdgeBlocked(wordsOf(body)) && !restrictedSaid(status, wordsOf(body))
+	return provider.EdgeBlocked(failwords.Of(body)) && !failwords.RestrictedSaid(status, failwords.Of(body))
 }
 
 // zcodeTrialRestricted says c, a ZCode plugin account asked for one of its

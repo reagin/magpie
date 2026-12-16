@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/picture"
@@ -471,7 +472,7 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 			r.MaxTokens, req, filledOutput = 0, &r, false
 			continue
 		}
-		if to == provider.Responses && badRequest(res.StatusCode) && idlessReasoningRefusal.Match(wordsOf(b)) &&
+		if to == provider.Responses && badRequest(res.StatusCode) && idlessReasoningRefusal.Match(failwords.Of(b)) &&
 			s.fits(p.ID, idlessReasoningRefused(model), to) && !bytes.Equal(withoutIDlessReasoning(body), body) {
 			// a reasoning item without an id turned away (a DeepSeek
 			// channel's 422, idless_reasoning.go): asked again without

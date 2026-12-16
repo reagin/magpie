@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -41,7 +42,7 @@ func TestFactoryPolicyRejectedIsARefusal(t *testing.T) {
 		`{"error":{"type":"permission_error","message":"Model not allowed by your organization's model policy"}}`:    false,
 		`{"error":{"type":"permission_error","code":"org_policy_denied","message":"Model not allowed by your org"}}`: false,
 	} {
-		note, got := policyRefusal([]byte(body))
+		note, got := replyread.PolicyRefusal([]byte(body))
 		if got != want {
 			t.Errorf("%s: refusal %v, want %v", body, got, want)
 		}

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -43,11 +45,11 @@ func TestStreamOverflowNotRateLimit(t *testing.T) {
 		{`event: error` + "\n" + `data: {"type":"error","error":{"message":"The usage limit has been reached","type":"usage_limit_reached"}}`, 429},
 	} {
 		kind, status, msg := streamEvent([]byte(c.ev + "\n\n"))
-		if kind != eventError || status != c.want {
+		if kind != replyread.EventError || status != c.want {
 			t.Errorf("%s: kind %d status %d (want %d) %q", c.ev, kind, status, c.want, msg)
 		}
 	}
-	if quotaSaid(overflowError) || !quotaSaid("You exceeded your current quota, please check your plan and billing details.") {
+	if failwords.QuotaSaid(overflowError) || !failwords.QuotaSaid("You exceeded your current quota, please check your plan and billing details.") {
 		t.Error("quotaSaid")
 	}
 }

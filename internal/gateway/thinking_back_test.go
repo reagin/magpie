@@ -7,6 +7,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -43,7 +44,7 @@ const codexMidLoop = `{"model":"%s","stream":false,"reasoning":{"effort":"high"}
 func TestThinkingBackRefusalRead(t *testing.T) {
 	for _, s := range []string{deepseekThinkingBackLive, deepseekReasoningBackLive, qisishiqiError,
 		`{"error":{"message":"The reasoning_content in the thinking mode must be passed back to the API."}}`} {
-		if !thinkingBackRefusal.Match(wordsOf([]byte(s))) {
+		if !thinkingBackRefusal.Match(failwords.Of([]byte(s))) {
 			t.Errorf("not read as asking for thinking back: %s", s)
 		}
 	}

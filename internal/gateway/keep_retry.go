@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/failwords"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 )
 
 // keepRetry passes on, with a vendor's error, what it said about when to
@@ -22,7 +25,7 @@ func keepRetry(dst, src http.Header, body []byte) {
 		}
 	}
 	now := time.Now()
-	if d := resetsAt(body, now); d > 0 {
+	if d := failwords.ResetsAt(body, now); d > 0 {
 		// the error the agent gets says it in words, not resets_at: the
 		// time goes on beside it, for restAfter to rest it that long
 		dst.Set(resetsHeader, strconv.FormatInt(now.Add(d).Unix(), 10))
@@ -45,7 +48,7 @@ func keepRetry(dst, src http.Header, body []byte) {
 		// (noteMember), so it is noted beside it, for restAfter
 		dst.Set(answeredThereHeader, who)
 	}
-	if note, ok := policyRefusal(body); ok {
+	if note, ok := replyread.PolicyRefusal(body); ok {
 		// the error the agent gets keeps the vendor's words but not its
 		// code (bio_policy): that it was the safety filter goes on beside
 		// it, for settle to try the next account (#248)

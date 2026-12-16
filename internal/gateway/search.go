@@ -16,6 +16,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -1223,7 +1224,7 @@ func searcherSpent(p provider.Provider, model string) error {
 	}
 	when := ""
 	if !back.IsZero() {
-		when = " until " + heldClock(back, time.Now())
+		when = " until " + failwords.HeldClock(back, time.Now())
 	}
 	return cantServe{fmt.Errorf("%s/%s: out of its allowance%s, not asked", p.ID, model, when)}
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/antigravity"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -591,7 +592,7 @@ func TestAntigravityQuotaRestsUntilItsReset(t *testing.T) {
 		{`{"error":{"code":429,"message":"You have exhausted your capacity on this model. Your quota will reset after ","status":"RESOURCE_EXHAUSTED"}}`, 0},
 		{turnedAway, 0},
 	} {
-		if got := resetsAfter([]byte(c.body)); got != c.want {
+		if got := failwords.ResetsAfter([]byte(c.body)); got != c.want {
 			t.Errorf("%s: %v, want %v", c.body, got, c.want)
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -359,22 +360,22 @@ func TestStreamEventUnknownOnlyFrames(t *testing.T) {
 		ev   string
 		kind int
 	}{
-		{`data: {"type":"keepalive"}`, eventLead},
-		{`event: response.rate_limits.updated` + "\n" + `data: {"type":"response.rate_limits.updated"}`, eventLead},
-		{`data: {"type":"response.output_item.added","item":{"type":"compaction_summary"}}`, eventLead},
-		{`data: {"x":1}`, eventLead},
-		{`data: {}`, eventLead},
-		{`data: {"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws"}}`, eventContent},
-		{`data: {"type":"response.output_item.added","item":{"type":"mcp_list_tools"}}`, eventContent},
-		{`data: {"type":"response.web_search_call.searching","item_id":"ws"}`, eventContent},
-		{`data: {"type":"response.function_call_arguments.delta","delta":"{"}`, eventContent},
-		{`data: {"type":"response.custom_tool_call_input.delta","delta":"x"}`, eventContent},
-		{`data: {"type":"response.output_text.annotation.added"}`, eventContent},
-		{`data: {"type":"response.refusal.delta","delta":"no"}`, eventContent},
-		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"s","name":"web_search"}}`, eventContent},
-		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"container_upload"}}`, eventLead},
-		{`event: message_stop` + "\n" + `data: {"type":"message_stop"}`, eventContent},
-		{`data: [DONE]`, eventContent},
+		{`data: {"type":"keepalive"}`, replyread.EventLead},
+		{`event: response.rate_limits.updated` + "\n" + `data: {"type":"response.rate_limits.updated"}`, replyread.EventLead},
+		{`data: {"type":"response.output_item.added","item":{"type":"compaction_summary"}}`, replyread.EventLead},
+		{`data: {"x":1}`, replyread.EventLead},
+		{`data: {}`, replyread.EventLead},
+		{`data: {"type":"response.output_item.added","item":{"type":"web_search_call","id":"ws"}}`, replyread.EventContent},
+		{`data: {"type":"response.output_item.added","item":{"type":"mcp_list_tools"}}`, replyread.EventContent},
+		{`data: {"type":"response.web_search_call.searching","item_id":"ws"}`, replyread.EventContent},
+		{`data: {"type":"response.function_call_arguments.delta","delta":"{"}`, replyread.EventContent},
+		{`data: {"type":"response.custom_tool_call_input.delta","delta":"x"}`, replyread.EventContent},
+		{`data: {"type":"response.output_text.annotation.added"}`, replyread.EventContent},
+		{`data: {"type":"response.refusal.delta","delta":"no"}`, replyread.EventContent},
+		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"s","name":"web_search"}}`, replyread.EventContent},
+		{`event: content_block_start` + "\n" + `data: {"type":"content_block_start","index":0,"content_block":{"type":"container_upload"}}`, replyread.EventLead},
+		{`event: message_stop` + "\n" + `data: {"type":"message_stop"}`, replyread.EventContent},
+		{`data: [DONE]`, replyread.EventContent},
 	} {
 		if k, _, _ := streamEvent([]byte(x.ev)); k != x.kind {
 			t.Errorf("streamEvent(%s) = %d, want %d", x.ev, k, x.kind)

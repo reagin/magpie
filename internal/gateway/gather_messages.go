@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -98,7 +99,7 @@ func gatherMessages(rd io.Reader) ([]byte, int, error) {
 	if failure != nil {
 		status := eventStatus(string(failure))
 		if status == 0 {
-			status = streamStatus(provider.APIError(failure, string(failure)))
+			status = replyread.StreamStatus(provider.APIError(failure, string(failure)))
 		}
 		return failure, status, nil
 	}

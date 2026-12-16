@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
@@ -48,7 +49,7 @@ func saysLength(status int, body []byte) bool {
 		return false
 	}
 	said := imagegen.VendorMessage(body)
-	return lengthWords.MatchString(said) && !partWords.MatchString(said) && !paceWords.MatchString(said)
+	return lengthWords.MatchString(said) && !partWords.MatchString(said) && !failwords.Pace.MatchString(said)
 }
 
 // Copilot's bare "invalid request body" also describes invalid images and
@@ -114,7 +115,7 @@ func tooLongUnsaidOf(p provider.Provider, model string, tokens func() int, held,
 	}
 	raw := body
 	// the words are matched decoded, too (#1669)
-	body = wordsOf(body)
+	body = failwords.Of(body)
 	if transportFailed(raw) || transportFailed(body) {
 		return "", false
 	}
@@ -123,8 +124,8 @@ func tooLongUnsaidOf(p provider.Provider, model string, tokens func() int, held,
 	if !unsaid && !length && !bare {
 		return "", false
 	}
-	if overflowed(status, body) || failure(status, body) != failOther || quotaWords.Match(body) ||
-		unservedWords.Match(body) || refusedWords.Match(body) || provider.EdgeBlocked(body) || regionRefused(status, body) || zdrRefused(status, body) {
+	if overflowed(status, body) || failure(status, body) != failOther || failwords.Quota.Match(body) ||
+		failwords.Unserved.Match(body) || refusedWords.Match(body) || provider.EdgeBlocked(body) || regionRefused(status, body) || zdrRefused(status, body) {
 		return "", false
 	}
 	window := windowOf(p, model)
@@ -152,7 +153,7 @@ func tooLongUnsaidOf(p provider.Provider, model string, tokens func() int, held,
 		said = said[:200] + "…"
 	}
 	// the vendor's words, unless they'd read as a limit of another kind
-	if full := fmt.Sprintf("%s (%s answered %d: %s)", msg, p.Name, status, said); said != "" && tooLong(400, full) {
+	if full := fmt.Sprintf("%s (%s answered %d: %s)", msg, p.Name, status, said); said != "" && failwords.TooLong(400, full) {
 		return full, true
 	}
 	return fmt.Sprintf("%s (%s answered %d)", msg, p.Name, status), true

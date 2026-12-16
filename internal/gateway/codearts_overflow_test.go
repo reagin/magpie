@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 )
 
 // codeArtsTooLong is the codearts plugin's answer to a prompt past the
@@ -29,7 +30,7 @@ func TestCodeArtsPromptLengthIsAnOverflow(t *testing.T) {
 		"CodeArts: input token limit is 1048576 (InferHub.ModelArts.81001.400)",
 		`{"error":{"message":"input token limit is 1048576 (InferHub.ModelArts.81001.400)","type":"upstream_error","code":"InferHub.ModelArts.81001.400"}}`,
 	} {
-		if !tooLong(400, msg) || !overflowed(400, []byte(msg)) {
+		if !failwords.TooLong(400, msg) || !overflowed(400, []byte(msg)) {
 			t.Errorf("%q isn't taken for a conversation too long", msg)
 		}
 		if retryable(400, []byte(msg)) {
@@ -47,7 +48,7 @@ func TestCodeArtsPromptLengthIsAnOverflow(t *testing.T) {
 		"max_tokens: the prompt length 2000 must less than the maximum input length 1000 minus max_tokens",
 		"your daily input token limit is 1000000, reached for today",
 	} {
-		if tooLong(400, msg) {
+		if failwords.TooLong(400, msg) {
 			t.Errorf("%q taken for a conversation too long", msg)
 		}
 	}

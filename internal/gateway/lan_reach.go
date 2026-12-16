@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -254,7 +255,7 @@ func noteReach(p provider.Provider, ok bool) {
 // leaves behind, which says nothing of it. It isn't rested for it nor
 // its failure counted; the verdict passes it over while it holds.
 func lanUnreached(c candidate, status int, body []byte) bool {
-	if status != 502 || proxyDown.Match(body) || !connFailed.Match(body) || reachAddr(c.p) == "" {
+	if status != 502 || failwords.ProxyDown.Match(body) || !connFailed.Match(body) || reachAddr(c.p) == "" {
 		return false
 	}
 	noteReach(c.p, false)

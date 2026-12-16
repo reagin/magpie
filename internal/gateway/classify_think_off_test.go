@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
@@ -113,7 +114,7 @@ func thinkVendor(t *testing.T, p provider.Provider, model string, levels []strin
 // message is, and fails unless it answers the first.
 func classifyOnce(t *testing.T, s *Server, model string) {
 	t.Helper()
-	v, err := s.askClassifier(model, []string{"refactoring", "tests"}, before{}, false, "rename this package")
+	v, err := s.askClassifier(model, []string{"refactoring", "tests"}, classify.Before{}, false, "rename this package")
 	if err != nil || v.Intent != "refactoring" {
 		t.Fatalf("%s: %+v %v", model, v, err)
 	}

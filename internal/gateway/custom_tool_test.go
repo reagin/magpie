@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -243,7 +244,7 @@ func TestCustomToolRefusalWordings(t *testing.T) {
 		`Failed to deserialize the JSON body into the target type: tools[6].type: unknown variant ` + "`custom`" + `, expected one of ` + "`function`" + `, ` + "`shell`" + `, ` + "`tool_search`" + ``,
 	}
 	for _, b := range known {
-		if !customToolRefusal.Match(wordsOf([]byte(b))) {
+		if !customToolRefusal.Match(failwords.Of([]byte(b))) {
 			t.Errorf("not known: %s", b)
 		}
 		if !shapeRefused(400, []byte(b)) {

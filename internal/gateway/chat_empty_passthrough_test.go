@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -106,14 +107,14 @@ func TestChatPassthroughVoidStreamFailsOver(t *testing.T) {
 	threeGroup(t, a, b, c)
 	s := New()
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
-	if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, "cvoid") || strings.Contains(body, emptyReply) {
+	if code != 200 || !strings.Contains(body, "from b") || strings.Contains(body, "cvoid") || strings.Contains(body, replyread.Empty) {
 		t.Fatalf("%d %q", code, body)
 	}
 	if b.n != 1 || c.n != 0 {
 		t.Fatalf("a asked %d, b asked %d, c asked %d", a.n, b.n, c.n)
 	}
 	r := s.trace.routes[len(s.trace.routes)-1]
-	if f := r.Tries[0]; f.Fail != failOther || f.Rest != nil || !strings.Contains(f.Error, emptyReply) {
+	if f := r.Tries[0]; f.Fail != failOther || f.Rest != nil || !strings.Contains(f.Error, replyread.Empty) {
 		t.Fatalf("tries: %+v", r.Tries)
 	}
 	for _, x := range r.Tries {

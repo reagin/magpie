@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,7 +46,7 @@ func TestContextWindowFullIsAnOverflow(t *testing.T) {
 	}
 	// in a stream, as an error event: an overflow's 400, not a vendor's
 	// passing 502 that rests the account and is asked again
-	if got := streamStatus(said); got != 400 {
+	if got := replyread.StreamStatus(said); got != 400 {
 		t.Errorf("a stream's %q stands for %d", said, got)
 	}
 	if lateRests(said) {

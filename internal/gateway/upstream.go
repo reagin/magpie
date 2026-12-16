@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -198,7 +199,7 @@ func carriedError(data string) (ev ir.Event, ok bool) {
 	if t != "error" && t != "response.failed" && !fastjson.Carries(v.Error) && !fastjson.Carries(r.Error) {
 		return ir.Event{}, false
 	}
-	code, status, said := filterRefused(data)
+	code, status, said := replyread.FilterRefused(data)
 	if status == 0 {
 		// the status the error names for itself (#4855), else the one
 		// its code and words stand for (#9421)
@@ -212,29 +213,30 @@ func carriedError(data string) (ev ir.Event, ok bool) {
 // for, as the hold reads the same event relayed untranslated (eventOf):
 // the status it names for itself (namedEventStatus), else the one its
 // code, type and words stand for (streamStatus). A decoder keeps only the
-// error's message, so a translated reply was read by its message alone:
-// a Responses stream's server_is_overloaded, its message not saying
+// error's message, so a translated reply was read by its message alone: a
+// Responses stream's server_is_overloaded, its message not saying
 // overloaded, failed as a 502 and was rested as any failure, where the
 // same stream relayed to a Responses client was a 529 (#9421). 0 when the
-// event is no error, a refusal (the decoder's filterRefused reads those),
-// or an error of no status of its own (eventOf's 502).
+// event is no error, a refusal (the decoder's replyread.FilterRefused
+// reads those), or an error of no status of its own (eventOf's 502).
 func eventStatus(data string) int {
 	if s := namedEventStatus(data); s != 0 {
 		return s
 	}
 	kind, status, _ := eventOf("", []byte(data))
-	if kind != eventError || status == http.StatusBadGateway {
+	if kind != replyread.EventError || status == http.StatusBadGateway {
 		return 0
 	}
 	return status
 }
 
-// streamErrorCode is the vendor's own code for an upstream's error event (its
-// data), a string: its response's error's, its error's, or a Responses
-// error event's own. "" when it names none, or when the event is a
-// refusal (refused, filterRefused's code), whose code is the Event's own.
-// A client is told it as the vendor said it (#9421): a Responses client's
-// response.failed said server_error for every upstream error.
+// streamErrorCode is the vendor's own code for an upstream's error event
+// (its data), a string: its response's error's, its error's, or a
+// Responses error event's own. "" when it names none, or when the event
+// is a refusal (refused, replyread.FilterRefused's code), whose code is
+// the Event's own. A client is told it as the vendor said it (#9421): a
+// Responses client's response.failed said server_error for every upstream
+// error.
 func streamErrorCode(data, refused string) string {
 	if refused != "" {
 		return ""

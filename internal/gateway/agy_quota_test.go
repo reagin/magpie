@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -102,7 +103,7 @@ func TestAgyQuotaNoticeResetIsRead(t *testing.T) {
 		{"Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 4h.", 4 * time.Hour},
 		{"Individual quota reached. Please upgrade your subscription to increase your limits.", 0},
 	} {
-		if got := resetsAfter([]byte(c.body)); got != c.want {
+		if got := failwords.ResetsAfter([]byte(c.body)); got != c.want {
 			t.Errorf("%s: %v, want %v", c.body, got, c.want)
 		}
 	}
@@ -209,7 +210,7 @@ const agyThirdPartyReset = 3*time.Hour + 22*time.Minute + 19*time.Second
 // The model rests until the reset the notice says, not quotaRest's quarter
 // of an hour, and the account's Gemini model isn't rested with it.
 func TestAgyThirdPartyQuotaRestsTheModelUntilItsReset(t *testing.T) {
-	if got := resetsAfter([]byte(agyThirdPartyNotice)); got != agyThirdPartyReset {
+	if got := failwords.ResetsAfter([]byte(agyThirdPartyNotice)); got != agyThirdPartyReset {
 		t.Fatalf("the notice's reset reads %v, want %v", got, agyThirdPartyReset)
 	}
 	for _, said := range []string{

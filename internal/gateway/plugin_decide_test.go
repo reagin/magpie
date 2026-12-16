@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -100,7 +101,7 @@ func TestPluginServesSystemOne(t *testing.T) {
 		t.Fatalf("a group of decision models: %v", err)
 	}
 	for _, m := range []string{"fake-clef", "fake-judge", "jev-9"} {
-		if v, err := s.askClassifier(pid+"/"+m, []string{"feature", "bug"}, before{}, false, "fix this"); err != nil || v.Intent != "bug" {
+		if v, err := s.askClassifier(pid+"/"+m, []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil || v.Intent != "bug" {
 			t.Fatalf("classify with %s: %+v %v", m, v, err)
 		}
 	}

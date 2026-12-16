@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
@@ -297,15 +298,15 @@ func stepOf(proto provider.Protocol, held []byte) (string, bool) {
 		switch p.Kind {
 		case "text":
 			if t := strings.TrimSpace(p.Text); t != "" {
-				b.WriteString(cutMiddle(t, stepMost/2, stepMost/2))
+				b.WriteString(classify.CutMiddle(t, stepMost/2, stepMost/2))
 				b.WriteString("\n")
 			}
 		case "tool_use":
-			fmt.Fprintf(&b, "[calls %s: %s]\n", cmp.Or(p.Name, "a tool"), cutMiddle(strings.TrimSpace(p.Text), stepCallMost/2, stepCallMost/2))
+			fmt.Fprintf(&b, "[calls %s: %s]\n", cmp.Or(p.Name, "a tool"), classify.CutMiddle(strings.TrimSpace(p.Text), stepCallMost/2, stepCallMost/2))
 		}
 	}
 	step := strings.TrimSpace(b.String())
-	return cutMiddle(step, stepMost/2, stepMost/2), step != ""
+	return classify.CutMiddle(step, stepMost/2, stepMost/2), step != ""
 }
 
 // stallAsk is what the reviewer is asked of a turn's next step after the

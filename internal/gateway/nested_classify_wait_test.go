@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"github.com/yetone/magpie/internal/access"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +8,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -140,11 +142,11 @@ func TestDecisionKeyCutShortIsNotRested(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	_, err := s.askClassifierIn(50*time.Millisecond, access.Identity{}, "jw/jev-latest", []string{"feature", "bug"}, before{}, false, "fix this")
+	_, err := s.askClassifierIn(50*time.Millisecond, access.Identity{}, "jw/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this")
 	if err == nil || !strings.Contains(err.Error(), "left of the request's classifier wait") {
 		t.Fatalf("cut short: %v", err)
 	}
-	if _, err := s.askClassifier("jw/jev-latest", []string{"feature", "bug"}, before{}, false, "fix this"); err == nil {
+	if _, err := s.askClassifier("jw/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err == nil {
 		t.Fatal("a decision model that never answers answered")
 	}
 	mu.Lock()

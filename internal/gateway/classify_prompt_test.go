@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -55,20 +56,20 @@ func TestClassifyPromptNamesNoKindOfAssistant(t *testing.T) {
 	var asked struct {
 		Messages []struct{ Role, Content string } `json:"messages"`
 	}
-	if err := json.Unmarshal(classifyBody("m", "", []string{"x", "y"}, before{}, "hi"), &asked); err != nil {
+	if err := json.Unmarshal(classify.Body("m", "", []string{"x", "y"}, classify.Before{}, "hi"), &asked); err != nil {
 		t.Fatal(err)
 	}
 	sys := asked.Messages[0].Content
-	if sys != classifyPrompt || !strings.Contains(sys, "Answer with the number only") {
+	if sys != classify.Prompt || !strings.Contains(sys, "Answer with the number only") {
 		t.Fatalf("system %q", sys)
 	}
-	for _, s := range []string{classifyPrompt, effortPrompt, intentAsk(before{}), effortAsk(before{})} {
+	for _, s := range []string{classify.Prompt, classify.EffortPrompt, intentAsk(classify.Before{}), effortAsk(classify.Before{})} {
 		if strings.Contains(strings.ToLower(s), "coding") {
 			t.Errorf("names coding: %q", s)
 		}
 	}
 	// blank instructions are none
-	if got := classifySystem(" \n "); got != classifyPrompt {
+	if got := classify.System(" \n "); got != classify.Prompt {
 		t.Fatalf("blank: %q", got)
 	}
 }
@@ -82,7 +83,7 @@ func TestGroupClassifyPromptAsksJev(t *testing.T) {
 			Instructions string `json:"instructions"`
 		} `json:"questions"`
 	}
-	b := jevBody("jev-latest", []string{"english", "chinese"}, map[string]string{"english": "a", "chinese": "b"}, before{Prompt: own}, false, "你好")
+	b := jevBody("jev-latest", []string{"english", "chinese"}, map[string]string{"english": "a", "chinese": "b"}, classify.Before{Prompt: own}, false, "你好")
 	if err := json.Unmarshal(b, &body); err != nil {
 		t.Fatal(err)
 	}
@@ -99,9 +100,9 @@ func TestGroupClassifyPromptAsksJev(t *testing.T) {
 // change, asks again rather than taking an answer given under others.
 func TestClassifyKeyCoversThePrompt(t *testing.T) {
 	n := 0
-	ask := func(_ access.Identity, _ string, intents []string, prev before, _ bool, _ string) (verdict, error) {
+	ask := func(_ access.Identity, _ string, intents []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
-		return verdict{Intent: intents[0], Said: "1"}, nil
+		return classify.Verdict{Intent: intents[0], Said: "1"}, nil
 	}
 	intents := []string{"a story to write", "code to fix"}
 	for i, c := range []struct {
@@ -115,7 +116,7 @@ func TestClassifyKeyCoversThePrompt(t *testing.T) {
 		{"The user writes fiction.", 2, true},
 		{"The user writes code.", 3, false},
 	} {
-		_, cached, err := classify(ask, access.Identity{}, t.Name(), intents, before{Prompt: c.prompt}, false, "continue the scene")
+		_, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), intents, classify.Before{Prompt: c.prompt}, false, "continue the scene")
 		if err != nil || cached != c.cached || n != c.asks {
 			t.Fatalf("%d (%q): cached %v, %d asks, %v; want cached %v, %d asks", i, c.prompt, cached, n, err, c.cached, c.asks)
 		}

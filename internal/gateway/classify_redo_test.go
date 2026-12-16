@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -14,18 +15,18 @@ import (
 // magpie's own instructions and a reply came before.
 func TestClassifierToldACorrectionIsHard(t *testing.T) {
 	ladder := []string{provider.IntentHard, provider.IntentEasy}
-	reply := before{User: "make the build pass", Reply: "Done, the build passes now."}
+	reply := classify.Before{User: "make the build pass", Reply: "Done, the build passes now."}
 	const chatSays = "is of kind 1, even when it is short"
-	chat := func(intents []string, prev before) string {
+	chat := func(intents []string, prev classify.Before) string {
 		var req struct {
 			Messages []struct{ Content string } `json:"messages"`
 		}
-		if err := json.Unmarshal(classifyBody("m", "", intents, prev, "还是不行"), &req); err != nil || len(req.Messages) != 2 {
+		if err := json.Unmarshal(classify.Body("m", "", intents, prev, "还是不行"), &req); err != nil || len(req.Messages) != 2 {
 			t.Fatalf("%v", err)
 		}
 		return req.Messages[1].Content
 	}
-	jev := func(intents []string, prev before) (string, string) {
+	jev := func(intents []string, prev classify.Before) (string, string) {
 		var got struct {
 			Questions map[string]struct {
 				Instructions string `json:"instructions"`
@@ -57,11 +58,11 @@ func TestClassifierToldACorrectionIsHard(t *testing.T) {
 
 	for name, c := range map[string]struct {
 		intents []string
-		prev    before
+		prev    classify.Before
 	}{
-		"no reply before":       {ladder, before{User: "make the build pass"}},
-		"nothing before":        {ladder, before{}},
-		"the group's own words": {ladder, before{User: reply.User, Reply: reply.Reply, Prompt: "Sort by language."}},
+		"no reply before":       {ladder, classify.Before{User: "make the build pass"}},
+		"nothing before":        {ladder, classify.Before{}},
+		"the group's own words": {ladder, classify.Before{User: reply.User, Reply: reply.Reply, Prompt: "Sort by language."}},
 		"a user's own intents":  {[]string{"coding", "a question"}, reply},
 		"the hard one alone":    {[]string{provider.IntentHard, "a question"}, reply},
 	} {
@@ -77,8 +78,8 @@ func TestClassifierToldACorrectionIsHard(t *testing.T) {
 // The words added name neither magpie nor any vendor: they go to the
 // classifier's vendor.
 func TestCorrectionAskNamesNoOne(t *testing.T) {
-	reply := before{User: "u", Reply: "r"}
-	b := strings.ToLower(string(classifyBody("m", "", []string{provider.IntentHard, provider.IntentEasy}, reply, "x")) +
+	reply := classify.Before{User: "u", Reply: "r"}
+	b := strings.ToLower(string(classify.Body("m", "", []string{provider.IntentHard, provider.IntentEasy}, reply, "x")) +
 		string(jevBody("jev", []string{provider.IntentHard, provider.IntentEasy}, nil, reply, false, "x")))
 	for _, w := range []string{"magpie", "claude", "openai", "codex", "anthropic"} {
 		if strings.Contains(b, w) {

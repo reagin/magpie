@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -138,10 +139,10 @@ func TestResetsWritten(t *testing.T) {
 		{"zh (UTC+8) cut after them", wbTao[:strings.Index(wbTao, " 重置")], at("2026-11-06 12:00:00"), 0},
 		{"en (UTC+8)", strings.Replace(wbEn, "UTC+8,", "(UTC+8),", 1), at("2026-10-11 10:00:00"), 2*time.Hour + 37*time.Minute + 53*time.Second},
 	} {
-		if got := resetsWritten([]byte(c.body), c.now); got != c.want {
+		if got := failwords.ResetsWritten([]byte(c.body), c.now); got != c.want {
 			t.Errorf("%s: %v, want %v (%q)", c.name, got, c.want, c.body)
 		}
-		if got := resetsAt([]byte(c.body), c.now); got != c.want {
+		if got := failwords.ResetsAt([]byte(c.body), c.now); got != c.want {
 			t.Errorf("%s: resetsAt %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -404,10 +405,10 @@ func TestRateLimitedModelListedUnderAccount(t *testing.T) {
 	const said = `{"type":"rate_limit_error","message":"WorkBuddy: 您的使用量已超出频率限制，将在 2026-11-03 23:57:19 UTC+8 重置，您也可以切换其他模型继续使用。"}`
 	cst := time.FixedZone("", 8*3600)
 	now := time.Date(2026, 11, 3, 21, 0, 0, 0, cst)
-	if got, want := resetsAt([]byte(said), now), 2*time.Hour+57*time.Minute+19*time.Second; got != want {
+	if got, want := failwords.ResetsAt([]byte(said), now), 2*time.Hour+57*time.Minute+19*time.Second; got != want {
 		t.Fatalf("resets in %v, want %v", got, want)
 	}
-	if got := now.Add(resetsAt([]byte(said), now)).UTC(); !got.Equal(time.Date(2026, 11, 3, 15, 57, 19, 0, time.UTC)) {
+	if got := now.Add(failwords.ResetsAt([]byte(said), now)).UTC(); !got.Equal(time.Date(2026, 11, 3, 15, 57, 19, 0, time.UTC)) {
 		t.Fatalf("resets at %v", got)
 	}
 	if f := failure(429, []byte(said)); f != failQuota {

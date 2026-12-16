@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -17,7 +18,7 @@ func TestBlankTextDoesNotHideStreamRefusal(t *testing.T) {
 		`{"candidates":[{"content":{"parts":[{"text":" "}]},"finishReason":"SAFETY"}]}`,
 	} {
 		kind, _, msg := eventOf("", []byte(frame))
-		if kind != eventRefusal {
+		if kind != replyread.EventRefusal {
 			t.Errorf("eventOf(%s) classified the refusal as %d (%q)", frame, kind, msg)
 		}
 	}
@@ -55,7 +56,7 @@ func TestSenseTimeRefusalIsAPolicyRefusal(t *testing.T) {
 		{"a fraction", `{"error":{"code":100041.5,"message":"Inappropriate input/output rejected for security reasons"}}`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			note, ok := policyRefusal([]byte(c.body))
+			note, ok := replyread.PolicyRefusal([]byte(c.body))
 			if ok != c.refused {
 				t.Fatalf("policyRefusal = %v (%q), want %v", ok, note, c.refused)
 			}
@@ -72,10 +73,10 @@ func TestSenseTimeRefusalIsAPolicyRefusal(t *testing.T) {
 func TestSenseTimeRefusalInAStreamFrame(t *testing.T) {
 	data := `{"error":{"code":100041,"message":"Inappropriate input/output rejected for security reasons","param":null,"type":"invalid_request_error"}}`
 	kind, status, msg := streamEvent([]byte("data: " + data))
-	if kind != eventRefusalError || status != refusedStatus || !strings.Contains(msg, "100041") {
+	if kind != replyread.EventRefusalError || status != replyread.RefusedStatus || !strings.Contains(msg, "100041") {
 		t.Fatalf("streamEvent = %d, %d, %q", kind, status, msg)
 	}
-	if code, st, said := filterRefused(data); code != "100041" || st != refusedStatus || len(said) == 0 {
+	if code, st, said := replyread.FilterRefused(data); code != "100041" || st != replyread.RefusedStatus || len(said) == 0 {
 		t.Fatalf("filterRefused = %q, %d, %s", code, st, said)
 	}
 }

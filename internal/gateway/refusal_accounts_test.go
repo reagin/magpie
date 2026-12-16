@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -365,7 +366,7 @@ func TestPolicyRefusalShapes(t *testing.T) {
 		`{"error":{"type":"invalid_request_error","message":"max_tokens: too large"}}`:                                                       false,
 		`not json`: false,
 	} {
-		if _, got := policyRefusal([]byte(body)); got != want {
+		if _, got := replyread.PolicyRefusal([]byte(body)); got != want {
 			t.Errorf("%s: %v", body, got)
 		}
 	}

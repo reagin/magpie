@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
@@ -216,7 +217,7 @@ func TestOpenAICreditBalanceExhaustedIsCredit(t *testing.T) {
 		if got := failure(429, []byte(body)); got != failCredit {
 			t.Errorf("%s: %s, want %s", body, got, failCredit)
 		}
-		if minuteRate([]byte(body)) {
+		if failwords.MinuteRate([]byte(body)) {
 			t.Errorf("%s: read as a minute's rate limit", body)
 		}
 	}

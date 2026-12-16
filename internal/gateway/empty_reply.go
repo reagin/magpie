@@ -5,11 +5,9 @@ import (
 	"fmt"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
-
-// emptyReply is what a reply that says nothing fails with.
-const emptyReply = "an empty reply (the model answered nothing; try again)"
 
 // emptyReplyFailed is what p's reply that said nothing fails with: the
 // empty reply's error, and, when its usage counted output tokens, how
@@ -20,7 +18,7 @@ const emptyReply = "an empty reply (the model answered nothing; try again)"
 // words are only what the usage counted: what to do when trying again
 // ends the same way is said as a choice, not as the cause.
 func emptyReplyFailed(name string, u ir.Usage) string {
-	msg := name + ": " + emptyReply
+	msg := name + ": " + replyread.Empty
 	switch {
 	case u.Reasoning > 0 && u.Output >= u.Reasoning:
 		msg += fmt.Sprintf(" — the model reasoned for %d of the %d output tokens it counted, and its reply carried no text or tool call", u.Reasoning, u.Output)
@@ -111,7 +109,7 @@ func CutVoid(body []byte) bool { return bytes.Contains(body, []byte(cutVoidWords
 // and rests nobody (#1221) — said with why, for the agent to try again or
 // ask for less reasoning rather than go on (#2972).
 func cutVoidFailed(name string, cappedAt int) string {
-	msg := name + ": " + emptyReply + " — " + cutVoidWords
+	msg := name + ": " + replyread.Empty + " — " + cutVoidWords
 	if cappedAt > 0 {
 		// the limit the request itself named, and what to do about it
 		msg += fmt.Sprintf(" (the request's limit was %d tokens: raise max_tokens in the agent, or ask for less reasoning)", cappedAt)

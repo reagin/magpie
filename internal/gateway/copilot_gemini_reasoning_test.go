@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -182,7 +183,7 @@ func countReasoningDelta(path, body string) int {
 // thought is live content, and the loop guard reads it as reasoning.
 func TestReasoningTextReadEverywhereReasoningIs(t *testing.T) {
 	whole := []byte(`{"choices":[{"index":0,"message":{"role":"assistant","content":"","reasoning_text":"` + copilotReasoningText + `"},"finish_reason":"stop"}]}`)
-	if _, _, empty := readWhole(whole); empty {
+	if _, _, empty := replyread.Whole(whole); empty {
 		t.Errorf("a whole reply with reasoning_text read as empty")
 	}
 	chunk := []byte(`{"choices":[{"delta":{"reasoning_text":"` + copilotReasoningText + `"}}]}`)

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
 	"github.com/yetone/magpie/internal/settings"
@@ -60,7 +61,7 @@ func TestMixedDecisionGateway(t *testing.T) {
 		t.Fatalf("Jev conversation: %d", code)
 	}
 	for _, model := range []string{"mixed/deepseek-v4.1-flash", "mixed/typesafe/jev"} {
-		if v, err := s.askClassifier(model, []string{"feature", "bug"}, before{}, false, "fix this"); err != nil || v.Intent != "bug" {
+		if v, err := s.askClassifier(model, []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil || v.Intent != "bug" {
 			t.Fatalf("classify with %s: %+v %v", model, v, err)
 		}
 	}
@@ -559,7 +560,7 @@ func TestJevIsToldTheTurnBefore(t *testing.T) {
 		} `json:"questions"`
 	}
 	intents := []string{"simple task", "complex task"}
-	if err := json.Unmarshal(jevBody("jev-latest", intents, nil, before{Intent: "complex task", Effort: "xhigh"}, true, "go on"), &got); err != nil {
+	if err := json.Unmarshal(jevBody("jev-latest", intents, nil, classify.Before{Intent: "complex task", Effort: "xhigh"}, true, "go on"), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got.State["previous_message_kind"] != "complex task" || got.State["previous_message_reasoning"] != "xhigh" {
@@ -572,7 +573,7 @@ func TestJevIsToldTheTurnBefore(t *testing.T) {
 	}
 	// a first turn has nothing of the kind
 	got.State, got.Questions = nil, nil
-	if err := json.Unmarshal(jevBody("jev-latest", intents, nil, before{}, true, "hi"), &got); err != nil {
+	if err := json.Unmarshal(jevBody("jev-latest", intents, nil, classify.Before{}, true, "hi"), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.State) != 1 || strings.Contains(got.Questions["intent"].Instructions, "carries on") {
@@ -589,13 +590,13 @@ func TestJevTornLevel(t *testing.T) {
 		`"intent":{"type":"choice","choice":"复杂任务","confidence":0.43},` +
 		`"level":{"type":"choice","choice":"复杂任务","confidence":0.09}}}`)
 	for _, c := range []struct {
-		prev before
+		prev classify.Before
 		want string
 	}{
-		{before{}, "复杂任务"},
-		{before{Intent: "复杂任务"}, "复杂任务"},
-		{before{Intent: "简单任务"}, "简单任务"},
-		{before{Intent: "gone"}, "复杂任务"},
+		{classify.Before{}, "复杂任务"},
+		{classify.Before{Intent: "复杂任务"}, "复杂任务"},
+		{classify.Before{Intent: "简单任务"}, "简单任务"},
+		{classify.Before{Intent: "gone"}, "复杂任务"},
 	} {
 		if v, err := readJev(b, in, true, c.prev, false); err != nil || v.Intent != c.want || v.Sure != 0.09 {
 			t.Fatalf("after %q: %+v %v, want %s", c.prev.Intent, v, err, c.want)
@@ -603,29 +604,29 @@ func TestJevTornLevel(t *testing.T) {
 	}
 	// a sure level is taken over the turn before's
 	sure := []byte(`{"answers":{"level":{"type":"choice","choice":"简单任务","confidence":0.86}}}`)
-	if v, _ := readJev(sure, in, true, before{Intent: "复杂任务"}, false); v.Intent != "简单任务" {
+	if v, _ := readJev(sure, in, true, classify.Before{Intent: "复杂任务"}, false); v.Intent != "简单任务" {
 		t.Fatalf("sure: %+v", v)
 	}
 	// topics: the sure needed is the group's own now (#5101), readJev
 	// keeping Jev's pick and saying how sure it was — intentOf applies the
 	// group's own at the group
-	if v, _ := readJev(b, in, false, before{Intent: "复杂任务"}, false); v.Intent != "复杂任务" || v.Sure != 0.43 || !v.Topic {
+	if v, _ := readJev(b, in, false, classify.Before{Intent: "复杂任务"}, false); v.Intent != "复杂任务" || v.Sure != 0.43 || !v.Topic {
 		t.Fatalf("topic: %+v", v)
 	}
 	unsure := []byte(`{"answers":{"intent":{"type":"choice","choice":"复杂任务","confidence":0.2}}}`)
-	if v, _ := readJev(unsure, in, false, before{Intent: "复杂任务"}, false); v.Intent != "复杂任务" || v.Sure != 0.2 {
+	if v, _ := readJev(unsure, in, false, classify.Before{Intent: "复杂任务"}, false); v.Intent != "复杂任务" || v.Sure != 0.2 {
 		t.Fatalf("topic unsure: %+v", v)
 	}
 	// a group's own sure: the default 0.4 keeps an unsure pick from
 	// matching, 0.25 lets a surer one, "none of these" never counts
 	g0 := provider.Group{}
-	if got := intentOf(verdict{Topic: true, Intent: "复杂任务", Said: "复杂任务", Sure: 0.2}, g0); got != "" {
+	if got := intentOf(classify.Verdict{Topic: true, Intent: "复杂任务", Said: "复杂任务", Sure: 0.2}, g0); got != "" {
 		t.Fatalf("default 0.4: %+v", got)
 	}
-	if got := intentOf(verdict{Topic: true, Intent: "复杂任务", Said: "复杂任务", Sure: 0.3}, provider.Group{IntentSure: ptrSure(0.25)}); got != "复杂任务" {
+	if got := intentOf(classify.Verdict{Topic: true, Intent: "复杂任务", Said: "复杂任务", Sure: 0.3}, provider.Group{IntentSure: ptrSure(0.25)}); got != "复杂任务" {
 		t.Fatalf("0.25: %+v", got)
 	}
-	if got := intentOf(verdict{Topic: true, Intent: "", Said: noIntent, Sure: 0.9}, provider.Group{IntentSure: ptrSure(0)}); got != "" {
+	if got := intentOf(classify.Verdict{Topic: true, Intent: "", Said: noIntent, Sure: 0.9}, provider.Group{IntentSure: ptrSure(0)}); got != "" {
 		t.Fatalf("none of these at 0: %+v", got)
 	}
 }

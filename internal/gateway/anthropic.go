@@ -10,8 +10,10 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
@@ -387,7 +389,7 @@ func readAnthropicOpts(body []byte, clientMarks, facts, advised, asSent bool) (*
 // effort \"none\"; use low, medium, high, xhigh or max" (#1465).
 func refusesThinkingOff(b []byte) bool {
 	// wire.AlwaysThinks' words are matched decoded, too (#1678): 思考 escaped as \uXXXX
-	return wire.AlwaysThinks.Match(wordsOf(b)) || mandatoryReasoning.Match(b) || wire.ThinkingOffRefused.Match(b) ||
+	return wire.AlwaysThinks.Match(failwords.Of(b)) || mandatoryReasoning.Match(b) || wire.ThinkingOffRefused.Match(b) ||
 		effortLevelsNamed.Match(b) && noneQuoted.Match(b)
 }
 
@@ -1104,7 +1106,7 @@ func decodeAnthropic(data string, emit func(ir.Event)) error {
 		}
 		emit(ir.Event{Kind: ir.KUsage, Usage: ev.Usage.usage(), SafeguardResults: review, StopDetails: wire.StopDetails(ev.Delta.StopDetails)})
 	case "error":
-		code, status, said := filterRefused(data)
+		code, status, said := replyread.FilterRefused(data)
 		if status == 0 {
 			// its type and words, not its message alone: an
 			// overloaded_error said in other words failed as a 502 (#9421)

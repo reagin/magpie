@@ -10,10 +10,12 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/textcalls"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
@@ -162,7 +164,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(b))
-		if provider.StreamRequired(wordsOf(b)) {
+		if provider.StreamRequired(failwords.Of(b)) {
 			// a backend that only streams: asked streamed, and so from
 			// then on (stream_refused.go)
 			s.markUnfit(p.ID, streamOnlyRefused(model), actual)
@@ -191,7 +193,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 			msg += " — " + antigravity.Hint(request.System)
 			markAntigravityTurnsAway(w, request.System)
 		}
-		if p.VendorPreset() == "openrouter" && openRouterSharedPool(b) {
+		if p.VendorPreset() == "openrouter" && failwords.OpenRouterSharedPool(b) {
 			markOpenRouterSharedPool(w)
 		}
 		keepRetry(w.Header(), res.Header, b)
@@ -273,7 +275,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		}
 		if code := fastjson.TopGet(col.ErrSaid, "error").Get("code").String(); code != "" {
 			e, _ := json.Marshal(map[string]string{"code": code, "message": col.Err})
-			if note, ok := policyRefusal(e); ok {
+			if note, ok := replyread.PolicyRefusal(e); ok {
 				// the safety filter's: said beside the error, which loses
 				// its code in Anthropic's shape, for settle to ask the next
 				// account and rest nobody (#3274), as keepRetry notes a
@@ -292,7 +294,7 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 			// as the same reply relayed says it (#9421)
 			told, _ = json.Marshal(map[string]any{"error": map[string]string{"code": col.ErrVendor}})
 		}
-		return writeVendorError(w, from, cmp.Or(col.ErrStatus, streamStatus(said)), media.NameOnce(p, said), told), said
+		return writeVendorError(w, from, cmp.Or(col.ErrStatus, replyread.StreamStatus(said)), media.NameOnce(p, said), told), said
 	}
 	if col.Err == "" && !ended && saysItsEnd(p, actual, model) && r.Context().Err() == nil && endsAtProbeCap(actual, request.MaxTokens, spent) {
 		// a short probe's reply that stopped at its own small limit with

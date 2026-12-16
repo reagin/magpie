@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -16,14 +17,14 @@ func TestInternLMSafetyRefusal(t *testing.T) {
 	// Standard InternLM error body
 	raw := `{"message":"The request contains sensitive content. Please modify your input and try again.","type":"content_check_error","code":"content_check_rejected"}`
 
-	// 1. Test policyRefusal with raw error
-	if note, ok := policyRefusal([]byte(raw)); !ok {
+	// 1. Test replyread.PolicyRefusal with raw error
+	if note, ok := replyread.PolicyRefusal([]byte(raw)); !ok {
 		t.Errorf("expected raw InternLM error to be recognized as policyRefusal, got ok=%v, note=%s", ok, note)
 	} else if !strings.Contains(note, "sensitive") && !strings.Contains(note, "content_filter") {
 		t.Errorf("expected note to contain sensitive/content_filter, got %s", note)
 	}
 
-	// 2. Test policyRefusal inside standard error envelope
+	// 2. Test replyread.PolicyRefusal inside standard error envelope
 	enveloped, _ := json.Marshal(map[string]any{
 		"error": map[string]any{
 			"message": "The request contains sensitive content. Please modify your input and try again.",
@@ -31,18 +32,18 @@ func TestInternLMSafetyRefusal(t *testing.T) {
 			"code":    "content_check_rejected",
 		},
 	})
-	if note, ok := policyRefusal(enveloped); !ok {
+	if note, ok := replyread.PolicyRefusal(enveloped); !ok {
 		t.Errorf("expected enveloped InternLM error to be recognized as policyRefusal, got ok=%v, note=%s", ok, note)
 	}
 
 	// 3. Test stream event parsing
 	event := `data: {"error":{"message":"The request contains sensitive content. Please modify your input and try again.","type":"content_check_error","code":"content_check_rejected"}}`
 	kind, status, msg := streamEvent([]byte(event))
-	if kind != eventRefusalError {
-		t.Errorf("expected kind == eventRefusalError (%d), got %d", eventRefusalError, kind)
+	if kind != replyread.EventRefusalError {
+		t.Errorf("expected kind == eventRefusalError (%d), got %d", replyread.EventRefusalError, kind)
 	}
-	if status != refusedStatus {
-		t.Errorf("expected status == refusedStatus (%d), got %d", refusedStatus, status)
+	if status != replyread.RefusedStatus {
+		t.Errorf("expected status == refusedStatus (%d), got %d", replyread.RefusedStatus, status)
 	}
 	if !strings.Contains(msg, "sensitive") && !strings.Contains(msg, "content_filter") {
 		t.Errorf("expected msg to contain refusal note, got %s", msg)
@@ -65,7 +66,7 @@ func TestInternLMRefusalRequiresTheErrorCode(t *testing.T) {
 		{"answer quoting error", `{"choices":[{"message":{"role":"assistant","content":"The request contains sensitive content"}}]}`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if note, ok := policyRefusal([]byte(c.body)); ok != c.refused {
+			if note, ok := replyread.PolicyRefusal([]byte(c.body)); ok != c.refused {
 				t.Fatalf("policyRefusal = %v (%q), want %v", ok, note, c.refused)
 			}
 		})
@@ -99,7 +100,7 @@ func TestInternLMRefusalHonorsZeroRetries(t *testing.T) {
 			}
 			s := New()
 			status, got := sendTo(s, "/v1/chat/completions", `{"model":"internlm/m","messages":[{"role":"user","content":"hi"}]}`)
-			if status != refusedStatus || !strings.Contains(got, "safety filter") || calls.Load() != 1 {
+			if status != replyread.RefusedStatus || !strings.Contains(got, "safety filter") || calls.Load() != 1 {
 				t.Fatalf("status %d, calls %d: %s", status, calls.Load(), got)
 			}
 			route := lastRoute(s)

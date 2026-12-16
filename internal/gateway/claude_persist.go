@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -267,7 +268,7 @@ const (
 // are used up, else quotaShelfUnsaid; quotaShelfMargin over, and never
 // less than a run would have waited (claude.IdleLongest).
 func quotaShelfFor(owner, msg string, now time.Time) time.Duration {
-	d := resetsAt([]byte(msg), now)
+	d := failwords.ResetsAt([]byte(msg), now)
 	if d <= 0 {
 		if user, _ := claude.OwnerAccount(owner); user != "" {
 			for _, l := range provider.KeptClaudeLimits(user) {
@@ -435,7 +436,7 @@ func (b *subscriptionBridge) keepBeforeTurn(run *subscriptionRun, req *Request, 
 		log.Printf("claude: the cancelled turn left its session cut before the turn for a replacement request")
 		return
 	}
-	log.Printf("claude: a turn refused for the account's limit leaves its conversation's session, cut before the turn, for the turn asked again until %s", heldClock(s.Until, now))
+	log.Printf("claude: a turn refused for the account's limit leaves its conversation's session, cut before the turn, for the turn asked again until %s", failwords.HeldClock(s.Until, now))
 }
 
 // resumed ends the protection while a saved session changes owners.

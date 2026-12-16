@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -136,7 +137,7 @@ func TestClassifierGroupKeepsItsMembersAccount(t *testing.T) {
 			s := New()
 			for i := range 4 {
 				noRests()
-				v, err := s.askClassifier(ref, []string{"feature", "bug"}, before{}, true, "fix this")
+				v, err := s.askClassifier(ref, []string{"feature", "bug"}, classify.Before{}, true, "fix this")
 				if err != nil || v.Intent != "feature" {
 					t.Fatalf("ask %d: %+v %v", i, v, err)
 				}
@@ -170,7 +171,7 @@ func TestClassifierGroupPinnedAccountRefusing(t *testing.T) {
 			}
 			s := New()
 			for i := range 3 {
-				v, err := s.askClassifier("group/luna", []string{"feature", "bug"}, before{}, true, "fix this")
+				v, err := s.askClassifier("group/luna", []string{"feature", "bug"}, classify.Before{}, true, "fix this")
 				t.Logf("held=%v ask %d: %+v %v", held, i, v, err)
 				for _, a := range asked() {
 					if a != "acct-2" {
@@ -269,7 +270,7 @@ func TestClassifierGroupManualPickedAccount(t *testing.T) {
 			s := New()
 			for i := range 4 {
 				noRests()
-				v, err := s.askClassifier(ref, []string{"feature", "bug"}, before{}, true, fmt.Sprint("fix this ", i))
+				v, err := s.askClassifier(ref, []string{"feature", "bug"}, classify.Before{}, true, fmt.Sprint("fix this ", i))
 				if err != nil || v.Intent != "feature" {
 					t.Fatalf("ask %d: %+v %v", i, v, err)
 				}
@@ -309,7 +310,7 @@ func TestClassifierGroupPinnedEveryRouting(t *testing.T) {
 				}
 				s := New()
 				for i := range 6 {
-					v, err := s.askClassifier("group/"+id, []string{"feature", "bug"}, before{}, true, fmt.Sprint("fix this ", i))
+					v, err := s.askClassifier("group/"+id, []string{"feature", "bug"}, classify.Before{}, true, fmt.Sprint("fix this ", i))
 					if err != nil || v.Intent != "feature" {
 						t.Fatalf("ask %d: %+v %v", i, v, err)
 					}

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -228,7 +229,7 @@ func TestStrictConversationRefusedByEveryMember(t *testing.T) {
 		m.set(say451)
 	}
 	code, out := c.next("the words they all refuse")
-	if code != refusedStatus || !strings.Contains(out, "refused this request (safety filter: 451)") {
+	if code != replyread.RefusedStatus || !strings.Contains(out, "refused this request (safety filter: 451)") {
 		t.Fatalf("%d %s", code, out)
 	}
 	if r := lastRoute(s); len(r.Tries) != len(ms) {

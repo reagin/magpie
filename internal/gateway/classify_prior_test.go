@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -70,11 +71,11 @@ func TestTurnBeforeEachProtocol(t *testing.T) {
 		if user != "add a cache to the parser" || reply != "Cache added in parser.go. Want tests?" || userText(req) != "继续" {
 			t.Errorf("%s: user %q reply %q message %q", proto, user, reply, userText(req))
 		}
-		prev := before{Intent: "complex task", Effort: "high", User: user, Reply: reply}
+		prev := classify.Before{Intent: "complex task", Effort: "high", User: user, Reply: reply}
 		for name, b := range map[string][]byte{
 			"jev":    jevBody("jev-latest", []string{"simple task", "complex task"}, nil, prev, true, userText(req)),
-			"intent": classifyBody("m", "", []string{"simple task", "complex task"}, prev, userText(req)),
-			"effort": effortBody("m", "", prev, userText(req)),
+			"intent": classify.Body("m", "", []string{"simple task", "complex task"}, prev, userText(req)),
+			"effort": classify.EffortBody("m", "", prev, userText(req)),
 		} {
 			for _, s := range priorSecrets {
 				if strings.Contains(string(b), s) {
@@ -103,10 +104,10 @@ func TestTurnBeforeCuts(t *testing.T) {
 	if user != strings.Repeat("a", 750)+"\n…\n"+strings.Repeat("z", 250) {
 		t.Errorf("user cut to %d runes: %.40q…", len([]rune(user)), user)
 	}
-	if want := "…" + reply[len(reply)-priorCap:]; got != want || !strings.HasSuffix(got, "END") {
+	if want := "…" + reply[len(reply)-classify.PriorCap:]; got != want || !strings.HasSuffix(got, "END") {
 		t.Errorf("reply cut to %d runes", len([]rune(got)))
 	}
-	if n := len([]rune(user)) + len([]rune(got)); n > 2*priorCap+4 {
+	if n := len([]rune(user)) + len([]rune(got)); n > 2*classify.PriorCap+4 {
 		t.Errorf("%d runes of context", n)
 	}
 	// a first message has nothing before it
@@ -141,14 +142,14 @@ func TestJevIsToldWhatCameBefore(t *testing.T) {
 			Instructions string `json:"instructions"`
 		} `json:"questions"`
 	}
-	read := func(prev before) body {
+	read := func(prev classify.Before) body {
 		var got body
 		if err := json.Unmarshal(jevBody("jev-latest", []string{"simple task", "complex task"}, nil, prev, true, "继续"), &got); err != nil {
 			t.Fatal(err)
 		}
 		return got
 	}
-	got := read(before{User: "add a cache to the parser", Reply: "Cache added. Want tests?"})
+	got := read(classify.Before{User: "add a cache to the parser", Reply: "Cache added. Want tests?"})
 	if got.State["message"] != "继续" || got.State["previous_user_message"] != "add a cache to the parser" || got.State["previous_assistant_reply"] != "Cache added. Want tests?" {
 		t.Errorf("state = %v", got.State)
 	}
@@ -158,12 +159,12 @@ func TestJevIsToldWhatCameBefore(t *testing.T) {
 			t.Errorf("%s: %q", q, in)
 		}
 	}
-	got = read(before{User: "add a cache to the parser"})
+	got = read(classify.Before{User: "add a cache to the parser"})
 	if _, ok := got.State["previous_assistant_reply"]; ok || strings.Contains(got.Questions["intent"].Instructions, "previous_assistant_reply") ||
 		!strings.Contains(got.Questions["intent"].Instructions, "previous_user_message") {
 		t.Errorf("no reply: %v %q", got.State, got.Questions["intent"].Instructions)
 	}
-	got = read(before{})
+	got = read(classify.Before{})
 	if len(got.State) != 1 || strings.Contains(got.Questions["effort"].Instructions, "previous_") {
 		t.Errorf("nothing before: %v %q", got.State, got.Questions["effort"].Instructions)
 	}
@@ -171,10 +172,10 @@ func TestJevIsToldWhatCameBefore(t *testing.T) {
 
 // A classifier asked in words is told the same, only when there is any.
 func TestChatClassifierIsToldWhatCameBefore(t *testing.T) {
-	prev := before{User: "add a cache to the parser", Reply: "Cache added. Want tests?"}
+	prev := classify.Before{User: "add a cache to the parser", Reply: "Cache added. Want tests?"}
 	for name, b := range map[string][]byte{
-		"intent": classifyBody("m", "", []string{"x", "y"}, prev, "继续"),
-		"effort": effortBody("m", "", prev, "继续"),
+		"intent": classify.Body("m", "", []string{"x", "y"}, prev, "继续"),
+		"effort": classify.EffortBody("m", "", prev, "继续"),
 	} {
 		var req struct {
 			Messages []struct{ Content string } `json:"messages"`
@@ -190,8 +191,8 @@ func TestChatClassifierIsToldWhatCameBefore(t *testing.T) {
 		}
 	}
 	for name, b := range map[string][]byte{
-		"intent": classifyBody("m", "", []string{"x", "y"}, before{}, "继续"),
-		"effort": effortBody("m", "", before{}, "继续"),
+		"intent": classify.Body("m", "", []string{"x", "y"}, classify.Before{}, "继续"),
+		"effort": classify.EffortBody("m", "", classify.Before{}, "继续"),
 	} {
 		if strings.Contains(string(b), "previous_") {
 			t.Errorf("%s with nothing before: %s", name, b)
@@ -204,20 +205,20 @@ func TestChatClassifierIsToldWhatCameBefore(t *testing.T) {
 func TestClassifyKeepsAnAnswerPerTurnBefore(t *testing.T) {
 	resetClassified(t)
 	n := 0
-	ask := func(_ access.Identity, _ string, _ []string, prev before, _ bool, _ string) (verdict, error) {
+	ask := func(_ access.Identity, _ string, _ []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
-		return verdict{Intent: prev.User}, nil
+		return classify.Verdict{Intent: prev.User}, nil
 	}
 	for _, c := range []struct {
-		prev   before
+		prev   classify.Before
 		cached bool
 	}{
-		{before{User: "rename a variable"}, false},
-		{before{User: "rename a variable"}, true},
-		{before{User: "design the sync protocol"}, false},
-		{before{User: "design the sync protocol", Reply: "Here is a plan."}, false},
+		{classify.Before{User: "rename a variable"}, false},
+		{classify.Before{User: "rename a variable"}, true},
+		{classify.Before{User: "design the sync protocol"}, false},
+		{classify.Before{User: "design the sync protocol", Reply: "Here is a plan."}, false},
 	} {
-		v, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, c.prev, false, "继续")
+		v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, c.prev, false, "继续")
 		if err != nil || cached != c.cached || v.Intent != c.prev.User {
 			t.Fatalf("%+v: %+v cached %v %v", c.prev, v, cached, err)
 		}
@@ -361,7 +362,7 @@ func TestOpeningTaskAnchorsALongSession(t *testing.T) {
 // Jev and a classifier asked in words are told the opening task, and an
 // answer is kept per task: 继续 in one session is not 继续 in another.
 func TestClassifierIsToldTheOpeningTask(t *testing.T) {
-	prev := before{Task: "port the sync engine to Rust", User: "now the tests", Reply: "Tests added."}
+	prev := classify.Before{Task: "port the sync engine to Rust", User: "now the tests", Reply: "Tests added."}
 	var jev struct {
 		State     map[string]string `json:"state"`
 		Questions map[string]struct {
@@ -380,8 +381,8 @@ func TestClassifierIsToldTheOpeningTask(t *testing.T) {
 		}
 	}
 	for name, b := range map[string][]byte{
-		"intent": classifyBody("m", "", []string{"x", "y"}, prev, "继续"),
-		"effort": effortBody("m", "", prev, "继续"),
+		"intent": classify.Body("m", "", []string{"x", "y"}, prev, "继续"),
+		"effort": classify.EffortBody("m", "", prev, "继续"),
 	} {
 		var req struct {
 			Messages []struct{ Content string } `json:"messages"`
@@ -391,17 +392,17 @@ func TestClassifierIsToldTheOpeningTask(t *testing.T) {
 			t.Errorf("%s: %v %s", name, err, b)
 		}
 	}
-	if b := classifyBody("m", "", []string{"x", "y"}, before{User: "now the tests"}, "继续"); strings.Contains(string(b), "opening_task") {
+	if b := classify.Body("m", "", []string{"x", "y"}, classify.Before{User: "now the tests"}, "继续"); strings.Contains(string(b), "opening_task") {
 		t.Errorf("no task: %s", b)
 	}
 	resetClassified(t)
 	n := 0
-	ask := func(_ access.Identity, _ string, _ []string, prev before, _ bool, _ string) (verdict, error) {
+	ask := func(_ access.Identity, _ string, _ []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
-		return verdict{Intent: prev.Task}, nil
+		return classify.Verdict{Intent: prev.Task}, nil
 	}
 	for _, task := range []string{"rename a variable", "design the sync protocol"} {
-		v, _, err := classify(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, before{Task: task, User: "now the tests"}, false, "继续")
+		v, _, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"rename a variable", "design the sync protocol"}, classify.Before{Task: task, User: "now the tests"}, false, "继续")
 		if err != nil || v.Intent != task {
 			t.Fatalf("%s: %+v %v", task, v, err)
 		}
@@ -449,10 +450,10 @@ func TestClassifierIsToldTheMessagesImages(t *testing.T) {
 		n    int
 		said string
 	}{{0, ""}, {1, "comes with an image, not shown"}, {3, "comes with 3 images, not shown"}} {
-		prev := before{Images: c.n}
+		prev := classify.Before{Images: c.n}
 		for name, b := range map[string][]byte{
-			"intent": classifyBody("m", "", []string{"x", "y"}, prev, "what's wrong here"),
-			"effort": effortBody("m", "", prev, "what's wrong here"),
+			"intent": classify.Body("m", "", []string{"x", "y"}, prev, "what's wrong here"),
+			"effort": classify.EffortBody("m", "", prev, "what's wrong here"),
 		} {
 			got := strings.Contains(string(b), "comes with")
 			if c.said == "" && got || c.said != "" && !strings.Contains(string(b), c.said) {
@@ -479,12 +480,12 @@ func TestClassifierIsToldTheMessagesImages(t *testing.T) {
 	}
 	resetClassified(t)
 	n := 0
-	ask := func(_ access.Identity, _ string, _ []string, prev before, _ bool, _ string) (verdict, error) {
+	ask := func(_ access.Identity, _ string, _ []string, prev classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
-		return verdict{Intent: map[bool]string{false: "x", true: "y"}[prev.Images > 0]}, nil
+		return classify.Verdict{Intent: map[bool]string{false: "x", true: "y"}[prev.Images > 0]}, nil
 	}
 	for _, imgs := range []int{0, 2} {
-		v, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"x", "y"}, before{Images: imgs}, false, "what's wrong here")
+		v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, classify.Before{Images: imgs}, false, "what's wrong here")
 		if err != nil || cached || v.Intent != map[bool]string{false: "x", true: "y"}[imgs > 0] {
 			t.Fatalf("%d images: %+v cached %v %v", imgs, v, cached, err)
 		}

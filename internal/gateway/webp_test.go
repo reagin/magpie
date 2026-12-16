@@ -8,6 +8,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -92,7 +93,7 @@ func TestZhipuImageRefusalWords(t *testing.T) {
 		// this family
 		`{"type":"error","error":{"type":"1210","message":"GLM-5.3 always engages in thinking; use low, high, or max"}}`: false,
 	} {
-		if got := picture.ZhipuRefusal.Match(wordsOf([]byte(b))); got != want {
+		if got := picture.ZhipuRefusal.Match(failwords.Of([]byte(b))); got != want {
 			t.Errorf("zhipuImageRefusal(%s) = %v, want %v", b, got, want)
 		}
 		if got := shapeRefused(400, []byte(b)); got != want {

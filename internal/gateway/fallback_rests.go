@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -592,7 +593,7 @@ func nextBrief(left []candidate, brief bool) (c candidate, rest []candidate, ok 
 // restingUntil held. A lift older than any rest can be is let go.
 func liftedLocked(key string, now time.Time) {
 	for k, at := range restingUntil.lifted {
-		if now.Sub(at) > longestMonthly {
+		if now.Sub(at) > failwords.LongestMonthly {
 			delete(restingUntil.lifted, k)
 		}
 	}

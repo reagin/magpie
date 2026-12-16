@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 )
 
 // quotaResetBack is the first known allowance reset of the pool. Unlike
@@ -24,7 +26,7 @@ func quotaResetBack(now time.Time, pools ...[]candidate) time.Time {
 			// by routing. Inspect the vendor's message, not its error type
 			// (Claude's real quota errors are rate_limit_error too).
 			words := strings.TrimPrefix(r.said, c.p.Name+": ")
-			if r.Why == failQuota && rateWords.MatchString(words) && !plannedWords.MatchString(words) {
+			if r.Why == failQuota && failwords.Rate.MatchString(words) && !failwords.Planned.MatchString(words) {
 				return time.Time{}
 			}
 			switch r.By {
@@ -69,7 +71,7 @@ func quotaResetHint(msg string, back time.Time) string {
 	if msg == "" || wait <= 0 || strings.Contains(msg, "(reset after ") {
 		return msg
 	}
-	return msg + magpieSays + "(reset after " + ((wait + time.Second - 1).Truncate(time.Second)).String() + ")"
+	return msg + replyread.MagpieSays + "(reset after " + ((wait + time.Second - 1).Truncate(time.Second)).String() + ")"
 }
 
 // withQuotaResetHint only changes the final Anthropic error's message.

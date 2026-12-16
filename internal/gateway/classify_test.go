@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -258,9 +259,9 @@ func TestIntentNotAskedWhenItCantMatter(t *testing.T) {
 	g, ms, _ := provider.FindGroup("group/r")
 	img := &Request{Request: ir.Request{Messages: []ir.Message{{Role: "user", Parts: []ir.Part{{Kind: ir.Image}}}}}}
 	asked := 0
-	hit := ruleFor("img", g, ms, img, "claude", func(access.Identity, string, []string, before, bool, string) (verdict, error) {
+	hit := ruleFor("img", g, ms, img, "claude", func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 		asked++
-		return verdict{Intent: "debugging"}, nil
+		return classify.Verdict{Intent: "debugging"}, nil
 	}, "")
 	if hit.N != 0 || hit.Classified == nil || !strings.Contains(hit.Classified.Error, "no words") || asked != 0 {
 		t.Fatalf("image: %+v %+v", hit, hit.Classified)
@@ -507,7 +508,7 @@ func TestUserText(t *testing.T) {
 		t.Fatalf("%d", len(got))
 	}
 	for in, want := range map[string]string{"1": "x", "2": "y", " 0 ": "", "2\n": "y"} {
-		got, said, err := readIntent(in, []string{"x", "y"})
+		got, said, err := classify.ReadIntent(in, []string{"x", "y"})
 		if err != nil || got != want {
 			t.Fatalf("%q: %q %v", in, got, err)
 		}
@@ -516,7 +517,7 @@ func TestUserText(t *testing.T) {
 		}
 	}
 	for _, in := range []string{"3", "-", "none", ""} {
-		if _, _, err := readIntent(in, []string{"x", "y"}); err == nil {
+		if _, _, err := classify.ReadIntent(in, []string{"x", "y"}); err == nil {
 			t.Fatalf("%q read", in)
 		}
 	}

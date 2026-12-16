@@ -20,6 +20,8 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/classify"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
@@ -305,9 +307,10 @@ func (s *Server) serveDecideTries(w http.ResponseWriter, r *http.Request, body [
 		}
 		if status >= 400 {
 			fail, rest = s.decideFailed(c, status, header, b)
-			// WorkBuddy's 400 11133 is its model's moment (wbModelState):
-			// the next one is asked, and nobody rests (decideFailed)
-			if !last && (retryable(status, b) || wbModelState(c.p, status, b)) {
+			// WorkBuddy's 400 11133 is its model's moment
+			// (failwords.WorkBuddyModelState): the next one is asked, and nobody
+			// rests (decideFailed)
+			if !last && (retryable(status, b) || failwords.WorkBuddyModelState(c.p, status, b)) {
 				tried(status, errMsg, fail, rest, used)
 				skipped = append(skipped, fmt.Sprintf("%s: %s", c.label(), errMsg))
 				continue
@@ -355,13 +358,13 @@ func (e decideRefused) Unwrap() error { return e.err }
 // accounts in the group's order, each asked as Jev is (askJev) until one
 // answers, the one that failed resting as it would for a chat. ok is false
 // when model names no decision group.
-func (s *Server) askDecisionGroup(wait time.Duration, who access.Identity, model string, intents []string, prev before, effort bool, text string) (v verdict, ok bool, err error) {
+func (s *Server) askDecisionGroup(wait time.Duration, who access.Identity, model string, intents []string, prev classify.Before, effort bool, text string) (v classify.Verdict, ok bool, err error) {
 	if !provider.IsGroupRef(model) {
-		return verdict{}, false, nil
+		return classify.Verdict{}, false, nil
 	}
 	g, ms, found := provider.FindGroup(model)
 	if !found || !g.Decides() {
-		return verdict{}, false, nil
+		return classify.Verdict{}, false, nil
 	}
 	g = g.Live()
 	ms, _ = provider.PausedOut(g, ms, RouterAgent, "", ruleClock())
@@ -372,7 +375,7 @@ func (s *Server) askDecisionGroup(wait time.Duration, who access.Identity, model
 	cs = slices.DeleteFunc(cs, func(c candidate) bool { return groupHeld(c, []provider.Group{g}) != "" || !accountAllowed(who, c) })
 	cs = probeOne(cs) // of those resting, only the one back soonest (#1799)
 	if len(cs) == 0 {
-		return verdict{}, true, fmt.Errorf("no decision model of the group %s can be asked now", g.Name)
+		return classify.Verdict{}, true, fmt.Errorf("no decision model of the group %s can be asked now", g.Name)
 	}
 	v, err = s.askDecideTries(wait, cs, intents, prev, effort, text)
 	return v, true, err
@@ -381,13 +384,13 @@ func (s *Server) askDecisionGroup(wait time.Duration, who access.Identity, model
 // askDecider is askClassifier for one decision provider's model: its keys
 // or accounts in its routing's order (decideKeys), each asked until one
 // answers, as a decision group's are.
-func (s *Server) askDecider(wait time.Duration, who access.Identity, p provider.Provider, model string, intents []string, prev before, effort bool, text string) (verdict, error) {
+func (s *Server) askDecider(wait time.Duration, who access.Identity, p provider.Provider, model string, intents []string, prev classify.Before, effort bool, text string) (classify.Verdict, error) {
 	cs, _ := s.decideKeys(p, model)
 	// held to who's accounts: those the group asking holds it to
 	cs = slices.DeleteFunc(cs, func(c candidate) bool { return !accountAllowed(who, c) })
 	cs = probeOne(cs) // of those resting, only the one back soonest (#1799)
 	if len(cs) == 0 {
-		return verdict{}, fmt.Errorf("no key or account of %s may be asked %s now", p.Name, model)
+		return classify.Verdict{}, fmt.Errorf("no key or account of %s may be asked %s now", p.Name, model)
 	}
 	return s.askDecideTries(wait, cs, intents, prev, effort, text)
 }
@@ -406,7 +409,7 @@ func decisionsUnserved(p provider.Provider, status int, body []byte) bool {
 	}
 	switch status {
 	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed:
-		return !quotaWords.Match(wordsOf(body))
+		return !failwords.Quota.Match(failwords.Of(body))
 	}
 	return false
 }
@@ -446,7 +449,7 @@ func noteDecisionsRefused(p provider.Provider) {
 // wait held a request N waits before routing it (Jason on Discord, a 2m
 // hold). wait is that wait, or what a request has left of it (askWaited):
 // a try cut off by less than the whole wait is not rested for it.
-func (s *Server) askDecideTries(wait time.Duration, cs []candidate, intents []string, prev before, effort bool, text string) (v verdict, err error) {
+func (s *Server) askDecideTries(wait time.Duration, cs []candidate, intents []string, prev classify.Before, effort bool, text string) (v classify.Verdict, err error) {
 	full := classifyTimeout()
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
@@ -458,7 +461,7 @@ func (s *Server) askDecideTries(wait time.Duration, cs []candidate, intents []st
 			servedCandidate(c, 0)
 			return v, nil
 		}
-		if errors.As(err, new(intentFailed)) || errors.As(err, new(effortFailed)) {
+		if errors.As(err, new(classify.IntentFailed)) || errors.As(err, new(classify.EffortFailed)) {
 			// it answered, declining one question: the other's answer
 			// holds, and another key of the same model would be asked
 			// the same words
@@ -466,11 +469,11 @@ func (s *Server) askDecideTries(wait time.Duration, cs []candidate, intents []st
 			return v, err
 		}
 		var refused decideRefused
-		var answer answerError
+		var answer classify.AnswerError
 		switch {
 		case wait < full && ctx.Err() != nil && !errors.As(err, &refused) && !errors.As(err, &answer):
 			// cut off by the request's wait running out, not its own
-			return verdict{}, cutShort(c.p.Name+"/"+c.model, wait)
+			return classify.Verdict{}, cutShort(c.p.Name+"/"+c.model, wait)
 		case errors.As(err, &refused):
 			s.decideFailed(c, refused.status, refused.header, refused.body)
 		case errors.As(err, &answer), errors.Is(err, context.Canceled):
@@ -479,5 +482,5 @@ func (s *Server) askDecideTries(wait time.Duration, cs []candidate, intents []st
 			s.decideFailed(c, http.StatusBadGateway, nil, []byte(err.Error()))
 		}
 	}
-	return verdict{}, err
+	return classify.Verdict{}, err
 }

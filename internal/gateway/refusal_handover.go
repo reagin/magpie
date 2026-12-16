@@ -11,6 +11,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -92,11 +93,11 @@ func (h *holdWriter) passOver(b []byte) {
 		}
 		ev := p[:end]
 		switch kind, status, msg := streamEvent(ev); kind {
-		case eventRefusal, eventRefusalError:
+		case replyread.EventRefusal, replyread.EventRefusalError:
 			o.pending = nil
 			h.handOver(status, msg, true)
 			return
-		case eventError:
+		case replyread.EventError:
 			// a failure the next candidate may answer, nothing yet said
 			// (Anthropic's overloaded_error after its thinking): handed
 			// over as a refusal is, as it went to the next candidate
@@ -109,7 +110,7 @@ func (h *holdWriter) passOver(b []byte) {
 			o.pending = nil
 			h.handOver(status, msg, false)
 			return
-		case eventThinking, eventLead, eventBuffering:
+		case replyread.EventThinking, replyread.EventLead, replyread.EventBuffering:
 			o.track(ev)
 			h.out(ev)
 			o.pending = p[end:]

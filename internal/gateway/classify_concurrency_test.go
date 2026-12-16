@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 )
 
 type classifyResult struct {
-	v      verdict
+	v      classify.Verdict
 	cached bool
 	err    error
 }
@@ -38,14 +39,14 @@ func TestConcurrentClassificationSharesAnswer(t *testing.T) {
 		release := make(chan struct{})
 		results := make(chan classifyResult, 17)
 		var calls atomic.Int32
-		want := verdict{Intent: "refactoring", Effort: "high", Score: 2, Sure: 0.9}
-		ask := func(access.Identity, string, []string, before, bool, string) (verdict, error) {
+		want := classify.Verdict{Intent: "refactoring", Effort: "high", Score: 2, Sure: 0.9}
+		ask := func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 			calls.Add(1)
 			<-release
 			return want, nil
 		}
 		run := func() {
-			v, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"refactoring"}, before{}, true, "rename this package")
+			v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename this package")
 			results <- classifyResult{v, cached, err}
 		}
 		go run()
@@ -72,7 +73,7 @@ func TestConcurrentClassificationSharesAnswer(t *testing.T) {
 		if shared != 16 {
 			t.Fatalf("shared answers = %d, want 16", shared)
 		}
-		v, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"refactoring"}, before{}, true, "rename this package")
+		v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename this package")
 		if v != want || !cached || err != nil || calls.Load() != 1 {
 			t.Fatalf("completed cache = %+v, %v, %v; calls = %d", v, cached, err, calls.Load())
 		}
@@ -85,8 +86,8 @@ func TestConcurrentClassificationDistinctKeys(t *testing.T) {
 		release := make(chan struct{})
 		results := make(chan classifyResult, 7)
 		var calls atomic.Int32
-		want := verdict{Intent: "refactoring"}
-		ask := func(access.Identity, string, []string, before, bool, string) (verdict, error) {
+		want := classify.Verdict{Intent: "refactoring"}
+		ask := func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 			calls.Add(1)
 			<-release
 			return want, nil
@@ -94,20 +95,20 @@ func TestConcurrentClassificationDistinctKeys(t *testing.T) {
 		for _, input := range []struct {
 			model   string
 			intents []string
-			prev    before
+			prev    classify.Before
 			effort  bool
 			text    string
 		}{
-			{t.Name(), []string{"refactoring"}, before{}, false, "rename"},
-			{t.Name() + "/other", []string{"refactoring"}, before{}, false, "rename"},
-			{t.Name(), []string{"testing"}, before{}, false, "rename"},
-			{t.Name(), []string{"refactoring"}, before{Intent: "refactoring"}, false, "rename"},
-			{t.Name(), []string{"refactoring"}, before{Effort: "high"}, false, "rename"},
-			{t.Name(), []string{"refactoring"}, before{}, true, "rename"},
-			{t.Name(), []string{"refactoring"}, before{}, false, "test"},
+			{t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename"},
+			{t.Name() + "/other", []string{"refactoring"}, classify.Before{}, false, "rename"},
+			{t.Name(), []string{"testing"}, classify.Before{}, false, "rename"},
+			{t.Name(), []string{"refactoring"}, classify.Before{Intent: "refactoring"}, false, "rename"},
+			{t.Name(), []string{"refactoring"}, classify.Before{Effort: "high"}, false, "rename"},
+			{t.Name(), []string{"refactoring"}, classify.Before{}, true, "rename"},
+			{t.Name(), []string{"refactoring"}, classify.Before{}, false, "test"},
 		} {
 			go func() {
-				v, cached, err := classify(ask, access.Identity{}, input.model, input.intents, input.prev, input.effort, input.text)
+				v, cached, err := classifyTurn(ask, access.Identity{}, input.model, input.intents, input.prev, input.effort, input.text)
 				results <- classifyResult{v, cached, err}
 			}()
 		}
@@ -132,7 +133,7 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 		rests bool
 	}{
 		{"upstream", errors.New("classifier down"), true},
-		{"answer", answerError{errors.New("not a number")}, false},
+		{"answer", classify.AnswerError{Err: errors.New("not a number")}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resetClassified(t)
@@ -140,8 +141,8 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 				release := make(chan struct{})
 				results := make(chan classifyResult, 2)
 				var calls atomic.Int32
-				want := verdict{Intent: "refactoring"}
-				ask := func(access.Identity, string, []string, before, bool, string) (verdict, error) {
+				want := classify.Verdict{Intent: "refactoring"}
+				ask := func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 					n := calls.Add(1)
 					<-release
 					if n == 1 {
@@ -150,7 +151,7 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 					return want, nil
 				}
 				run := func() {
-					v, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"refactoring"}, before{}, false, "rename")
+					v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
 					results <- classifyResult{v, cached, err}
 				}
 				go run()
@@ -163,18 +164,18 @@ func TestConcurrentClassificationSharesFailure(t *testing.T) {
 				close(release)
 				synctest.Wait()
 				for range 2 {
-					if got := <-results; got.v != (verdict{}) || got.cached || !errors.Is(got.err, tc.err) {
+					if got := <-results; got.v != (classify.Verdict{}) || got.cached || !errors.Is(got.err, tc.err) {
 						t.Fatalf("shared failure = %+v, want %v", got, tc.err)
 					}
 				}
 				if tc.rests {
-					_, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"refactoring"}, before{}, false, "rename")
+					_, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
 					if cached || err == nil || !strings.Contains(err.Error(), "not asked again") || calls.Load() != 1 {
 						t.Fatalf("cooldown = %v, %v; calls = %d", cached, err, calls.Load())
 					}
 					time.Sleep(classifyRest + time.Second)
 				}
-				v, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"refactoring"}, before{}, false, "rename")
+				v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"refactoring"}, classify.Before{}, false, "rename")
 				if v != want || cached || err != nil || calls.Load() != 2 {
 					t.Fatalf("retry = %+v, %v, %v; calls = %d", v, cached, err, calls.Load())
 				}
@@ -190,18 +191,18 @@ func TestConcurrentClassificationPanicReleasesWaiters(t *testing.T) {
 		panicked := make(chan any, 1)
 		result := make(chan classifyResult, 1)
 		var calls atomic.Int32
-		ask := func(access.Identity, string, []string, before, bool, string) (verdict, error) {
+		ask := func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
 			calls.Add(1)
 			<-release
 			panic("classifier panic")
 		}
 		go func() {
 			defer func() { panicked <- recover() }()
-			classify(ask, access.Identity{}, t.Name(), nil, before{}, false, "rename")
+			classifyTurn(ask, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
 		}()
 		synctest.Wait()
 		go func() {
-			v, cached, err := classify(ask, access.Identity{}, t.Name(), nil, before{}, false, "rename")
+			v, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
 			result <- classifyResult{v, cached, err}
 		}()
 		synctest.Wait()
@@ -213,9 +214,11 @@ func TestConcurrentClassificationPanicReleasesWaiters(t *testing.T) {
 		if got := <-result; got.cached || got.err == nil || calls.Load() != 1 {
 			t.Fatalf("panic waiter = %+v; calls = %d", got, calls.Load())
 		}
-		want := verdict{Intent: "refactoring"}
-		retry := func(access.Identity, string, []string, before, bool, string) (verdict, error) { return want, nil }
-		v, cached, err := classify(retry, access.Identity{}, t.Name(), nil, before{}, false, "rename")
+		want := classify.Verdict{Intent: "refactoring"}
+		retry := func(access.Identity, string, []string, classify.Before, bool, string) (classify.Verdict, error) {
+			return want, nil
+		}
+		v, cached, err := classifyTurn(retry, access.Identity{}, t.Name(), nil, classify.Before{}, false, "rename")
 		if v != want || cached || err != nil {
 			t.Fatalf("retry after panic = %+v, %v, %v", v, cached, err)
 		}

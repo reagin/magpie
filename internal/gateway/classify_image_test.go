@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -57,7 +58,7 @@ func thumbImage(t *testing.T, url string) image.Image {
 // was clear. One that can't be read, or whose header asks for more than an
 // image may hold, gives none.
 func TestClassifyThumb(t *testing.T) {
-	big := classifyThumb("image/png", halfClear(t, 1600, 800))
+	big := classify.Thumb("image/png", halfClear(t, 1600, 800))
 	img := thumbImage(t, big)
 	if b := img.Bounds(); b.Dx() != 384 || b.Dy() != 192 {
 		t.Fatalf("size %v", b)
@@ -71,7 +72,7 @@ func TestClassifyThumb(t *testing.T) {
 	if len(big) > 40<<10 {
 		t.Fatalf("%d bytes", len(big))
 	}
-	small := thumbImage(t, classifyThumb("image/png", halfClear(t, 120, 300)))
+	small := thumbImage(t, classify.Thumb("image/png", halfClear(t, 120, 300)))
 	if b := small.Bounds(); b.Dx() != 120 || b.Dy() != 300 {
 		t.Fatalf("a small image resized: %v", b)
 	}
@@ -89,7 +90,7 @@ func TestClassifyThumb(t *testing.T) {
 		"bomb":       base64.StdEncoding.EncodeToString(raw),
 		"empty":      "",
 	} {
-		if got := classifyThumb("image/png", data); got != "" {
+		if got := classify.Thumb("image/png", data); got != "" {
 			t.Errorf("%s: %.60q", name, got)
 		}
 	}
@@ -99,18 +100,18 @@ func TestClassifyThumb(t *testing.T) {
 // at low detail, and told it is shown; with none it is asked in text, told
 // the image is not shown, as before.
 func TestClassifyBodyShowsTheThumb(t *testing.T) {
-	thumb := classifyThumb("image/png", halfClear(t, 800, 400))
+	thumb := classify.Thumb("image/png", halfClear(t, 800, 400))
 	for _, c := range []struct {
-		prev before
+		prev classify.Before
 		said string
 	}{
-		{before{Images: 1, Thumb: thumb}, "comes with an image, shown after this text, made small"},
-		{before{Images: 3, Thumb: thumb}, "comes with 3 images; the first is shown after this text, made small"},
-		{before{Images: 1}, "comes with an image, not shown here"},
+		{classify.Before{Images: 1, Thumb: thumb}, "comes with an image, shown after this text, made small"},
+		{classify.Before{Images: 3, Thumb: thumb}, "comes with 3 images; the first is shown after this text, made small"},
+		{classify.Before{Images: 1}, "comes with an image, not shown here"},
 	} {
 		for name, b := range map[string][]byte{
-			"intent": classifyBody("m", "", []string{"x", "y"}, c.prev, "what's wrong here"),
-			"effort": effortBody("m", "", c.prev, "what's wrong here"),
+			"intent": classify.Body("m", "", []string{"x", "y"}, c.prev, "what's wrong here"),
+			"effort": classify.EffortBody("m", "", c.prev, "what's wrong here"),
 		} {
 			var asked struct {
 				Messages []struct {
@@ -155,18 +156,18 @@ func TestClassifyBodyShowsTheThumb(t *testing.T) {
 func TestClassifyKeyCoversTheThumb(t *testing.T) {
 	resetClassified(t)
 	n := 0
-	ask := func(_ access.Identity, _ string, intents []string, _ before, _ bool, _ string) (verdict, error) {
+	ask := func(_ access.Identity, _ string, intents []string, _ classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
-		return verdict{Intent: intents[0], Said: "1"}, nil
+		return classify.Verdict{Intent: intents[0], Said: "1"}, nil
 	}
-	a := classifyThumb("image/png", halfClear(t, 400, 200))
-	b := classifyThumb("image/png", halfClear(t, 200, 400))
+	a := classify.Thumb("image/png", halfClear(t, 400, 200))
+	b := classify.Thumb("image/png", halfClear(t, 200, 400))
 	for i, c := range []struct {
 		thumb  string
 		asks   int
 		cached bool
 	}{{a, 1, false}, {a, 1, true}, {b, 2, false}, {"", 3, false}} {
-		_, cached, err := classify(ask, access.Identity{}, t.Name(), []string{"x", "y"}, before{Images: 1, Thumb: c.thumb}, false, "what's wrong here")
+		_, cached, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, classify.Before{Images: 1, Thumb: c.thumb}, false, "what's wrong here")
 		if err != nil || cached != c.cached || n != c.asks {
 			t.Fatalf("%d: cached %v, %d asks, %v", i, cached, n, err)
 		}
@@ -236,7 +237,7 @@ func TestClassifierShownTheMessagesImage(t *testing.T) {
 	if err := json.Unmarshal(question(), &parts); err != nil || len(parts) != 2 || parts[1].Type != "image_url" {
 		t.Fatalf("asked without the image: %v %.300s", err, question())
 	}
-	if want := classifyThumb("image/png", first); parts[1].ImageURL.URL != want || parts[1].ImageURL.Detail != "low" {
+	if want := classify.Thumb("image/png", first); parts[1].ImageURL.URL != want || parts[1].ImageURL.Detail != "low" {
 		t.Fatalf("not the first image made small: %.80q %q", parts[1].ImageURL.URL, parts[1].ImageURL.Detail)
 	}
 	if b := thumbImage(t, parts[1].ImageURL.URL).Bounds(); b.Dx() != 384 {

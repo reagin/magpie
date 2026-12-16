@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
@@ -1138,7 +1139,7 @@ func (d *chatDecoder) decode(data string, emit func(ir.Event)) error {
 		return nil
 	}
 	if ch.Error != nil {
-		code, status, said := filterRefused(data)
+		code, status, said := replyread.FilterRefused(data)
 		if status == 0 {
 			// its code and words, not its message alone (#9421)
 			status = eventStatus(data)

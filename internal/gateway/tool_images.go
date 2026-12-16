@@ -3,6 +3,7 @@ package gateway
 import (
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -45,7 +46,7 @@ func toolImageRefused(status int, body []byte) bool {
 	default:
 		return false
 	}
-	return toolImageRefusedWords.Match(wordsOf(body))
+	return toolImageRefusedWords.Match(failwords.Of(body))
 }
 
 // refuseToolImages records that pid's model turned away an image in a

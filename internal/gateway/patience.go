@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -75,9 +76,9 @@ func busy(status int, body []byte) bool {
 			!fastjson.BodyHas(body, didNotStream) &&
 			!fastjson.BodyHas(body, cutVoidWords) &&
 			!queued(body)
-	case status == 429 || concurrentLimit(status, body):
+	case status == 429 || failwords.ConcurrentLimit(status, body):
 		return failure(status, body) == failRate && !moneySaid(body) && !walled(body)
-	case demandRefused(status, wordsOf(body)):
+	case demandRefused(status, failwords.Of(body)):
 		// the vendor too busy for anyone just now under another status,
 		// AutoClaw's 403 "We're experiencing high demand right now.
 		// Please try again shortly" (煮酒 on Discord, 12-07)
@@ -87,17 +88,18 @@ func busy(status int, body []byte) bool {
 }
 
 // moneySaid says a rate limit's 429 speaks of the account's money
-// (creditWords), which a moment doesn't mend. A limit per minute its own
-// words name (minuteRate: TPM, RPM, a minute's window, and no balance
-// spent) is a rate limit whatever billing advice follows: OpenAI's TPM
-// 429 ends "You can increase your rate limit by adding a payment method
-// to your account at https://platform.openai.com/account/billing.", and
-// read as money it was neither asked again nor waited for (#7274). So is
-// the vendor too busy for anyone (demanded) whatever it says of buying
-// priority (煮酒 on Discord, 12-07).
+// (failwords.Credit), which a moment doesn't mend. A limit per minute its
+// own words name (failwords.MinuteRate: TPM, RPM, a minute's window, and
+// no balance spent) is a rate limit whatever billing advice follows:
+// OpenAI's TPM 429 ends "You can increase your rate limit by adding a
+// payment method to your account at
+// https://platform.openai.com/account/billing.", and read as money it was
+// neither asked again nor waited for (#7274). So is the vendor too busy
+// for anyone (demanded) whatever it says of buying priority (煮酒 on
+// Discord, 12-07).
 func moneySaid(body []byte) bool {
-	w := wordsOf(body)
-	return creditWords.Match(w) && !minuteRate(w) && !demanded(w)
+	w := failwords.Of(body)
+	return failwords.Credit.Match(w) && !failwords.MinuteRate(w) && !failwords.Demanded(w)
 }
 
 // queuedWords matches the 503 the Qoder plugin answers when Qoder put a
@@ -117,7 +119,7 @@ var queuedWords = lazyre.New(`(?i)\bqueued the request\b|\bthis plan's queue:`)
 
 // queued says whether a failure's body is the Qoder plugin's queue answer.
 func queued(body []byte) bool {
-	return queuedWords.Match(wordsOf(body))
+	return queuedWords.Match(failwords.Of(body))
 }
 
 // busyStatus says whether an error status is one a vendor or the relay in

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
@@ -54,19 +55,19 @@ func bridgeFailed(name, msg string, status int) (int, string) {
 		// screen (e.g. a resume dialog's "5-hour usage limit") must not
 		// turn it into a 429 quota error or 403/400 refusal
 		return 502, msg
-	case quotaSaid(msg):
+	case failwords.QuotaSaid(msg):
 		return 429, msg
-	case name == "Claude Code" && claudeOffWords.MatchString(msg):
+	case name == "Claude Code" && failwords.ClaudeOff.MatchString(msg):
 		// the account on hold, as Claude Code says it with no status of
 		// the API's (account_on_hold): a 502 rested it a minute and asked
 		// it again; the account's own refusal, read as restricted
-		// (claudeAccountOff)
+		// (failwords.ClaudeAccountOff)
 		return http.StatusForbidden, msg
 	case claude.UnpastedSaid(name, msg):
 		// the same message fails the same way on every account and on
 		// every try: a 502 was asked again and again (ok123now on X)
 		return 400, msg
-	case name == "Claude Code" && tooLong(400, msg):
+	case name == "Claude Code" && failwords.TooLong(400, msg):
 		return 400, msg + " (Claude Code's own check, before Anthropic was asked: it holds a conversation to its own limit for the account, " +
 			"200K once Anthropic has said the account needs extra usage for long context. " +
 			"Compact the conversation, or turn on extra usage for the Claude account.)"

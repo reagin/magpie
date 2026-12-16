@@ -132,11 +132,12 @@ type holdWriter struct {
 	// name is the provider's, for what stuck tells the agent
 	name string
 	// p is the try's provider, for a failure only its vendor's words
-	// make one another member may answer (wbModelState, #8096)
+	// make one another member may answer (failwords.WorkBuddyModelState, #8096)
 	p provider.Provider
-	// modelState says the vendor's own body, before magpie told it in
-	// the agent's shape, was WorkBuddy's 400 11133 (wbModelState): the
-	// told body no longer has the code (writeVendorErrorFrom)
+	// modelState says the vendor's own body, before magpie told it in the
+	// agent's shape, was WorkBuddy's 400 11133
+	// (failwords.WorkBuddyModelState): the told body no longer has the code
+	// (writeVendorErrorFrom)
 	modelState bool
 	// arrivalError keeps an upload timeout's original code and message for
 	// retry classification before writeVendorErrorFrom adds context

@@ -11,6 +11,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/media"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
@@ -241,11 +242,12 @@ func withStreamedOutput(resp json.RawMessage, items map[int]json.RawMessage) jso
 // event) as the translation of the same request tells it (translate): a
 // request the backend refused as its own fault (wire.RequestRefused: an
 // access program the workspace hasn't got) is a 400 with its code and
-// param, asked nowhere else; its safety filter's refusal (filterRefused,
-// #3274) is a refusal, the next account asked and nobody rested; anything
-// else is the status its words would have come with, the vendor's code and
-// when its limit renews said. Told as a 502, the first would be asked
-// again and the second rest every account but the last.
+// param, asked nowhere else; its safety filter's refusal
+// (replyread.FilterRefused, #3274) is a refusal, the next account asked
+// and nobody rested; anything else is the status its words would have
+// come with, the vendor's code and when its limit renews said. Told as a
+// 502, the first would be asked again and the second rest every account
+// but the last.
 func toldWhole(w http.ResponseWriter, p provider.Provider, data string) (int, string) {
 	var ev struct {
 		Message string `json:"message"`
@@ -268,7 +270,7 @@ func toldWhole(w http.ResponseWriter, p provider.Provider, data string) (int, st
 	}
 	msg = cmp.Or(msg, streamErrorText(data))
 	status, said := wire.RequestRefused(data)
-	code, fs, fsaid := filterRefused(data)
+	code, fs, fsaid := replyread.FilterRefused(data)
 	if status == 0 {
 		status, said = fs, fsaid
 	}
@@ -277,7 +279,7 @@ func toldWhole(w http.ResponseWriter, p provider.Provider, data string) (int, st
 	}
 	if c := fastjson.TopGet(said, "error").Get("code").String(); c != "" {
 		e, _ := json.Marshal(map[string]string{"code": c, "message": msg})
-		if note, ok := policyRefusal(e); ok {
+		if note, ok := replyread.PolicyRefusal(e); ok {
 			w.Header().Set(refusedHeader, note)
 		}
 	}
@@ -285,7 +287,7 @@ func toldWhole(w http.ResponseWriter, p provider.Provider, data string) (int, st
 	if v := streamErrorCode(data, code); v != "" && !fastjson.TopGet(said, "error").Get("code").Exists() {
 		said, _ = json.Marshal(map[string]any{"error": map[string]string{"code": v}})
 	}
-	return writeVendorError(w, provider.Responses, cmp.Or(status, streamStatus(msg)), media.NameOnce(p, msg), said), msg
+	return writeVendorError(w, provider.Responses, cmp.Or(status, replyread.StreamStatus(msg)), media.NameOnce(p, msg), said), msg
 }
 
 // withResponseObject is a gathered response with the object and status a

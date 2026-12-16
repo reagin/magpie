@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/wire"
@@ -36,7 +37,7 @@ var effortRequired = lazyre.New(`(?i)reasoning[ _.]?effort\W+(?:is\s+)?(?:requir
 // Pro answers a Chat request's none "K3.1 Pro does not support disabled
 // thinking mode" as its Messages endpoint does (#3739).
 func needsReasoning(effort string, b []byte) bool {
-	return effortRequired.Match(b) || offEffort(effort) && wire.AlwaysThinks.Match(wordsOf(b))
+	return effortRequired.Match(b) || offEffort(effort) && wire.AlwaysThinks.Match(failwords.Of(b))
 }
 
 // OpenRouter rejects an explicit reasoning-off request for some endpoints.

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -69,7 +70,7 @@ func TestAllowanceResetWrittenAsDate(t *testing.T) {
 		{"an offset", wrap("Allowance used. Your window resets on 8 Dec 2026 at 20:56 UTC+8."), back},
 		{"Z", wrap("Allowance used. Next period starts on 2026-12-08T12:56Z."), back},
 	} {
-		if got := resetsAt(c.body, now); !now.Add(got).Equal(c.want) {
+		if got := failwords.ResetsAt(c.body, now); !now.Add(got).Equal(c.want) {
 			t.Errorf("%s: back at %v, want %v", c.name, now.Add(got), c.want)
 		}
 	}
@@ -89,7 +90,7 @@ func TestAllowanceResetWrittenAsDate(t *testing.T) {
 		{"cut after UTC+8", []byte("You've used this period's free allowance. Your next rolling 7-day period starts on 8 Dec 2026 at 20:56 UTC+8")},
 		{"cut in the offset", []byte("You've used this period's free allowance. Your next rolling 7-day period starts on 8 Dec 2026 at 20:56 UTC+08:")},
 	} {
-		if got := resetsAt(c.body, now); got != 0 {
+		if got := failwords.ResetsAt(c.body, now); got != 0 {
 			t.Errorf("%s: read as back in %v, want unread", c.name, got)
 		}
 	}

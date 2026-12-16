@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -15,19 +16,19 @@ const qwenPlanHost = "token-plan.maas.qianwenaiapi.com"
 // qwenPlanBusy says p is the Qwen AI platform's Token Plan and its 429 is
 // the plan's concurrency limit: under many requests at once the host
 // answers "Allocated quota exceeded, please increase your quota limit"
-// (dashScopeRate's words) with the plan's quota far from used, and the
-// same request asked again a moment later is served (pelikanade on X).
-// It rests as a rate limit already (dashScopeRate); here it is also
-// asked again on the same account, as a rate limit is, before any byte
-// reaches the agent (passingFor), and a group's member is asked again
-// in place before the group moves on. Only this host: DashScope's
+// (failwords.DashScopeRate's words) with the plan's quota far from used,
+// and the same request asked again a moment later is served (pelikanade
+// on X). It rests as a rate limit already (failwords.DashScopeRate); here
+// it is also asked again on the same account, as a rate limit is, before
+// any byte reaches the agent (passingFor), and a group's member is asked
+// again in place before the group moves on. Only this host: DashScope's
 // pay-as-you-go TPM limit says the same words and lasts the minute, and
 // another vendor's "Allocated quota exceeded" is its own.
 func qwenPlanBusy(p provider.Provider, status int, body []byte) bool {
 	if status != http.StatusTooManyRequests || p.Preset != "qwen-token-plan" && p.Host() != qwenPlanHost {
 		return false
 	}
-	return dashScopeRate(p, status, body)
+	return failwords.DashScopeRate(p, status, body)
 }
 
 // jittered is a pause of about d, between half and one and a half of it,

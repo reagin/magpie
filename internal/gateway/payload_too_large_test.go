@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/catalog"
@@ -23,7 +24,7 @@ func TestPayloadTooLargeIsNotContextOverflow(t *testing.T) {
 		"Factory: Request Entity Too Large",
 		`{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}`,
 	} {
-		if tooLong(413, msg) || overflowed(413, []byte(msg)) {
+		if failwords.TooLong(413, msg) || overflowed(413, []byte(msg)) {
 			t.Errorf("byte limit classified as token limit: %s", msg)
 		}
 		p := provider.Provider{ID: "fake", Name: "Fake", Contexts: map[string]int{"m": 100}}

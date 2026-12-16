@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -19,5 +20,5 @@ func streamOnlyRefused(model string) string { return "stream only\x00" + model }
 // refusesWhole is whether a 400's body says the request must ask for a
 // stream, while the client's body asked for one whole reply.
 func refusesWhole(proto provider.Protocol, body, reply []byte) bool {
-	return (proto == provider.Chat || proto == provider.Responses) && !streamOf(body) && provider.StreamRequired(wordsOf(reply))
+	return (proto == provider.Chat || proto == provider.Responses) && !streamOf(body) && provider.StreamRequired(failwords.Of(reply))
 }

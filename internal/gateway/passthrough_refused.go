@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/tidwall/gjson"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -33,7 +34,7 @@ var passthroughRefusal = lazyre.New(`input\[\d+\]\.` + passthroughKey + `(?:\.([
 // refusedPassthrough is the member msg says the upstream doesn't know,
 // "" for the passthrough as a whole.
 func refusedPassthrough(msg []byte) (field string, ok bool) {
-	m := passthroughRefusal.FindSubmatch(wordsOf(msg))
+	m := passthroughRefusal.FindSubmatch(failwords.Of(msg))
 	if m == nil {
 		return "", false
 	}

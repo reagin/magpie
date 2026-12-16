@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -76,7 +77,7 @@ func TestPluginContentFilterHonorsZeroRetries(t *testing.T) {
 	s, plugin, other := mixedGroup(t, http.StatusBadRequest, qoderBlocked)
 	refusalRetries(t, 0)
 	status, got := sendTo(s, "/v1/chat/completions", mixedAsk)
-	if status != refusedStatus || !strings.Contains(got, "Session blocked") {
+	if status != replyread.RefusedStatus || !strings.Contains(got, "Session blocked") {
 		t.Fatalf("status %d: %s", status, got)
 	}
 	if plugin.Load() != 1 || other.Load() != 0 {

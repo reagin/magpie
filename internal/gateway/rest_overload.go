@@ -4,6 +4,8 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"time"
+
+	"github.com/yetone/magpie/internal/gateway/failwords"
 )
 
 // restSlow counts a slow start — let go for no first token in its group's
@@ -162,7 +164,7 @@ func freeRateAlone(c candidate, why string) bool {
 // limited till, as rateRest reads them.
 func vendorSaidWhen(header http.Header, body []byte) bool {
 	now := time.Now()
-	return max(retryAfter(header, now), resetsNoted(header, now), resetsAt(body, now)) > 0
+	return max(retryAfter(header, now), resetsNoted(header, now), failwords.ResetsAt(body, now)) > 0
 }
 
 // rateRest is how long a rate-limited candidate sits out: as long as the
@@ -195,16 +197,17 @@ func (s *Server) rateRest(c candidate, header http.Header, body []byte, sharedPo
 	if n > 1 {
 		by = "backoff"
 	}
-	// a Retry-After is held to the longest wait, as any vendor's "try
-	// again in" is; a time the refusal names for when the account is back
-	// (resetsAt, or as keepRetry noted it) is a statement of when it is,
-	// believed as far as out of quota believes it: the same words rested
-	// 8 days read as out of quota and an hour read as a rate limit (#1669)
+	// a Retry-After is held to the longest wait, as any vendor's "try again
+	// in" is; a time the refusal names for when the account is back
+	// (failwords.ResetsAt, or as keepRetry noted it) is a statement of when
+	// it is, believed as far as out of quota believes it: the same words
+	// rested 8 days read as out of quota and an hour read as a rate limit
+	// (#1669)
 	said, saidBy := retryAfter(header, now), "retry-after"
 	if w := resetsNoted(header, now); w > said {
 		said, saidBy = min(w, longestQuota), "resets"
 	}
-	if w := resetsAt(body, now); w > said {
+	if w := failwords.ResetsAt(body, now); w > said {
 		said, saidBy = min(w, longestQuota), "resets"
 	}
 	if said > 0 && said >= d {

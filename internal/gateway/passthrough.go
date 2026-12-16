@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -740,7 +741,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				continue
 			}
 		}
-		if proto == provider.Responses && customToolRefusal.Match(wordsOf(b)) && hasCustomTool(body) {
+		if proto == provider.Responses && customToolRefusal.Match(failwords.Of(b)) && hasCustomTool(body) {
 			// a custom tool turned away (DeepSeek's "Unsupported custom
 			// tool: 'exec'", #2656): the request is translated on the same
 			// API, its custom tools offered as functions (custom_tool.go),
@@ -876,7 +877,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 				continue
 			}
 		}
-		if len(fs) == 0 && len(ms) == 0 && proto == provider.Responses && idlessReasoningRefusal.Match(wordsOf(b)) {
+		if len(fs) == 0 && len(ms) == 0 && proto == provider.Responses && idlessReasoningRefusal.Match(failwords.Of(b)) {
 			// and a reasoning item without an id, which a DeepSeek
 			// channel reads as neither a message nor a tool's result
 			// (422 "Input tag 'reasoning' found using 'type' does not
@@ -1131,7 +1132,7 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			}
 			msg += wrongAPINote(p, model, res, b)
 		}
-		if p.VendorPreset() == "openrouter" && openRouterSharedPool(b) {
+		if p.VendorPreset() == "openrouter" && failwords.OpenRouterSharedPool(b) {
 			markOpenRouterSharedPool(w)
 		}
 		keepRetry(w.Header(), res.Header, b)

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
+	"github.com/yetone/magpie/internal/gateway/failwords"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 )
 
 // A local TUI error can quote account-limit words from its screen
@@ -16,13 +18,13 @@ func TestClaudeTUIQuotedScreenKeepsLocalFailure(t *testing.T) {
 	} {
 		msg := claude.TUIErr("interactive mode didn't start: " + screen).Error()
 		body := []byte(msg)
-		if quotaSaid(msg) {
+		if failwords.QuotaSaid(msg) {
 			t.Errorf("local screen was treated as an upstream quota refusal: %s", screen)
 		}
 		if code, _ := bridgeFailed("Claude Code", msg, 0); code != http.StatusBadGateway {
 			t.Errorf("bridgeFailed = %d, want 502", code)
 		}
-		if code := streamStatus(msg); code != http.StatusBadGateway {
+		if code := replyread.StreamStatus(msg); code != http.StatusBadGateway {
 			t.Errorf("streamStatus = %d, want 502", code)
 		}
 		if retryable(http.StatusBadRequest, body) {
@@ -35,13 +37,13 @@ func TestClaudeTUIQuotedScreenKeepsLocalFailure(t *testing.T) {
 		}
 	}
 	upstream := "Your 5-hour usage limit has been reached"
-	if !quotaSaid(upstream) {
+	if !failwords.QuotaSaid(upstream) {
 		t.Error("an upstream quota refusal lost its quota classification")
 	}
 	if code, _ := bridgeFailed("Claude Code", upstream, 0); code != http.StatusTooManyRequests {
 		t.Errorf("upstream bridgeFailed = %d, want 429", code)
 	}
-	if code := streamStatus(upstream); code != http.StatusTooManyRequests {
+	if code := replyread.StreamStatus(upstream); code != http.StatusTooManyRequests {
 		t.Errorf("upstream streamStatus = %d, want 429", code)
 	}
 	if !retryable(http.StatusTooManyRequests, []byte(upstream)) || failure(http.StatusTooManyRequests, []byte(upstream)) != failQuota {

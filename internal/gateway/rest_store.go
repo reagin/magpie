@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 	"github.com/yetone/magpie/internal/provider"
@@ -29,7 +30,7 @@ func restsPath() string { return filepath.Join(filepath.Dir(provider.Path()), "r
 // restsKeep: a rest that ended this long ago is let go from the file. In
 // memory an ended rest keeps its rung until an answer or "Try now"; a key
 // left untried for over a month starts over.
-const restsKeep = longestMonthly
+const restsKeep = failwords.LongestMonthly
 
 // ladderRest says r is a key's rest on creditLadder.
 func ladderRest(r Rest) bool { return r.Why == failCredit && r.By == "credit" && r.Failures > 0 }

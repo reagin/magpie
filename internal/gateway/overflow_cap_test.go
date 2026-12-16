@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,7 +21,7 @@ func TestRelayInputCapGoesToTheNextMember(t *testing.T) {
 	// the vendor's words as the reporter's routing log has them, after
 	// magpie's "B.ai: "; the JSON around them is not the reporter's
 	const capped = "Input token exceed the limit (request id: 2026…)"
-	if !tooLong(400, "B.ai: "+capped) {
+	if !failwords.TooLong(400, "B.ai: "+capped) {
 		t.Errorf("%q isn't taken for a request too long", capped)
 	}
 	if !overflowed(400, []byte(`{"error":{"message":"`+capped+`","type":"invalid_request_error"}}`)) {
@@ -31,7 +32,7 @@ func TestRelayInputCapGoesToTheNextMember(t *testing.T) {
 		"Input tokens exceeded the limit, please wait",
 		"input tokens exceed the TPM limit",
 	} {
-		if tooLong(400, msg) {
+		if failwords.TooLong(400, msg) {
 			t.Errorf("a rate limit %q taken for a request too long", msg)
 		}
 	}

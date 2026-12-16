@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -66,21 +67,22 @@ func TestResetsZhipu(t *testing.T) {
 		{"WorkBuddy without its offset", strings.Replace(wbZh, " UTC+8", "", 1), player, 0},
 		{"a date in passing", "this model is retired at 2026-10-15 20:12:13", player, 0},
 	} {
-		if got := resetsZhipu([]byte(c.body), c.now); got != c.want {
+		if got := failwords.ResetsZhipu([]byte(c.body), c.now); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 		if c.want > 0 {
-			if got := resetsAt([]byte(c.body), c.now); got != c.want {
+			if got := failwords.ResetsAt([]byte(c.body), c.now); got != c.want {
 				t.Errorf("%s: resetsAt %v, want %v", c.name, got, c.want)
 			}
 		}
 	}
 }
 
-// heldClock gives the time with its offset, so a reader on another clock
-// can tell whose it is. Each zone is passed in, never set on time.Local:
-// time.Now reads time.Local, and a goroutine an earlier test left running
-// read it while this test wrote it, a race on ubuntu CI (run 39242954115).
+// failwords.HeldClock gives the time with its offset, so a reader on
+// another clock can tell whose it is. Each zone is passed in, never set
+// on time.Local: time.Now reads time.Local, and a goroutine an earlier
+// test left running read it while this test wrote it, a race on ubuntu CI
+// (run 39242954115).
 func TestHeldClock(t *testing.T) {
 	cst := time.FixedZone("CST", 8*3600)
 	now := time.Date(2026, 10, 15, 16, 25, 0, 0, cst)
@@ -94,7 +96,7 @@ func TestHeldClock(t *testing.T) {
 		{time.UTC, time.Date(2026, 10, 15, 20, 12, 13, 0, cst), "12:12 UTC+0"},
 		{time.FixedZone("", -(3*3600 + 30*60)), time.Date(2026, 10, 15, 20, 12, 13, 0, cst), "08:42 UTC-3:30"},
 	} {
-		got := heldClockIn(c.at, now, c.zone)
+		got := failwords.HeldClockIn(c.at, now, c.zone)
 		if got != c.want {
 			t.Errorf("%v in %v: %q, want %q", c.at, c.zone, got, c.want)
 		}
@@ -118,7 +120,7 @@ func TestZhipuRestsUntilItsReset(t *testing.T) {
 	})
 	// three hours on, to the second, as Z.ai writes it
 	reset := time.Now().Add(3 * time.Hour).Truncate(time.Second)
-	said := "Usage limit reached for 5 hour. Your limit will reset at " + reset.In(zhipuZone).Format("2006-01-02 15:04:05")
+	said := "Usage limit reached for 5 hour. Your limit will reset at " + reset.In(failwords.ZhipuZone).Format("2006-01-02 15:04:05")
 	asked := 0
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
@@ -150,7 +152,7 @@ func TestZhipuRestsUntilItsReset(t *testing.T) {
 			t.Errorf("request %d: Retry-After %q, want about %d (Z.ai's own time)", i, rec.Header().Get("Retry-After"), want)
 		}
 		if i == 1 {
-			if !strings.Contains(rec.Body.String(), "not asked again before "+heldClock(reset, time.Now())) {
+			if !strings.Contains(rec.Body.String(), "not asked again before "+failwords.HeldClock(reset, time.Now())) {
 				t.Errorf("held refusal doesn't name Z.ai's time with its offset: %s", rec.Body)
 			}
 		}

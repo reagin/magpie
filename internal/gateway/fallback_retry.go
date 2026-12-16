@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -18,7 +20,7 @@ import (
 // empty output (#1221), nor for any error in magpie's own words, a LAN
 // peer's loop guard among them (magpieSaid).
 func lateRests(msg string) bool {
-	return !tooLong(http.StatusBadRequest, msg) && !refusedWords.MatchString(msg) && !protectionWords.MatchString(msg) && !magpieSaid(msg)
+	return !failwords.TooLong(http.StatusBadRequest, msg) && !refusedWords.MatchString(msg) && !protectionWords.MatchString(msg) && !magpieSaid(msg)
 }
 
 const (
@@ -79,7 +81,7 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 	case bodyArrivalTimeout(status, body):
 		return wait, again < lastRetries
 	case busyStatus(status):
-		if restrictedSaid(status, body) {
+		if failwords.RestrictedSaid(status, body) {
 			// an account its vendor restricted is out till the vendor
 			// lifts it: GitHub's refusal of a Copilot account under its
 			// terms comes as the sign-in's 502, and was asked again as a
@@ -94,7 +96,7 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 			// (#2972). A group's next member still is.
 			return 0, false
 		}
-		if fastjson.BodyHas(body, emptyReply) {
+		if fastjson.BodyHas(body, replyread.Empty) {
 			// a model that answered nothing was asked again in place
 			// already (emptyRetries); asking the whole request again as
 			// often as a vendor's outage multiplied the two, nine asks of a
@@ -103,7 +105,7 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 			return wait, again < 1
 		}
 		return wait, again < lastRetries
-	case status == 429 || concurrentLimit(status, body):
+	case status == 429 || failwords.ConcurrentLimit(status, body):
 		// a relay's 429 often says nothing of when (#503: "负载已饱和，请稍
 		// 后再试"), and a cap on requests in flight (Kimi Code's 403 "You've
 		// reached your concurrent request limit") clears as soon as one of
@@ -111,7 +113,7 @@ func passing(status int, header http.Header, body []byte, again int) (time.Durat
 		// seconds, nor an account's token wall (walled); billing advice
 		// beside a limit per minute is not money spent (moneySaid, #7274)
 		return wait, again < rateRetries && failure(status, body) == failRate && !moneySaid(body) && !walled(body)
-	case regionRefused(status, wordsOf(body)):
+	case regionRefused(status, failwords.Of(body)):
 		// refused at the edge the connection reached, which a new
 		// connection a moment later may not be (#5182: answered 12s on);
 		// the try goes out on a new one (regionFresh)
@@ -160,7 +162,7 @@ func walled(body []byte) bool {
 	if json.Unmarshal(e.Error.Code, &code) == nil && wallCodes[code] {
 		return true
 	}
-	return zcodeRateWall.Match(wordsOf(body))
+	return zcodeRateWall.Match(failwords.Of(body))
 }
 
 // matesFirst puts first, of the candidates left, the other keys or

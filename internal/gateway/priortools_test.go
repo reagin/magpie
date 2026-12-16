@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
@@ -33,11 +34,11 @@ func TestPriorToolsEachProtocol(t *testing.T) {
 			t.Errorf("%s: %d %q", proto, n, got)
 		}
 		user, reply := turnBefore(req)
-		prev := before{User: user, Reply: reply, Tools: got}
+		prev := classify.Before{User: user, Reply: reply, Tools: got}
 		for name, b := range map[string][]byte{
 			"jev":    jevBody("jev-latest", []string{"simple task", "complex task"}, nil, prev, true, userText(req)),
-			"intent": classifyBody("m", "", []string{"simple task", "complex task"}, prev, userText(req)),
-			"effort": effortBody("m", "", prev, userText(req)),
+			"intent": classify.Body("m", "", []string{"simple task", "complex task"}, prev, userText(req)),
+			"effort": classify.EffortBody("m", "", prev, userText(req)),
 		} {
 			for _, s := range priorSecrets[:2] { // the system prompt, thinking
 				if strings.Contains(string(b), s) {
@@ -126,10 +127,10 @@ func TestPriorToolsPairsAndCuts(t *testing.T) {
 // whose instructions name the key; and an answer is kept per tool rounds.
 func TestClassifierIsToldTheToolResults(t *testing.T) {
 	tools := "1. Bash go test ./... → failed: --- FAIL: TestParse"
-	prev := before{User: "make the tests pass", Tools: tools}
+	prev := classify.Before{User: "make the tests pass", Tools: tools}
 	for name, b := range map[string][]byte{
-		"intent": classifyBody("m", "", []string{"x", "y"}, prev, "fix it"),
-		"effort": effortBody("m", "", prev, "fix it"),
+		"intent": classify.Body("m", "", []string{"x", "y"}, prev, "fix it"),
+		"effort": classify.EffortBody("m", "", prev, "fix it"),
 	} {
 		var req struct {
 			Messages []struct{ Content string } `json:"messages"`
@@ -142,8 +143,8 @@ func TestClassifierIsToldTheToolResults(t *testing.T) {
 		}
 	}
 	for name, b := range map[string][]byte{
-		"intent": classifyBody("m", "", []string{"x", "y"}, before{User: "make the tests pass"}, "fix it"),
-		"effort": effortBody("m", "", before{}, "fix it"),
+		"intent": classify.Body("m", "", []string{"x", "y"}, classify.Before{User: "make the tests pass"}, "fix it"),
+		"effort": classify.EffortBody("m", "", classify.Before{}, "fix it"),
 	} {
 		if strings.Contains(string(b), "recent_tool_results") {
 			t.Errorf("%s with no tools: %s", name, b)
@@ -168,18 +169,18 @@ func TestClassifierIsToldTheToolResults(t *testing.T) {
 		}
 	}
 	jev.State = nil
-	json.Unmarshal(jevBody("jev-latest", []string{"simple task", "complex task"}, nil, before{User: "u", Reply: "r", Tools: tools}, true, "fix it"), &jev)
+	json.Unmarshal(jevBody("jev-latest", []string{"simple task", "complex task"}, nil, classify.Before{User: "u", Reply: "r", Tools: tools}, true, "fix it"), &jev)
 	if in := jev.Questions["intent"].Instructions; !strings.Contains(in, "(the user's message before it), `previous_assistant_reply` (the assistant's last reply before it) and `recent_tool_results`") {
 		t.Errorf("three keys: %q", in)
 	}
 	resetClassified(t)
 	n := 0
-	ask := func(_ access.Identity, _ string, _ []string, _ before, _ bool, _ string) (verdict, error) {
+	ask := func(_ access.Identity, _ string, _ []string, _ classify.Before, _ bool, _ string) (classify.Verdict, error) {
 		n++
-		return verdict{Intent: "x"}, nil
+		return classify.Verdict{Intent: "x"}, nil
 	}
-	for _, p := range []before{prev, prev, {User: prev.User, Tools: "1. Bash go test ./... → PASS"}} {
-		if _, _, err := classify(ask, access.Identity{}, t.Name(), []string{"x", "y"}, p, false, "fix it"); err != nil {
+	for _, p := range []classify.Before{prev, prev, {User: prev.User, Tools: "1. Bash go test ./... → PASS"}} {
+		if _, _, err := classifyTurn(ask, access.Identity{}, t.Name(), []string{"x", "y"}, p, false, "fix it"); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
@@ -67,15 +68,6 @@ func sureOf(confidence float64, ps map[string]any) float64 {
 // noIntent is the option Jev picks for a message that is none of the
 // intents.
 const noIntent = "none of these"
-
-// jevLevels are the efforts Jev chooses among, with what each is for,
-// lowest first.
-var jevLevels = []struct{ effort, what string }{
-	{"low", "Little to think about: a greeting, a question answered from what is already known, a mechanical or one-line change, running a command"},
-	{"medium", "Some thought: an ordinary bug fix or a small feature in code already understood"},
-	{"high", "Careful thought: a change across several files, a bug whose cause is not known yet, a design choice with trade-offs"},
-	{"xhigh", "Deep thought: a subtle bug (concurrency, performance, security), an architecture or algorithm to design, a long multi-step plan"},
-}
 
 // levelWork is how much work a request is, least first: what a level of
 // intents is told to be for (levelsOf), as Jev rated each level.
@@ -134,7 +126,7 @@ func levelsOf(intents []string, scores []float64) map[string]string {
 // from it is of its kind and wants its reasoning. What was said in it
 // (prev.User, prev.Reply) is there too, for a short follow-up. work is what each
 // intent is for when they are levels (levelsOf), nil when not known.
-func jevBody(model string, intents []string, work map[string]string, prev before, effort bool, text string) []byte {
+func jevBody(model string, intents []string, work map[string]string, prev classify.Before, effort bool, text string) []byte {
 	qs := map[string]any{}
 	if len(intents) > 0 {
 		// Kinds may be topics, which a message can be none of, or levels
@@ -152,7 +144,7 @@ func jevBody(model string, intents []string, work map[string]string, prev before
 			}
 		}
 		redo := ""
-		if k := redoKind(intents, prev); k != "" {
+		if k := classify.RedoKind(intents, prev); k != "" {
 			redo = " A `message` that says `previous_assistant_reply` was wrong, didn't work or missed what was asked, or asks again for something already asked, is \"" + k + "\", even when it is short."
 		}
 		qs["intent"] = map[string]any{"type": "choice", "instructions": intentAsk(prev) + redo, "criteria": criteria}
@@ -164,9 +156,9 @@ func jevBody(model string, intents []string, work map[string]string, prev before
 
 	}
 	if effort {
-		levels := make([]string, len(jevLevels))
-		for i, l := range jevLevels {
-			levels[i] = l.what
+		levels := make([]string, len(classify.Levels))
+		for i, l := range classify.Levels {
+			levels[i] = l.What
 		}
 		qs["effort"] = map[string]any{
 			"type":         "score",
@@ -186,7 +178,7 @@ func jevBody(model string, intents []string, work map[string]string, prev before
 // the turn before, and what was said in it (turnBefore), each only when
 // there is one. A short follow-up (继续, fix that) said alone came out
 // the hardest kind (@HirotaNagai on X).
-func jevState(prev before, effort bool, text string) map[string]string {
+func jevState(prev classify.Before, effort bool, text string) map[string]string {
 	st := map[string]string{"message": text}
 	if prev.Intent != "" {
 		st["previous_message_kind"] = prev.Intent
@@ -215,7 +207,7 @@ func jevState(prev before, effort bool, text string) map[string]string {
 // intentAsk is what Jev is asked of the kinds: magpie's question, or the
 // group's own instructions (before.Prompt) and which kind the message is
 // by them.
-func intentAsk(prev before) string {
+func intentAsk(prev classify.Before) string {
 	q := "The `message` is what a user asked an AI assistant. Which kind of request fits it best?"
 	if p := strings.TrimSpace(prev.Prompt); p != "" {
 		q = p + "\n\nBy these instructions, which kind is the `message`?"
@@ -228,7 +220,7 @@ func intentAsk(prev before) string {
 
 // priorAsk is what Jev is asked to make of what came before the message,
 // naming only the state's keys that are there.
-func priorAsk(prev before) string {
+func priorAsk(prev classify.Before) string {
 	var keys []string
 	if prev.Task != "" {
 		keys = append(keys, "`opening_task` (the user's first message in the conversation, the task it began with)")
@@ -259,7 +251,7 @@ func priorAsk(prev before) string {
 
 // levelAsk is intentAsk for levels, which, told what each is for, are
 // judged by the work asked for.
-func levelAsk(prev before, work bool) string {
+func levelAsk(prev classify.Before, work bool) string {
 	q := intentAsk(prev)
 	if work && strings.TrimSpace(prev.Prompt) == "" { // the group's own words judge in place of magpie's
 		q += " The kinds are levels of how much work a request is: judge the work the message asks for, not how short it is — a few words can ask for a whole program."
@@ -267,7 +259,7 @@ func levelAsk(prev before, work bool) string {
 	return q
 }
 
-func effortAsk(prev before) string {
+func effortAsk(prev classify.Before) string {
 	q := "How much reasoning does an AI assistant need to handle the `message` well?"
 	if prev.Effort != "" {
 		q += " A message that only carries on from the user's message before it (go on, yes, do it) needs what that one did, `previous_message_reasoning` (low, medium, high or xhigh)."
@@ -283,7 +275,7 @@ func effortAsk(prev before) string {
 // than a level every message is at, whose torn pick holds (the level half
 // below). Whether an intent came of it is decided where the group's own
 // sure is known, so the answer still tells why it went as it did.
-func readJev(b []byte, intents []string, levels bool, prev before, effort bool) (verdict, error) {
+func readJev(b []byte, intents []string, levels bool, prev classify.Before, effort bool) (classify.Verdict, error) {
 	var out struct {
 		Model   string `json:"model"`
 		Answers map[string]struct {
@@ -299,7 +291,7 @@ func readJev(b []byte, intents []string, levels bool, prev before, effort bool) 
 		} `json:"usage"`
 	}
 	if err := fastjson.Decode(b, &out); err != nil {
-		return verdict{}, answerError{fmt.Errorf("not a System One answer")}
+		return classify.Verdict{}, classify.AnswerError{Err: fmt.Errorf("not a System One answer")}
 	}
 	// a question the model declined (OpenAI's Decisions API answers it
 	// {"type":"refusal"}), or answered in no shape of the question's, is
@@ -339,11 +331,11 @@ func readJev(b []byte, intents []string, levels bool, prev before, effort bool) 
 		if effort {
 			e = fmt.Errorf("%s %s which kind the message is, or %s how hard the turn is", modelOr(out.Model), why(q), why("effort"))
 		}
-		return verdict{}, answerError{e}
+		return classify.Verdict{}, classify.AnswerError{Err: e}
 	case !kinds && effort && !rated:
-		return verdict{}, answerError{fmt.Errorf("%s %s how hard the turn is", modelOr(out.Model), why("effort"))}
+		return classify.Verdict{}, classify.AnswerError{Err: fmt.Errorf("%s %s how hard the turn is", modelOr(out.Model), why("effort"))}
 	}
-	var v verdict
+	var v classify.Verdict
 	if a, ok := out.Answers["intent"]; ok && len(intents) > 0 && !levels {
 		v.Sure = sureOf(a.Confidence, a.Probabilities)
 		v.Said = a.Choice // as it said it, no intent come of it or not (#4598)
@@ -366,16 +358,16 @@ func readJev(b []byte, intents []string, levels bool, prev before, effort bool) 
 	}
 	if a, ok := out.Answers["effort"]; ok {
 		i := int(math.Round(a.Score))
-		i = max(0, min(i, len(jevLevels)-1))
-		v.Effort, v.Score = jevLevels[i].effort, a.Score
+		i = max(0, min(i, len(classify.Levels)-1))
+		v.Effort, v.Score = classify.Levels[i].Effort, a.Score
 	}
 	switch {
 	case len(intents) > 0 && !said:
 		// the effort it rated holds; no intent came of the turn, and why
-		return v, intentFailed{fmt.Errorf("%s %s which kind the message is", modelOr(out.Model), why(q))}
+		return v, classify.IntentFailed{Err: fmt.Errorf("%s %s which kind the message is", modelOr(out.Model), why(q))}
 	case effort && !rated:
 		// the intent holds; the turn reasons as the agent asked
-		return v, effortFailed{fmt.Errorf("%s %s how hard the turn is", modelOr(out.Model), why("effort"))}
+		return v, classify.EffortFailed{Err: fmt.Errorf("%s %s how hard the turn is", modelOr(out.Model), why("effort"))}
 	}
 	return v, nil
 }
@@ -403,7 +395,7 @@ func sureNeeded(g provider.Group) float64 {
 // "none of these", said or picked, never being an intent — while a level
 // is the level it said, every message being at one. A topic answer unsure
 // at the group's sure is no intent.
-func intentOf(v verdict, g provider.Group) string {
+func intentOf(v classify.Verdict, g provider.Group) string {
 	if !v.Topic {
 		return v.Intent
 	}
@@ -469,7 +461,7 @@ func (s *Server) jevLevelled(ctx context.Context, p provider.Provider, model str
 		} `json:"answers"`
 	}
 	if fastjson.Decode(b, &out) != nil {
-		return levelling{}, answerError{fmt.Errorf("not a System One answer")}
+		return levelling{}, classify.AnswerError{Err: fmt.Errorf("not a System One answer")}
 	}
 	if a := out.Answers["levels"]; a.Noul == nil {
 		// said as the turn's own questions are (readJev): the turn wasn't
@@ -478,7 +470,7 @@ func (s *Server) jevLevelled(ctx context.Context, p provider.Provider, model str
 		if a.Type == "refusal" {
 			why = "declined to say"
 		}
-		return levelling{}, answerError{fmt.Errorf("%s %s whether the group's kinds are levels of one scale, asked before the turn's own questions", modelOr(out.Model), why)}
+		return levelling{}, classify.AnswerError{Err: fmt.Errorf("%s %s whether the group's kinds are levels of one scale, asked before the turn's own questions", modelOr(out.Model), why)}
 	}
 	l.levels = *out.Answers["levels"].Noul >= 0.5
 	if l.levels {
@@ -503,7 +495,7 @@ var errNoAnswer = errors.New("no answer in the classifier's wait")
 // askJev asks a decision provider's model through its System One API,
 // within ctx: the classifier's wait, which is wait long, that every try
 // of askDecideTries shares.
-func (s *Server) askJev(ctx context.Context, wait time.Duration, p provider.Provider, model string, intents []string, prev before, effort bool, text string) (v verdict, err error) {
+func (s *Server) askJev(ctx context.Context, wait time.Duration, p provider.Provider, model string, intents []string, prev classify.Before, effort bool, text string) (v classify.Verdict, err error) {
 	defer func() {
 		// only a call cut off by the wait is reworded: a refusal or an
 		// answer read as the wait ran out keeps its own type, which
@@ -522,19 +514,19 @@ func (s *Server) askJev(ctx context.Context, wait time.Duration, p provider.Prov
 	if !p.SkipsRedaction() {
 		var err error
 		if text, prev.Task, prev.User, prev.Reply, prev.Tools, err = maskedState(ctx, text, prev.Task, prev.User, prev.Reply, prev.Tools); err != nil {
-			return verdict{}, err // fails closed: never sent unmasked
+			return classify.Verdict{}, err // fails closed: never sent unmasked
 		}
 	}
 	var l levelling
 	if len(intents) > 1 { // one kind is a topic: a message may be none of it
 		var err error
 		if l, err = s.jevLevelled(ctx, p, model, intents); err != nil {
-			return verdict{}, err
+			return classify.Verdict{}, err
 		}
 	}
 	b, err := s.systemOne(ctx, p, model, jevBody(model, intents, l.work, prev, effort, text))
 	if err != nil {
-		return verdict{}, err
+		return classify.Verdict{}, err
 	}
 	return readJev(b, intents, l.levels, prev, effort)
 }

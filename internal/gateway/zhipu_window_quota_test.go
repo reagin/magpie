@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -97,7 +98,7 @@ func TestZhipuAnthropicWindowRenewedIsAsked(t *testing.T) {
 	t.Cleanup(func() { clearRest(c.restKey()) })
 	provider.KeyBalances(context.Background()) // its five hours read: used up
 	s := &Server{}
-	refusal := []byte(anthropicRateError(strings.Replace(zhipu1308Zh, "2026-11-10 16:01:04", reset.In(zhipuZone).Format("2006-01-02 15:04:05"), 1)))
+	refusal := []byte(anthropicRateError(strings.Replace(zhipu1308Zh, "2026-11-10 16:01:04", reset.In(failwords.ZhipuZone).Format("2006-01-02 15:04:05"), 1)))
 	r := s.restAfter(c, http.StatusTooManyRequests, http.Header{}, refusal)
 	if r.Why != failQuota || r.By != "resets" {
 		t.Fatalf("refused out of its 5 hours till %s: rests %s by %s", reset.Format(time.TimeOnly), r.Why, r.By)

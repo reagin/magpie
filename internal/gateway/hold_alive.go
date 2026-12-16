@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/settings"
 )
@@ -101,17 +102,18 @@ type keptAlive struct {
 var agentQuietMost = 4 * time.Minute
 
 // compactsInStream says a refusal of a request too large to be taken —
-// past the vendor's byte cap (413) or the model's window (tooLong) — goes
-// to the agent in its stream though none was sent yet: Codex compacts on
-// response.failed context_length_exceeded alone. Told by status, it takes
-// a 413 for an unexpected status and a 400 context_length_exceeded for an
-// invalid request, and either ends the turn with nothing compacted, a
-// compaction refused the same way failing outright (codex-rs codex-api
-// api_bridge.rs). Another client keeps the status, and so does magpie's
-// own summary ask (whole), whose 413 codexCompact reads as its cue to ask
-// the conversation as text and then compact without a model.
+// past the vendor's byte cap (413) or the model's window
+// (failwords.TooLong) — goes to the agent in its stream though none was
+// sent yet: Codex compacts on response.failed context_length_exceeded
+// alone. Told by status, it takes a 413 for an unexpected status and a
+// 400 context_length_exceeded for an invalid request, and either ends the
+// turn with nothing compacted, a compaction refused the same way failing
+// outright (codex-rs codex-api api_bridge.rs). Another client keeps the
+// status, and so does magpie's own summary ask (whole), whose 413
+// codexCompact reads as its cue to ask the conversation as text and then
+// compact without a model.
 func (a *keptAlive) compactsInStream(status int, msg string) bool {
-	return a.codex && !a.whole && a.streams && a.proto == provider.Responses && (status == http.StatusRequestEntityTooLarge || tooLong(status, msg))
+	return a.codex && !a.whole && a.streams && a.proto == provider.Responses && (status == http.StatusRequestEntityTooLarge || failwords.TooLong(status, msg))
 }
 
 // tooQuiet says whether a Responses agent that has had no event of its

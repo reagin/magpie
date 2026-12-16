@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
@@ -53,7 +54,7 @@ func noReply(status int, body []byte) bool {
 	if status != http.StatusBadGateway {
 		return false
 	}
-	m := noReplyErr.FindSubmatch(wordsOf(body))
+	m := noReplyErr.FindSubmatch(failwords.Of(body))
 	return m != nil && linkBroke.Match(m[1])
 }
 

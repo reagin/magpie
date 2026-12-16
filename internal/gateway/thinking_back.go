@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -74,7 +75,7 @@ func (s *Server) refuseThinkingBack(p provider.Provider, to provider.Protocol, b
 	res.Body.Close()
 	res.Body = io.NopCloser(bytes.NewReader(b))
 	model := modelOf(body)
-	if !thinkingBackRefusal.Match(wordsOf(b)) || !s.fits(p.ID, thinkingBackNeeded(model), to) {
+	if !thinkingBackRefusal.Match(failwords.Of(b)) || !s.fits(p.ID, thinkingBackNeeded(model), to) {
 		return false
 	}
 	if bytes.Equal(fillThinkingBack(to, body), body) {

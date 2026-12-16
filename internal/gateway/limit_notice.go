@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/edit"
 	"github.com/yetone/magpie/internal/platform/steady"
 )
@@ -42,7 +43,7 @@ type LimitNotice struct {
 
 // noticeKeep: a notice with no time of its own is let go this long after
 // it was given, a key or account never asked again since included.
-const noticeKeep = longestMonthly
+const noticeKeep = failwords.LongestMonthly
 
 var limitNotices = struct {
 	sync.Mutex
@@ -73,8 +74,8 @@ func limitEnd(r Rest, header http.Header, body []byte, now time.Time) time.Time 
 	case "resets", "retry-after", "window":
 		end = r.Until
 	}
-	if d := max(retryAfterSaid(header, now), resetsNoted(header, now), resetsAt(body, now)); d > 0 {
-		if t := now.Add(min(d, longestMonthly)); t.After(end) {
+	if d := max(retryAfterSaid(header, now), resetsNoted(header, now), failwords.ResetsAt(body, now)); d > 0 {
+		if t := now.Add(min(d, failwords.LongestMonthly)); t.After(end) {
 			end = t
 		}
 	}

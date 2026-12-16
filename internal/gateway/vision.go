@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
@@ -338,7 +339,7 @@ func autoSpent(model string) error {
 	}
 	when := ""
 	if !back.IsZero() {
-		when = " until " + heldClock(back, time.Now())
+		when = " until " + failwords.HeldClock(back, time.Now())
 	}
 	return fmt.Errorf("%s is out of its allowance%s, as is every other model magpie could describe it with, and none is asked until one is back", model, when)
 }
@@ -911,7 +912,7 @@ func imageRefused(status int, body []byte) bool {
 	default:
 		return false
 	}
-	return imageRefusedWords.Match(wordsOf(body))
+	return imageRefusedWords.Match(failwords.Of(body))
 }
 
 // refuseSight records that pid's model turned an image away (Server.blind):

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -20,7 +21,7 @@ const highRiskMessage = "The request was rejected because it was considered high
 func TestHighRiskErrorMessage(t *testing.T) {
 	for _, msg := range []string{highRiskMessage, " \n" + highRiskMessage + "\n"} {
 		b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg}})
-		if note, ok := policyRefusal(b); !ok || !strings.Contains(note, highRiskMessage) {
+		if note, ok := replyread.PolicyRefusal(b); !ok || !strings.Contains(note, highRiskMessage) {
 			t.Errorf("not classified as a refusal: %s: %q", b, note)
 		}
 	}
@@ -29,7 +30,7 @@ func TestHighRiskErrorMessage(t *testing.T) {
 		`The server quoted "` + highRiskMessage + `"`, "invalid API key",
 	} {
 		b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg}})
-		if note, ok := policyRefusal(b); ok {
+		if note, ok := replyread.PolicyRefusal(b); ok {
 			t.Errorf("unrelated error classified as a refusal: %s: %q", b, note)
 		}
 	}
@@ -39,7 +40,7 @@ func TestHighRiskErrorMessage(t *testing.T) {
 		`data: {"type":"error","error":{"type":"invalid_request_error","message":"` + highRiskMessage + `"}}`,
 		`data: {"type":"response.failed","response":{"error":{"message":"` + highRiskMessage + `"}}}`,
 	} {
-		if kind, status, msg := streamEvent([]byte(event)); kind == eventError || status != refusedStatus || !strings.Contains(msg, highRiskMessage) {
+		if kind, status, msg := streamEvent([]byte(event)); kind == replyread.EventError || status != replyread.RefusedStatus || !strings.Contains(msg, highRiskMessage) {
 			t.Errorf("error event was not a refusal: %s: kind %d, status %d, message %q", event, kind, status, msg)
 		}
 	}

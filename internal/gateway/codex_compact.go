@@ -13,6 +13,7 @@ import (
 
 	"github.com/yetone/magpie/internal/bridge/codexsummary"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -203,7 +204,7 @@ func (s *Server) codexCompact(w http.ResponseWriter, r *http.Request, body []byt
 		if json.Unmarshal(res.IncompleteDetails, &d) == nil && d.Reason != "" {
 			why = d.Reason
 		}
-		err = fmt.Errorf("%s (%s)", incompleteReply, why)
+		err = fmt.Errorf("%s (%s)", replyread.IncompleteReply, why)
 	}
 	if err != nil && prev {
 		who, _ := compactFailure(body, rec)
@@ -314,7 +315,7 @@ func summaryEndedShort(rec *codex.Recorder) bool {
 	if rec.Status != http.StatusBadGateway {
 		return false
 	}
-	line, _, _ := strings.Cut(provider.APIError(rec.Body.Bytes(), ""), magpieSays)
+	line, _, _ := strings.Cut(provider.APIError(rec.Body.Bytes(), ""), replyread.MagpieSays)
 	line = strings.TrimSuffix(line, " (HTTP 502)")
 	return strings.HasSuffix(line, errEndedShort.Error())
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
@@ -1437,7 +1438,7 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 				msg = ev.Response.Error.Message
 			}
 			status, said := wire.RequestRefused(data)
-			code, fs, fsaid := filterRefused(data)
+			code, fs, fsaid := replyread.FilterRefused(data)
 			if status == 0 {
 				status, said = fs, fsaid
 			}
@@ -1488,7 +1489,7 @@ func (d *responsesDecoder) decodeEvent(data string, emit func(ir.Event)) error {
 			msg = cmp.Or(ev.Error.Message, msg)
 		}
 		status, said := wire.RequestRefused(data)
-		code, fs, fsaid := filterRefused(data)
+		code, fs, fsaid := replyread.FilterRefused(data)
 		if status == 0 {
 			status, said = fs, fsaid
 		}

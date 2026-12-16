@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/gateway/toolschema"
@@ -89,7 +90,7 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 			p = q
 			res, err = s.forwardOnce(ctx, p, to, path, body, in)
 		}
-		if err != nil && ctx.Err() == nil && connFailed.MatchString(err.Error()) && !proxyDown.MatchString(err.Error()) {
+		if err != nil && ctx.Err() == nil && connFailed.MatchString(err.Error()) && !failwords.ProxyDown.MatchString(err.Error()) {
 			// nobody took the connection: a group passes it over on
 			// this network until it is reachable again (lan_reach.go)
 			noteReach(p, false)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -32,15 +33,15 @@ func TestRefusalKeepsStopDetails(t *testing.T) {
 			"safety filter: refusal"},
 	} {
 		kind, status, msg := streamEvent([]byte(c.ev))
-		if kind != eventRefusal || status != refusedStatus || msg != c.want {
+		if kind != replyread.EventRefusal || status != replyread.RefusedStatus || msg != c.want {
 			t.Errorf("%s: %d %d %q, want %q", c.name, kind, status, msg, c.want)
 		}
 	}
 	whole := `{"id":"m1","type":"message","role":"assistant","content":[],"stop_reason":"refusal","stop_details":{"type":"refusal","category":"bio","explanation":null}}`
-	if msg, ok := refusedReply([]byte(whole)); !ok || msg != "safety filter: refusal (category bio)" {
+	if msg, ok := replyread.Refused([]byte(whole)); !ok || msg != "safety filter: refusal (category bio)" {
 		t.Errorf("whole reply: %v %q", ok, msg)
 	}
-	if msg, ok := refusedReply([]byte(`{"content":[],"stop_reason":"refusal"}`)); !ok || msg != "safety filter: refusal" {
+	if msg, ok := replyread.Refused([]byte(`{"content":[],"stop_reason":"refusal"}`)); !ok || msg != "safety filter: refusal" {
 		t.Errorf("whole reply without details: %v %q", ok, msg)
 	}
 	// an explanation is the vendor's own words, kept to a line

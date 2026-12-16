@@ -15,6 +15,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -51,8 +52,9 @@ import (
 // kept, which Codex takes as its cue to compact (streamError) and
 // codexCompact as its cue to ask the summary as text (summaryTooLarge).
 
-// bodyCapWords are a vendor's words for a request body over its byte
-// cap, not a conversation over the model's window (tooLong) nor a rate.
+// bodyCapWords are a vendor's words for a request body over its byte cap,
+// not a conversation over the model's window (failwords.TooLong) nor a
+// rate.
 var bodyCapWords = lazyre.New(`(?i)request[ _](body|entity|payload)( size)?( is| was)? (too large|too big|over|larger than|exceeds?|exceeded)|request body is [\d.]+ ?[kmg]i?b|payload too large|entity too large|request_too_large|(body|request|payload) (size )?(exceeds?|exceeded|is over|is larger than) (the )?(max|limit|\d)|length limit exceeded|maximum allowed number of bytes|limit for one request|(max(imum)?|request) (request |body )*size (limit )?(exceeded|of)`)
 
 // byteCapRefusal is a provider's refusal of a request for its bytes: a
@@ -63,8 +65,8 @@ func byteCapRefusal(status int, errBody []byte) bool {
 	if status < 400 || status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusTooManyRequests {
 		return false
 	}
-	words := string(wordsOf(errBody))
-	if tooLong(status, words) {
+	words := string(failwords.Of(errBody))
+	if failwords.TooLong(status, words) {
 		return false
 	}
 	return status == http.StatusRequestEntityTooLarge || bodyCapWords.MatchString(words)
@@ -113,7 +115,7 @@ var capSizes = lazyre.New(`(?i)(\d+(?:\.\d+)?)\s*(bytes|b|kb|kib|mb|mib|gb|gib)\
 // none.
 func statedCap(errBody []byte, sent int) int {
 	least := 0
-	for _, m := range capSizes.FindAllStringSubmatch(string(wordsOf(errBody)), -1) {
+	for _, m := range capSizes.FindAllStringSubmatch(string(failwords.Of(errBody)), -1) {
 		f, err := strconv.ParseFloat(m[1], 64)
 		if err != nil || f <= 0 {
 			continue

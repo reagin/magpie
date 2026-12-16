@@ -13,6 +13,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -169,7 +170,7 @@ func TestQuotaResetHintPreservesError(t *testing.T) {
 	back := time.Now().Add(time.Hour)
 	out := withQuotaResetHint(b, back)
 	msg := gjson.GetBytes(out, "error.message").String()
-	if !strings.HasPrefix(msg, "quota & limit"+magpieSays) || !strings.Contains(msg, "(reset after ") {
+	if !strings.HasPrefix(msg, "quota & limit"+replyread.MagpieSays) || !strings.Contains(msg, "(reset after ") {
 		t.Fatalf("message %q", msg)
 	}
 	if restored := setErrorField(out, "message", "quota & limit"); string(restored) != string(b) {

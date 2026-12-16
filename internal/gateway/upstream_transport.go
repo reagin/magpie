@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/platform/netproxy"
 )
@@ -356,7 +357,7 @@ func (b *regionWatch) Read(p []byte) (int, error) {
 	if room := regionWatchBytes - len(b.head); room > 0 && n > 0 {
 		b.head = append(b.head, p[:min(n, room)]...)
 	}
-	if err == io.EOF && !b.done && regionWords.Match(wordsOf(b.head)) {
+	if err == io.EOF && !b.done && regionWords.Match(failwords.Of(b.head)) {
 		// HTTP/1.1 puts the connection back as the body ends, before any
 		// Close: the next request through the transport finds it gone
 		b.t.pending.Store(true)
@@ -367,7 +368,7 @@ func (b *regionWatch) Read(p []byte) (int, error) {
 func (b *regionWatch) Close() error {
 	err := b.ReadCloser.Close()
 	b.mu.Lock()
-	refused := !b.done && regionWords.Match(wordsOf(b.head))
+	refused := !b.done && regionWords.Match(failwords.Of(b.head))
 	b.done = true
 	b.mu.Unlock()
 	if refused {

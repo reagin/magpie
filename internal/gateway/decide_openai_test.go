@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -243,8 +244,8 @@ func TestOpenAIDecisionsRefusal(t *testing.T) {
 		c.EffortError != "gpt-6-luna declined to say how hard the turn is" {
 		t.Fatalf("%+v %+v", r.Rule, c)
 	}
-	v, err := readJev([]byte(`{"answers":{"effort":{"type":"refusal"},"intent":{"type":"refusal"}}}`), []string{"a", "b"}, false, before{}, true)
-	if !errors.As(err, new(answerError)) || v.Effort != "" || v.Said != "" || v.Intent != "" ||
+	v, err := readJev([]byte(`{"answers":{"effort":{"type":"refusal"},"intent":{"type":"refusal"}}}`), []string{"a", "b"}, false, classify.Before{}, true)
+	if !errors.As(err, new(classify.AnswerError)) || v.Effort != "" || v.Said != "" || v.Intent != "" ||
 		err.Error() != "the decision model declined to say which kind the message is, or declined to say how hard the turn is" {
 		t.Fatalf("refusals read as %+v %v", v, err)
 	}
@@ -378,10 +379,10 @@ func TestOpenAIDecisionsCallsShown(t *testing.T) {
 // they were, and gpt-6-luna still holds a conversation.
 func TestOpenAIDecisionsOnlyLuna(t *testing.T) {
 	s, up, relay := openaiClassified(t, "openai/gpt-6-sol")
-	if _, err := s.askClassifier("openai/gpt-6-sol", []string{"feature", "bug"}, before{}, false, "fix this"); err == nil {
+	if _, err := s.askClassifier("openai/gpt-6-sol", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err == nil {
 		t.Fatal("a chat classifier answering \"chat\" read as an intent")
 	}
-	if _, err := s.askClassifier("relay/gpt-6-luna", []string{"feature", "bug"}, before{}, false, "fix this"); err == nil {
+	if _, err := s.askClassifier("relay/gpt-6-luna", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err == nil {
 		t.Fatal("a chat classifier answering \"chat\" read as an intent")
 	}
 	hits, _ := up.got()

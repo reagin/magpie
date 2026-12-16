@@ -25,14 +25,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 )
 
-// connFailed is the error Go (and Bun, for a plugin's fetch) gives when no
-// connection was made: a name that didn't resolve, no route, refused, a
-// dial or TLS handshake that timed out. A proxy that is down (proxyDown)
-// is told apart before it.
+// connFailed is the error Go (and Bun, for a plugin's fetch) gives when
+// no connection was made: a name that didn't resolve, no route, refused,
+// a dial or TLS handshake that timed out. A proxy that is down
+// (failwords.ProxyDown) is told apart before it.
 var connFailed = lazyre.New(`dial tcp |dial udp |lookup [^ ]+|TLS handshake timeout|network is unreachable|no route to host|Unable to connect|ConnectionRefused|FailedToOpenSocket|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH`)
 
 // heardFresh is how long a reply from anywhere says the network is up.
@@ -177,7 +178,7 @@ func reachesNone(hosts []string) bool {
 // lately, and the network is down or reaches none of the other providers.
 // With no other provider to ask, and an interface up, it is c's.
 func (s *Server) offlineFailure(c candidate, status int, body []byte) bool {
-	if status != http.StatusBadGateway || proxyDown.Match(body) || !connFailed.Match(body) {
+	if status != http.StatusBadGateway || failwords.ProxyDown.Match(body) || !connFailed.Match(body) {
 		return false
 	}
 	n := &s.network

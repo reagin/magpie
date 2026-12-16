@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/sseio"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -167,15 +168,15 @@ func (h *holdWriter) scan() {
 			return
 		}
 		switch kind, status, msg := streamEvent(rest[:end]); kind {
-		case eventLead:
+		case replyread.EventLead:
 			continue
-		case eventBlank:
+		case replyread.EventBlank:
 			h.spoke = true
 			continue
-		case eventBuffering:
+		case replyread.EventBuffering:
 			h.buffered = true
 			continue
-		case eventThinking:
+		case replyread.EventThinking:
 			if h.thinkingShown && !h.wantWhole {
 				h.thoughtThrough = h.hold
 				h.flow()
@@ -183,23 +184,23 @@ func (h *holdWriter) scan() {
 			}
 			h.thinking = true
 			continue
-		case eventError, eventRefusalError:
+		case replyread.EventError, replyread.EventRefusalError:
 			h.failure, h.failMsg = status, msg
-			h.refused = kind == eventRefusalError
+			h.refused = kind == replyread.EventRefusalError
 			if h.stop != nil {
 				h.stop()
 			}
 			return
-		case eventRefusal:
+		case replyread.EventRefusal:
 			// A refusal's stop marker can still have usage and the
 			// protocol's terminator after it; an error above cannot.
 			h.failure, h.failMsg, h.refused = status, msg, true
 			return
-		case eventEmptyEnd:
+		case replyread.EventEmptyEnd:
 			if h.emptyFails && !h.spoke && !h.thinking {
 				// nothing said, not even reasoning, and the reply over:
 				// its usage and terminator may follow, which nobody gets
-				h.failure, h.failMsg = http.StatusBadGateway, emptyEnded
+				h.failure, h.failMsg = http.StatusBadGateway, replyread.EmptyEnded
 				if h.stop != nil {
 					h.stop()
 				}
@@ -208,7 +209,7 @@ func (h *holdWriter) scan() {
 		}
 		h.spoke = true
 		if h.wantWhole {
-			if why, ok := endedIncomplete(rest[:end]); ok && !h.review {
+			if why, ok := replyread.EndedIncomplete(rest[:end]); ok && !h.review {
 				h.failure, h.failMsg = http.StatusBadGateway, why
 				return
 			}

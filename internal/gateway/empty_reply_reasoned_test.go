@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/ir"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -45,11 +46,11 @@ func TestEmptyReplySaysWhatItSpent(t *testing.T) {
 				t.Fatal(err)
 			}
 			reply = sse(role, spent, `data: [DONE]`)
-			if _, body := post(t, x.path, x.body); !strings.Contains(body, "Copilot: "+emptyReply+" — "+told) {
+			if _, body := post(t, x.path, x.body); !strings.Contains(body, "Copilot: "+replyread.Empty+" — "+told) {
 				t.Errorf("a reply that reasoned and said nothing: %q", body)
 			}
 			reply = sse(role, nothing, `data: [DONE]`)
-			if _, body := post(t, x.path, x.body); !strings.Contains(body, emptyReply) || strings.Contains(body, "output tokens") || strings.Contains(body, "compact") {
+			if _, body := post(t, x.path, x.body); !strings.Contains(body, replyread.Empty) || strings.Contains(body, "output tokens") || strings.Contains(body, "compact") {
 				t.Errorf("a reply that counted no output: %q", body)
 			}
 		})
@@ -61,10 +62,10 @@ func TestEmptyReplyFailedWords(t *testing.T) {
 		u    ir.Usage
 		want string
 	}{
-		{ir.Usage{}, "X: " + emptyReply},
-		{ir.Usage{Input: 9}, "X: " + emptyReply},
-		{ir.Usage{Output: 40}, "X: " + emptyReply + " — the model counted 40 output tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
-		{ir.Usage{Output: 10, Reasoning: 30}, "X: " + emptyReply + " — the model counted 30 reasoning tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
+		{ir.Usage{}, "X: " + replyread.Empty},
+		{ir.Usage{Input: 9}, "X: " + replyread.Empty},
+		{ir.Usage{Output: 40}, "X: " + replyread.Empty + " — the model counted 40 output tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
+		{ir.Usage{Output: 10, Reasoning: 30}, "X: " + replyread.Empty + " — the model counted 30 reasoning tokens, and its reply carried no text or tool call; if trying again ends the same way, switch to another model or compact the conversation"},
 	} {
 		if got := emptyReplyFailed("X", c.u); got != c.want {
 			t.Errorf("%+v:\n got %q\nwant %q", c.u, got, c.want)

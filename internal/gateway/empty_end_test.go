@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -68,7 +69,7 @@ func TestEmptyStopFailsOverToTheNextMember(t *testing.T) {
 			}
 			r := s.trace.routes[len(s.trace.routes)-1]
 			if len(r.Tries) != 2 || r.Tries[0].Status != 502 || r.Tries[0].Fail != failOther || r.Tries[0].Rest != nil ||
-				!strings.Contains(r.Tries[0].Error, emptyReply) {
+				!strings.Contains(r.Tries[0].Error, replyread.Empty) {
 				t.Fatalf("tries: %+v", r.Tries)
 			}
 		})
@@ -90,7 +91,7 @@ func TestEmptyWholeReplyFailsOverToTheNextMember(t *testing.T) {
 		t.Fatalf("%d %s (a %d, b %d, c %d)", code, body, a.n, b.n, c.n)
 	}
 	r := s.trace.routes[len(s.trace.routes)-1]
-	if len(r.Tries) != 2 || r.Tries[0].Fail != failOther || r.Tries[0].Rest != nil || !strings.Contains(r.Tries[0].Error, emptyReply) {
+	if len(r.Tries) != 2 || r.Tries[0].Fail != failOther || r.Tries[0].Rest != nil || !strings.Contains(r.Tries[0].Error, replyread.Empty) {
 		t.Fatalf("tries: %+v", r.Tries)
 	}
 }
@@ -106,7 +107,7 @@ func TestEmptyStopEndsAtTheLastMember(t *testing.T) {
 	threeGroup(t, a, b, c)
 	s := New()
 	code, body := postAs(t, s, "", `{"model":"group/g","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
-	if code != 200 || !strings.Contains(body, `"finish_reason":"stop"`) || strings.Contains(body, emptyReply) {
+	if code != 200 || !strings.Contains(body, `"finish_reason":"stop"`) || strings.Contains(body, replyread.Empty) {
 		t.Fatalf("%d %s", code, body)
 	}
 	if a.n != 1 || b.n != 1 || c.n != 1 {
@@ -148,18 +149,18 @@ func TestStreamEventEmptyEnd(t *testing.T) {
 		ev   string
 		kind int
 	}{
-		{`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, eventEmptyEnd},
-		{`data: {"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop"}]}`, eventEmptyEnd},
-		{`data: {"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"stop"}]}`, eventContent},
-		{`data: {"choices":[{"index":0,"delta":{"reasoning_content":"hm"},"finish_reason":"stop"}]}`, eventContent},
-		{`data: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`, eventContent},
-		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":0}}`, eventEmptyEnd},
-		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}`, eventContent},
-		{`event: response.completed` + "\n" + `data: {"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":0}}}`, eventEmptyEnd},
-		{`event: response.completed` + "\n" + `data: {"type":"response.completed","response":{"status":"incomplete","output":[]}}`, eventContent},
-		{`data: {"candidates":[{"content":{"role":"model","parts":[{"text":""}]},"finishReason":"STOP"}]}`, eventEmptyEnd},
-		{`data: {"candidates":[{"content":{"role":"model","parts":[{"text":"hi"}]},"finishReason":"STOP"}]}`, eventContent},
-		{`data: {"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"MAX_TOKENS"}]}`, eventContent},
+		{`data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, replyread.EventEmptyEnd},
+		{`data: {"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop"}]}`, replyread.EventEmptyEnd},
+		{`data: {"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":"stop"}]}`, replyread.EventContent},
+		{`data: {"choices":[{"index":0,"delta":{"reasoning_content":"hm"},"finish_reason":"stop"}]}`, replyread.EventContent},
+		{`data: {"choices":[{"index":0,"delta":{},"finish_reason":"length"}]}`, replyread.EventContent},
+		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":0}}`, replyread.EventEmptyEnd},
+		{`event: message_delta` + "\n" + `data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}`, replyread.EventContent},
+		{`event: response.completed` + "\n" + `data: {"type":"response.completed","response":{"status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":0}}}`, replyread.EventEmptyEnd},
+		{`event: response.completed` + "\n" + `data: {"type":"response.completed","response":{"status":"incomplete","output":[]}}`, replyread.EventContent},
+		{`data: {"candidates":[{"content":{"role":"model","parts":[{"text":""}]},"finishReason":"STOP"}]}`, replyread.EventEmptyEnd},
+		{`data: {"candidates":[{"content":{"role":"model","parts":[{"text":"hi"}]},"finishReason":"STOP"}]}`, replyread.EventContent},
+		{`data: {"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"MAX_TOKENS"}]}`, replyread.EventContent},
 	} {
 		if k, _, _ := streamEvent([]byte(x.ev)); k != x.kind {
 			t.Errorf("streamEvent(%s) = %d, want %d", x.ev, k, x.kind)
@@ -167,7 +168,7 @@ func TestStreamEventEmptyEnd(t *testing.T) {
 	}
 }
 
-// readWhole tells a whole reply with nothing in it apart from one with
+// replyread.Whole tells a whole reply with nothing in it apart from one with
 // something, or one cut at its length, in each protocol.
 func TestReadWholeEmpty(t *testing.T) {
 	for _, x := range []struct {
@@ -189,7 +190,7 @@ func TestReadWholeEmpty(t *testing.T) {
 		{`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"f"}}]},"finishReason":"STOP"}]}`, false},
 		{`{"error":{"message":"boom"}}`, false},
 	} {
-		if _, _, empty := readWhole([]byte(x.body)); empty != x.empty {
+		if _, _, empty := replyread.Whole([]byte(x.body)); empty != x.empty {
 			t.Errorf("readWhole(%s) empty = %v, want %v", x.body, empty, x.empty)
 		}
 	}
@@ -227,7 +228,7 @@ func TestEmptyEndFromEachUpstreamFailsOver(t *testing.T) {
 			if code != 200 || !strings.Contains(body, "from b") || a.n != 1 || b.n != 1 {
 				t.Fatalf("%d %s (a %d, b %d) %+v", code, body, a.n, b.n, s.trace.routes[len(s.trace.routes)-1].Tries)
 			}
-			if r := s.trace.routes[len(s.trace.routes)-1]; r.Tries[0].Rest != nil || !strings.Contains(r.Tries[0].Error, emptyReply) {
+			if r := s.trace.routes[len(s.trace.routes)-1]; r.Tries[0].Rest != nil || !strings.Contains(r.Tries[0].Error, replyread.Empty) {
 				t.Fatalf("tries: %+v", r.Tries)
 			}
 		})

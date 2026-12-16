@@ -12,6 +12,7 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
 	"github.com/yetone/magpie/internal/provider"
@@ -120,7 +121,7 @@ func (s *Server) drawingAccounts(r *http.Request, p provider.Provider, model, as
 
 // restDrawer rests the image model on c's account when the account is out
 // of its quota for it, until the reset the refusal names (Antigravity's
-// "Your quota will reset after 3h19m30s.", resetsAt), or a ChatGPT
+// "Your quota will reset after 3h19m30s.", failwords.ResetsAt), or a ChatGPT
 // account's image window's as its headers told it (codex.ImageHeardOf), else
 // quotaRest; a 429 the headers said came with that window full is out of
 // quota whatever its words. Only the model rests (restID), never the
@@ -148,7 +149,7 @@ func restDrawer(c candidate, code int, msg string) {
 	r := Rest{Why: failQuota, Status: code, By: "quota", Key: c.restID(), Model: c.model,
 		agent: agent, user: user, said: msg}
 	d := quotaRest
-	if w := resetsAt([]byte(msg), now); w > 0 {
+	if w := failwords.ResetsAt([]byte(msg), now); w > 0 {
 		d, r.By = min(w, longestQuota), "resets"
 	} else if told {
 		// a ChatGPT image refusal whose body names no reset: its window's,

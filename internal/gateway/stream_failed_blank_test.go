@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -136,15 +137,15 @@ func TestBlankThenStreamFailureFailsOver(t *testing.T) {
 		ev   string
 		kind int
 	}{
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":" "}}]}`, eventBlank},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":"\n"},"finish_reason":"stop"}]}`, eventContent},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":" hi"}}]}`, eventContent},
-		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"  "}}`, eventBlank},
-		{`event: response.output_text.delta` + "\n" + `data: {"type":"response.output_text.delta","delta":"\n"}`, eventBlank},
-		{`event: response.output_item.done` + "\n" + `data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":" "}]}}`, eventBlank},
-		{`event: response.output_item.done` + "\n" + `data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":" a"}]}}`, eventContent},
-		{`data: {"candidates":[{"content":{"parts":[{"text":" "}]}}]}`, eventBlank},
-		{`data: {"candidates":[{"content":{"parts":[{"text":" "}]},"finishReason":"STOP"}]}`, eventContent},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":" "}}]}`, replyread.EventBlank},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":"\n"},"finish_reason":"stop"}]}`, replyread.EventContent},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":" hi"}}]}`, replyread.EventContent},
+		{`event: content_block_delta` + "\n" + `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"  "}}`, replyread.EventBlank},
+		{`event: response.output_text.delta` + "\n" + `data: {"type":"response.output_text.delta","delta":"\n"}`, replyread.EventBlank},
+		{`event: response.output_item.done` + "\n" + `data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":" "}]}}`, replyread.EventBlank},
+		{`event: response.output_item.done` + "\n" + `data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":" a"}]}}`, replyread.EventContent},
+		{`data: {"candidates":[{"content":{"parts":[{"text":" "}]}}]}`, replyread.EventBlank},
+		{`data: {"candidates":[{"content":{"parts":[{"text":" "}]},"finishReason":"STOP"}]}`, replyread.EventContent},
 	} {
 		if k, _, _ := streamEvent([]byte(x.ev)); k != x.kind {
 			t.Errorf("streamEvent(%s) = %d, want %d", x.ev, k, x.kind)

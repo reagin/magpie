@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -165,17 +166,17 @@ func TestStreamErrorBeforeContentFailsOver(t *testing.T) {
 		ev   string
 		kind int
 	}{
-		{`: keep-alive`, eventLead},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}`, eventLead},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":"hi"}}]}`, eventContent},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, eventEmptyEnd},
-		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"error"}]}`, eventError},
-		{`data: {"error":{"message":"upstream failed"}}`, eventError},
-		{`event: response.created` + "\n" + `data: {"type":"response.created","response":{"id":"r"}}`, eventLead},
-		{`event: codex.rate_limits` + "\n" + `data: {"type":"codex.rate_limits","plan_type":"plus","rate_limits":{"allowed":true}}`, eventLead},
-		{`event: response.failed` + "\n" + `data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"boom"}}}`, eventError},
-		{`event: response.output_text.delta` + "\n" + `data: {"type":"response.output_text.delta","delta":"hi"}`, eventContent},
-		{`data: [DONE]`, eventContent},
+		{`: keep-alive`, replyread.EventLead},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}`, replyread.EventLead},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{"content":"hi"}}]}`, replyread.EventContent},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`, replyread.EventEmptyEnd},
+		{`data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"error"}]}`, replyread.EventError},
+		{`data: {"error":{"message":"upstream failed"}}`, replyread.EventError},
+		{`event: response.created` + "\n" + `data: {"type":"response.created","response":{"id":"r"}}`, replyread.EventLead},
+		{`event: codex.rate_limits` + "\n" + `data: {"type":"codex.rate_limits","plan_type":"plus","rate_limits":{"allowed":true}}`, replyread.EventLead},
+		{`event: response.failed` + "\n" + `data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"boom"}}}`, replyread.EventError},
+		{`event: response.output_text.delta` + "\n" + `data: {"type":"response.output_text.delta","delta":"hi"}`, replyread.EventContent},
+		{`data: [DONE]`, replyread.EventContent},
 	} {
 		if k, _, _ := streamEvent([]byte(x.ev)); k != x.kind {
 			t.Errorf("streamEvent(%s) = %d, want %d", x.ev, k, x.kind)

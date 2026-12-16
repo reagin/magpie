@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -95,7 +96,7 @@ func TestEveryVendorsOverflow(t *testing.T) {
 		{400, "提示词超出最大长度"},
 		{413, "请求内容过长"},
 	} {
-		if !tooLong(tc.status, tc.msg) {
+		if !failwords.TooLong(tc.status, tc.msg) {
 			t.Errorf("%q isn't taken for a conversation too long", tc.msg)
 		}
 		if retryable(tc.status, []byte(tc.msg)) {
@@ -106,7 +107,7 @@ func TestEveryVendorsOverflow(t *testing.T) {
 		}
 	}
 	// a rate limit worded with tokens is still one
-	if tooLong(429, "Too many tokens, please wait before trying again.") {
+	if failwords.TooLong(429, "Too many tokens, please wait before trying again.") {
 		t.Error("a rate limit taken for a conversation too long")
 	}
 }
@@ -130,7 +131,7 @@ func TestChineseNotTooLong(t *testing.T) {
 		"服务出现问题，请联系管理员",
 		"模型不存在",
 	} {
-		if tooLong(400, msg) {
+		if failwords.TooLong(400, msg) {
 			t.Errorf("%q taken for a conversation too long", msg)
 		}
 	}

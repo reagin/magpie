@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
-	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // forbidden is a plain 403, or a plain 5xx (plainUnavailable), one
@@ -37,11 +37,11 @@ func plainForbidden(c candidate, status int, body []byte) bool {
 // path. Such a 5xx may be an outage or the request's: an upstream, or a
 // plugin putting its upstream's error in its own words, refusing a
 // request it will always refuse (mycf_711 on Discord: 127 of one
-// provider's 128 503s, "AIError AI服务异常" word for word, were one
-// agent's request with an empty tool schema, and each walked every
-// account into backoff). forbiddenAlike tells them apart: the same words
-// from two accounts, while the provider answers other requests. A request
-// that got no reply at all (unansweredWords) isn't one: its words are Go's
+// provider's 128 503s, "AIError AI服务异常" word for word, were one agent's
+// request with an empty tool schema, and each walked every account into
+// backoff). forbiddenAlike tells them apart: the same words from two
+// accounts, while the provider answers other requests. A request that got
+// no reply at all (failwords.Unanswered) isn't one: its words are Go's
 // about the connection, the same from every account whatever went wrong.
 func plainUnavailable(c candidate, status int, body []byte) bool {
 	switch carriedStatus(status, body) {
@@ -51,34 +51,19 @@ func plainUnavailable(c candidate, status int, body []byte) bool {
 	}
 	return failureOf(c, status, body) == failOther && !vendorOverloaded(status, body) &&
 		!modelRefused(status, body) && !codex.Reset(status, body) && !protectionRefused(status, body) &&
-		!fastjson.BodyHas(body, didNotStream) && !unansweredWords.Match(body) && refusalWords(status, body) != ""
+		!fastjson.BodyHas(body, didNotStream) && !failwords.Unanswered.Match(body) && refusalWords(status, body) != ""
 }
 
-// unansweredWords are the error Go's client gives a request that had no reply
-// at all, as magpie writes it in a 502 (`<provider>: Post "<url>": EOF`):
-// the connection closed or reset before a byte of a reply, or wasn't
-// made. Two accounts' read word for word alike, the URL being the
-// provider's, but say nothing of the request: two ChatGPT accounts'
-// "Codex: Post …/backend-api/codex/responses: EOF" were taken for a 5xx
-// the request gets (sameRefusal), and a Cindy subagent's turn was told
-// the 502 after 1.7s, its last account not asked again after a moment
-// as for any other 502 that passes (Zanghaihuase6m on X). The quote may
-// come escaped, in the JSON of the error.
-var unansweredWords = lazyre.New(`\b(?:Post|Get|Put|Patch|Delete|Head) \\?"[a-z][a-z0-9+.-]*://[^"\s]*\\?": `)
-
-// idRun is a run in an error's words that differs from one try to the
-// next: a request or trace id, a timestamp.
-var idRun = lazyre.New(`[0-9a-fA-F][0-9a-fA-F-]{11,}|\d{6,}`)
-
 // refusalWords is a 5xx's status and the words it said, ids left out
-// (idRun), for two tries' to be compared; "" when it said nothing, as a
-// bare 502 from a proxy down does, which proves nothing alike.
+// (failwords.IDRun), for two tries' to be compared; "" when it said
+// nothing, as a bare 502 from a proxy down does, which proves nothing
+// alike.
 func refusalWords(status int, body []byte) string {
-	w := strings.Join(strings.Fields(string(wordsOf(body))), " ")
+	w := strings.Join(strings.Fields(string(failwords.Of(body))), " ")
 	if w == "" {
 		return ""
 	}
-	w = idRun.ReplaceAllString(w, "#")
+	w = failwords.IDRun.ReplaceAllString(w, "#")
 	if len(w) > 512 {
 		w = w[:512]
 	}

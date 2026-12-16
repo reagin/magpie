@@ -8,33 +8,16 @@ import (
 
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/copilot"
 	"github.com/yetone/magpie/internal/provider/opencode"
 )
-
-// quotaWords are how vendors say "out of quota" or "slow down" when their
-// status code doesn't: some answer 400 or 403 with it. AStudio's spent
-// points (pointsSpent) too.
-var quotaWords = lazyre.New(`(?i)quota|insufficient|balance|credit|billing|` + pointsSpent + `|out of budget|budget (exceeded|exhausted)|exceeded|rate.?limit|usage.?limit|limit.?reached|(?:hit|reached) your .*limit|limit.{0,24}resets|too many requests|overloaded|余额|额度|欠费|限流|频率|频繁|速率|套餐|用量|上限`)
-
-// quotaSaid is whether an error's words, with no status to go by, say
-// out of quota or slow down: quotaWords, unless they say the conversation
-// is too long for the model, whose "context_length_exceeded" or "exceeds
-// the maximum" holds quotaWords' "exceeded" (#1944).
-func quotaSaid(msg string) bool {
-	return quotaWords.MatchString(msg) && !tooLong(http.StatusBadRequest, msg) && !strings.Contains(msg, claude.TUIErrLead)
-}
-
-// unservedWords are how a vendor says the model isn't one it serves this
-// key, or this way — words another provider, or key, may not answer with.
-// provider.ModelUnserved owns them: a plugin's 401 that says them doesn't
-// mark the account's sign-in either.
-var unservedWords = provider.ModelUnserved
 
 // modelRefused says the vendor turned the request away over its model
 // alone — not one this key's plan, or this key, may use: SenseNova's 403
@@ -48,7 +31,7 @@ func modelRefused(status int, body []byte) bool {
 		// a relay pooling accounts says why each refused it in the last
 		// one's words (poolLastError): when those are the model's, the
 		// model is what the relay can't serve, not the key
-		if m := poolLastError.FindSubmatch(wordsOf(body)); m != nil {
+		if m := poolLastError.FindSubmatch(failwords.Of(body)); m != nil {
 			return modelRefused(http.StatusNotFound, m[1])
 		}
 		return false
@@ -62,8 +45,8 @@ func modelRefused(status int, body []byte) bool {
 		return false
 	}
 	// the words are matched decoded, too (#1669)
-	body = wordsOf(body)
-	return unservedWords.Match(body) && !quotaWords.Match(body) && !refusedWords.Match(body) && !zdrRefused(status, body)
+	body = failwords.Of(body)
+	return failwords.Unserved.Match(body) && !failwords.Quota.Match(body) && !refusedWords.Match(body) && !zdrRefused(status, body)
 }
 
 // poolLastError is a relay that pools accounts (CLIProxyAPI) answering,
@@ -118,12 +101,12 @@ func modelRetired(status int, body []byte) bool {
 	}
 	// the safety filter turning the request away (#3274) is about the
 	// request, whatever its message says of the model
-	if _, refused := policyRefusal(body); refused {
+	if _, refused := replyread.PolicyRefusal(body); refused {
 		return false
 	}
 	// the words are matched decoded, too (#1669)
-	body = wordsOf(body)
-	if quotaWords.Match(body) {
+	body = failwords.Of(body)
+	if failwords.Quota.Match(body) {
 		return false
 	}
 	// OpenCode Go's 400 for a model its plan doesn't include ("Model
@@ -161,7 +144,7 @@ var imageSizeLimitWords = lazyre.New(`(?i)\b(?:images?|pictures?|photos?)\b[^.!?
 // imageSizeLimitRefused identifies only an upstream image-size limit that a
 // sibling provider may accept. Context overflows keep their existing path.
 func imageSizeLimitRefused(status int, body []byte) bool {
-	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge || tooLong(status, string(wordsOf(body))) {
+	if status != http.StatusBadRequest && status != http.StatusRequestEntityTooLarge || failwords.TooLong(status, string(failwords.Of(body))) {
 		return false
 	}
 	return imageSizeLimitWords.MatchString(provider.VendorWords(body))
@@ -243,13 +226,13 @@ var unsaidWords = lazyre.New(`(?i)(^|"|\\"|: )invalid request error trace_id: [0
 // Google's word for a thought signature it didn't give (wire.SignatureRefused:
 // "Corrupted thought signature.", one Vertex AI gave replayed to AI Studio,
 // mimi001234) is one: the member that gave it may take it.
-// One that also says the account is out of quota or credit (quotaWords,
-// creditWords: "请充值") is that, and rests it (#4095).
+// One that also says the account is out of quota or credit (failwords.Quota,
+// failwords.Credit: "请充值") is that, and rests it (#4095).
 func shapeRefused(status int, body []byte) bool {
 	// the words are matched decoded, too (#1669)
-	body = wordsOf(body)
+	body = failwords.Of(body)
 	return (status == 400 || status == 422) && (shapeWords.Match(body) || unsaidWords.Match(body) || customToolRefusal.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) || codex.UpstreamFailedWords.Match(body) || reasoningBackRefused(body) || wire.SignatureRefused.Match(body)) &&
-		!quotaWords.Match(body) && !creditWords.Match(body) && !unservedWords.Match(body) && !refusedWords.Match(body)
+		!failwords.Quota.Match(body) && !failwords.Credit.Match(body) && !failwords.Unserved.Match(body) && !refusedWords.Match(body)
 }
 
 // shapeToldHeader carries, from forward through keepRetry to the routing
@@ -310,7 +293,7 @@ var googleRegionWords = lazyre.New(`(?i)\buser location is not supported for the
 // (taoxiaoxin, #5182: Antigravity's gemini-3.8-flash refused, its Claude
 // models answered), and no account rests for it.
 func regionNote(model string, status int, body []byte) string {
-	words := wordsOf(body)
+	words := failwords.Of(body)
 	if !regionRefused(status, words) {
 		return ""
 	}
@@ -356,7 +339,7 @@ func protectionRefused(status int, body []byte) bool {
 // line, {"error":{…,"type":"cmd_zdr_no_providers","code":400}}. Matched
 // where the error names its code, not in its words: "…a different
 // model.","type":"invalid_request_error" reads as a model unserved
-// (unservedWords) otherwise.
+// (failwords.Unserved) otherwise.
 var zdrCoded = lazyre.New(`\\?"(type|code)\\?"\s*:\s*\\?"cmd_zdr_no_providers\\?"`)
 
 // zdrRefused says Command Code turned the request away for its Zero Data
@@ -407,15 +390,15 @@ func elsewhere(left []candidate, c candidate) []candidate {
 // provider.WBRestrictedHint or provider.ZCodeRestrictedHint) — rather
 // than for quota or a passing fault. A vendor's risk control reads the
 // request as well as the account, so the same request sent on to another
-// of its accounts trips it there too. Another computer's magpie that
-// says so (remoteModelRest) speaks for one account of its own, and its
-// other models may be other vendors: it walls off nothing here. Nor does
+// of its accounts trips it there too. Another computer's magpie that says
+// so (remoteModelRest) speaks for one account of its own, and its other
+// models may be other vendors: it walls off nothing here. Nor does
 // Google's suspension of an account for its terms (googleSuspended): it
 // says the service was disabled in this account before the request came,
 // a ruling on the account, not on what was sent, so the provider's other
 // accounts are asked (bestony on Discord). Nor does Anthropic's disabling
-// of a Claude account or organization (claudeAccountOff): the same. Nor
-// GitHub's turning a Copilot account away under its terms
+// of a Claude account or organization (failwords.ClaudeAccountOff): the
+// same. Nor GitHub's turning a Copilot account away under its terms
 // (provider.CopilotToSHint): it refuses the account's GitHub token before
 // the request is sent, so nothing of the request was read.
 func riskRefused(c candidate, status int, header http.Header, body []byte) bool {
@@ -423,7 +406,7 @@ func riskRefused(c candidate, status int, header http.Header, body []byte) bool 
 		return false
 	}
 	status = carriedStatus(status, body)
-	return !googleSuspended(c.p, status, body) && !claudeAccountOff(c.p, status, body) && !fastjson.BodyHas(wordsOf(body), copilot.ToSHint)
+	return !googleSuspended(c.p, status, body) && !failwords.ClaudeAccountOff(c.p, status, body) && !fastjson.BodyHas(failwords.Of(body), copilot.ToSHint)
 }
 
 // elsewhereWeighed is elsewhere on a list of candidates beside their
@@ -457,7 +440,7 @@ func retryable(status int, body []byte) bool {
 	}
 	raw := body
 	// the words are matched decoded, too (#1669)
-	body = wordsOf(body)
+	body = failwords.Of(body)
 	switch {
 	case overflowed(status, body):
 		// a conversation too long for the model is as long on every
@@ -483,7 +466,7 @@ func retryable(status int, body []byte) bool {
 		// the vendor's firewall blocked this address (Alibaba Cloud's 405
 		// in front of zcode.z.ai): another provider goes another way
 		return true
-	case restrictedSaid(status, body):
+	case failwords.RestrictedSaid(status, body):
 		// magpie's own restricted-account hint (ZCode's 405 code 3012,
 		// WorkBuddy's 11140) on any 4xx: the account is restricted, so
 		// another provider in the group can still serve the request
@@ -498,11 +481,11 @@ func retryable(status int, body []byte) bool {
 		// out of credit, as failure reads it, whatever the status: another
 		// account may have a balance. SuperMagic's 400 "您的可用积分已不足…
 		// 通过「充值」通道补充积分" read as credit, but no word of
-		// quotaWords' is in it, so a group never asked the account with
+		// failwords.Quota' is in it, so a group never asked the account with
 		// 6,467 points and the empty one was never rested (#4095,
 		// mycf_711)
 		return true
-	case status >= 400 && status < 500 && claudeOffWords.Match(body):
+	case status >= 400 && status < 500 && failwords.ClaudeOff.Match(body):
 		// the account turned off (its organization disabled, on hold):
 		// nothing about the request, which another member may serve. A
 		// 400, it ended the group at the disabled account (Ramon317317)
@@ -513,7 +496,7 @@ func retryable(status int, body []byte) bool {
 		// WorkBuddy's 400. Another member may take the same prompt
 		return true
 	case status == 400, status == 422:
-		return quotaWords.Match(body) || unservedWords.Match(body) || refusedWords.Match(body) || shapeWords.Match(body) || unsaidWords.Match(body) || regionWords.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) ||
+		return failwords.Quota.Match(body) || failwords.Unserved.Match(body) || refusedWords.Match(body) || shapeWords.Match(body) || unsaidWords.Match(body) || regionWords.Match(body) || picture.ZhipuRefusal.Match(body) || wrongEndpoint(status, body) ||
 			// a relay's own word that the provider behind it turned the
 			// request away (#4632): another member may answer
 			codex.UpstreamFailedWords.Match(body) ||
@@ -534,7 +517,7 @@ func retryable(status int, body []byte) bool {
 // a refusal of the request: the group's next member is asked, and nobody
 // rests (holdWriter.settle, restAfter).
 func legalRefused(status int, body []byte) bool {
-	return status == http.StatusUnavailableForLegalReasons && !regionRefused(status, wordsOf(body))
+	return status == http.StatusUnavailableForLegalReasons && !regionRefused(status, failwords.Of(body))
 }
 
 // legalNote is a 451's refusal note: its reason, and the vendor's words,
@@ -544,5 +527,5 @@ func legalNote(body []byte) string {
 	if len(said) > 1000 {
 		said = said[:1000] + "…"
 	}
-	return refusedNote("451") + " — " + said
+	return replyread.RefusedNote("451") + " — " + said
 }

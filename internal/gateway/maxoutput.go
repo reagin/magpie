@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/lazyre"
@@ -328,7 +329,7 @@ func outputFieldRefused(status int, body []byte) bool {
 	if !badRequest(status) {
 		return false
 	}
-	w := wordsOf(body)
+	w := failwords.Of(body)
 	if replyLeft(w) > 0 {
 		return false
 	}
@@ -385,7 +386,7 @@ func statedOutputCap(errBody []byte, asked int) int {
 	if asked <= 0 {
 		return 0
 	}
-	w := wordsOf(errBody)
+	w := failwords.Of(errBody)
 	least := 0
 	for _, m := range outputCapWords.FindAllIndex(w, -1) {
 		n := leastFigure(w[m[1]:min(len(w), m[1]+outputCapSlack)], asked)

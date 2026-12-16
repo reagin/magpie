@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -38,7 +40,7 @@ func TestCarriedErrorFailsAsItsStatus(t *testing.T) {
 	}
 	// minute limits that name themselves a rate limit fail the same at 200
 	for body, want := range minuteLimitBodies {
-		if streamStatus(string(wordsOf([]byte(body)))) != 429 {
+		if replyread.StreamStatus(string(failwords.Of([]byte(body)))) != 429 {
 			continue
 		}
 		if got := failure(200, []byte(body)); got != want {

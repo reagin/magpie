@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -136,7 +137,7 @@ func TestOwnSamplingLeftOutForReasoningModels(t *testing.T) {
 	} {
 		t.Run(c.model, func(t *testing.T) {
 			s, took := sampled(t)
-			v, err := s.askClassifier(c.model, []string{"code", "chat"}, before{}, false, "hi")
+			v, err := s.askClassifier(c.model, []string{"code", "chat"}, classify.Before{}, false, "hi")
 			sent := took()
 			if err != nil || v.Intent != "code" {
 				t.Fatalf("%+v %v: %+v", v, err, sent)

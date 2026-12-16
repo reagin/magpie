@@ -20,10 +20,12 @@ import (
 	"github.com/yetone/magpie/internal/gateway/antigravity"
 	"github.com/yetone/magpie/internal/gateway/backend/claude"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/media"
 	"github.com/yetone/magpie/internal/gateway/picture"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/platform/netproxy"
@@ -1608,7 +1610,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				cands = cands[:i+1]
 			} else if _, back, held := timedHeld([]candidate{c}); held {
 				// The rest covers this model, or its whole key or account.
-				skipped = append(skipped, c.label()+": resting until "+heldClock(back, time.Now()))
+				skipped = append(skipped, c.label()+": resting until "+failwords.HeldClock(back, time.Now()))
 				continue
 			}
 		}
@@ -1934,7 +1936,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// next member while one is left (emptyEnded, #6712); the last
 		// one's goes as it came
 		hw.emptyFails = isGroup && !last && !pass
-		// WorkBuddy's 400 11133 goes to the next one too (wbModelState)
+		// WorkBuddy's 400 11133 goes to the next one too
+		// (failwords.WorkBuddyModelState)
 		hw.p = c.p
 		// Claude's and GPT's reasoning is held for a refusal after it only
 		// while another candidate could answer instead: the last one's
@@ -2333,7 +2336,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if rested.Why != failRate {
 				what = "out of its allowance"
 			}
-			msg := fmt.Sprintf("%s (%s: not asked again before %s)", said, what, heldClock(back, time.Now()))
+			msg := fmt.Sprintf("%s (%s: not asked again before %s)", said, what, failwords.HeldClock(back, time.Now()))
 			held, heldBack, call.Status, call.Error = true, back, rested.Status, media.NameOnce(c.p, msg)
 			if wait := time.Until(back); wait > 0 {
 				hw.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
@@ -2367,7 +2370,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// refusal is given again without asking, with when the first
 			// of them is back as Retry-After, for an agent that waits as
 			// told to ask then rather than at once
-			msg := fmt.Sprintf("%s (out of its allowance: not asked again before %s)", rested.said, heldClock(back, time.Now()))
+			msg := fmt.Sprintf("%s (out of its allowance: not asked again before %s)", rested.said, failwords.HeldClock(back, time.Now()))
 			held, heldBack, call.Status, call.Error = true, back, rested.Status, media.NameOnce(c.p, msg)
 			// the answer names who held it, as one asked would: a magpie
 			// using this one rests that model of it alone (remoteModelRest)
@@ -2395,7 +2398,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			if said == "" {
 				said = http.StatusText(rested.Status)
 			}
-			msg := fmt.Sprintf("%s (overloaded: not asked again before %s)", said, heldClock(back, time.Now()))
+			msg := fmt.Sprintf("%s (overloaded: not asked again before %s)", said, failwords.HeldClock(back, time.Now()))
 			held, heldOver, heldBack, call.Status, call.Error = true, true, back, rested.Status, media.NameOnce(c.p, msg)
 			if wait := time.Until(back); wait > 0 {
 				hw.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
@@ -2590,7 +2593,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 						if firstBegan.Equal(began) {
 							firstBegan, nearInKey = time.Time{}, inKey+inLane+inMinute
 						}
-						skipped = append(skipped, c.label()+": resting until "+heldClock(back, time.Now()))
+						skipped = append(skipped, c.label()+": resting until "+failwords.HeldClock(back, time.Now()))
 						continue
 					}
 				}
@@ -2915,7 +2918,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// follows it. Nobody rests: the model looped, not the account
 			// (#2436: pi's Chat to WorkBuddy was ended at once)
 			reloops++
-			call.Error = c.p.Name + ": " + reloopedError
+			call.Error = c.p.Name + ": " + replyread.Relooped
 			try.Status, try.Error, try.Fail = call.Status, call.Error, failLoop
 			call.TTFT, call.FirstText, call.Flow, call.FirstReasoning = 0, 0, 0, 0
 			watched.attempt(call, try, c.p.ID, sent, hw, capture)
@@ -3175,7 +3178,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// long, where every other member of its group answered
 			// (molvqingtai on Discord). The same one is asked again for what
 			// the window has left, as the vendor counted it
-			if left := replyLeft(wordsOf(hw.errBody())); left >= leastReplyLeft {
+			if left := replyLeft(failwords.Of(hw.errBody())); left >= leastReplyLeft {
 				if _, ok := withReplyCap(from, attemptBody, left); ok {
 					roomFor, roomCap = c.who()+"|"+c.model, left
 					try.Fail = failRoom
@@ -3373,7 +3376,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				continue
 			}
 		}
-		if !hw.passing && badRequest(hw.code()) && hw.mayAskAgain() && picture.ZhipuRefusal.Match(wordsOf(hw.errBody())) {
+		if !hw.passing && badRequest(hw.code()) && hw.mayAskAgain() && picture.ZhipuRefusal.Match(failwords.Of(hw.errBody())) {
 			if b := picture.WebPAsJPEG(from, attemptBody); !bytes.Equal(b, attemptBody) {
 				// GLM can't read a webp picture (Claude Desktop's browser
 				// screenshot, #4732), and the session's history carries it,
@@ -3515,7 +3518,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		}
 		// nor is it asked again after a moment
 		protected = protected || zdr || noRoom
-		if !hw.passing && !hw.refused && hw.failed() && regionRefused(hw.code(), wordsOf(hw.errBody())) {
+		if !hw.passing && !hw.refused && hw.failed() && regionRefused(hw.code(), failwords.Of(hw.errBody())) {
 			// the vendor refused the model for where the request came from
 			// (regionWords). Once, it may be the edge a kept-alive
 			// connection reached: the next account, or this one again, is
@@ -3602,7 +3605,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// concurrency, its quota far from used (pelikanade on X): the
 			// same account is asked again after a jittered moment, a few
 			// times, before the group moves on to its next member, the
-			// account resting then as for a rate limit (dashScopeRate)
+			// account resting then as for a rate limit (failwords.DashScopeRate)
 			try.Fail, try.Again = failRate, wait.Milliseconds()
 			s.trace.update(tr, func(t *Route) { t.Tries[len(t.Tries)-1] = try })
 			skipped = append(skipped, c.label()+": "+call.Error)
@@ -3658,7 +3661,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			skipped = append(skipped, c.label()+": "+call.Error)
 			continue
 		}
-		if !last && hw.failed() && hw.wantWhole && strings.HasPrefix(hw.failMsg, incompleteReply) {
+		if !last && hw.failed() && hw.wantWhole && strings.HasPrefix(hw.failMsg, replyread.IncompleteReply) {
 			// a summary the model cut short — its output limit reached —
 			// is the model's doing, not the account's: the next is asked,
 			// and nobody rests (#2274)
@@ -3670,7 +3673,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			skipped = append(skipped, c.label()+": "+call.Error)
 			continue
 		}
-		if !last && hw.failed() && strings.Contains(call.Error, emptyReply) {
+		if !last && hw.failed() && strings.Contains(call.Error, replyread.Empty) {
 			// said by a second account of the model, it is about the
 			// request and no account: the rest of that model's accounts
 			// are not asked (emptyAccounts); other providers and models
@@ -3685,7 +3688,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				last = i == len(cands)-1
 			}
 		}
-		if !last && hw.failed() && strings.Contains(call.Error, emptyReply) {
+		if !last && hw.failed() && strings.Contains(call.Error, replyread.Empty) {
 			// a reply that said nothing is a failure of the model or
 			// request, not the account (#1221): the account doesn't rest,
 			// and mates of the same model, likely to end empty too, are
@@ -3790,7 +3793,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 				s.trace.update(tr, func(t *Route) { t.Order, t.Left = askUnlisted(t.Order, t.Left, c, nextW) })
 			}
 		}
-		if !last && hw.failed() && (strings.Contains(call.Error, finishFailed) || strings.Contains(call.Error, emptyCompleted)) {
+		if !last && hw.failed() && (strings.Contains(call.Error, replyread.FinishFailed) || strings.Contains(call.Error, replyread.EmptyCompleted)) {
 			// a 200 stream the vendor ended with finish_reason "error"
 			// (#2471), or with a response.completed that carried nothing
 			// and counted no token (also #2471): the turn failed, as the
@@ -3858,7 +3861,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			var rest Rest
 			if hw.modelState {
 				// WorkBuddy's 400 11133, its code gone from the body
-				// told in the agent's shape: nobody rests (wbModelState)
+				// told in the agent's shape: nobody rests (failwords.WorkBuddyModelState)
 				rest = modelMoment(failureOf(c, hw.code(), hw.errBody()), hw.code(), time.Now())
 			} else {
 				rest = restAfterTry()
@@ -4098,7 +4101,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// request it shouldn't send again as it is, not handed an empty
 			// reply it would ask again for, paying for each
 			// told with the vendor's own words first (refusalTold)
-			failTo(w, kept, from, refusedStatus, refusalTold(c.p, c.model, hw.status, call.Usage.RequestID, hw.failMsg, c.p.IsPlugin()))
+			failTo(w, kept, from, replyread.RefusedStatus, refusalTold(c.p, c.model, hw.status, call.Usage.RequestID, hw.failMsg, c.p.IsPlugin()))
 		} else if hw.turnedAway && hw.failed() {
 			// nobody is left to answer what Antigravity turned away: the
 			// agent is told why, at a status it doesn't retry, not the 429
@@ -4106,7 +4109,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// same (#1425). The account isn't at fault, and doesn't rest
 			call.Status = antigravity.TurnedAwayStatus
 			failTo(w, kept, from, call.Status, call.Error)
-		} else if resort != nil && !hw.passing && hw.code() >= 400 && !outgrew && hw.code() != http.StatusRequestEntityTooLarge && !overflowed(hw.code(), wordsOf(hw.errBody())) {
+		} else if resort != nil && !hw.passing && hw.code() >= 400 && !outgrew && hw.code() != http.StatusRequestEntityTooLarge && !overflowed(hw.code(), failwords.Of(hw.errBody())) {
 			// the members left out as too small, asked as the last resort,
 			// failed otherwise than as too small for the request: a shorter
 			// one wouldn't be answered either, and the agent is told the
@@ -4266,7 +4269,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			// rests nobody anew: its rest stands as it was taken, and
 			// ends when it would
 			// WorkBuddy's 400 11133 is the model's moment, and rests
-			// nobody here either (wbModelState)
+			// nobody here either (failwords.WorkBuddyModelState)
 			if !held && (try.Fail == failVerify || try.Fail == failRestricted || strictAlone) && !hw.modelState {
 				// the last one left rests too, for the app to show and the
 				// next requests to be held

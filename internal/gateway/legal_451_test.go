@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 )
@@ -162,7 +163,7 @@ func TestLegal451LastMemberTold(t *testing.T) {
 	}
 	s := New()
 	code, body := sendTo(s, "/v1/chat/completions", `{"model":"group/g","messages":[{"role":"user","content":"hi"}]}`)
-	if code != refusedStatus || a.n != 1 || b.n != 1 || !strings.Contains(body, "HTTP 451") || !strings.Contains(body, "Unavailable For Legal Reasons") {
+	if code != replyread.RefusedStatus || a.n != 1 || b.n != 1 || !strings.Contains(body, "HTTP 451") || !strings.Contains(body, "Unavailable For Legal Reasons") {
 		t.Fatalf("%d %s (a %d, b %d)", code, body, a.n, b.n)
 	}
 	if s.resting("a") || s.resting("b") {

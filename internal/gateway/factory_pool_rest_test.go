@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -211,7 +212,7 @@ func TestResetsInWords(t *testing.T) {
 		{`{"error":{"message":"resets in 30d"}}`, 0}, // past longestWritten
 		{`{"error":{"message":"usage limit reached"}}`, 0},
 	} {
-		if got := resetsAfter([]byte(c.body)); got != c.want {
+		if got := failwords.ResetsAfter([]byte(c.body)); got != c.want {
 			t.Errorf("%s: %v, want %v", c.body, got, c.want)
 		}
 	}

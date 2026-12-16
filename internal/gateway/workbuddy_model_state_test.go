@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/plugin"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/provider/workbuddy"
@@ -34,7 +35,7 @@ func TestWBModelStateScoped(t *testing.T) {
 		`{"data":{"code":11133,"msg":"Invalid request parameters"}}`,
 		`{"error":{"code":11133,"message":"Invalid request parameters"}}`,
 	} {
-		if !wbModelState(wb, 400, []byte(body)) || !wbModelState(cn, 400, []byte(body)) {
+		if !failwords.WorkBuddyModelState(wb, 400, []byte(body)) || !failwords.WorkBuddyModelState(cn, 400, []byte(body)) {
 			t.Fatalf("WorkBuddy's 400 %s not read as the model's state", body)
 		}
 	}
@@ -44,18 +45,18 @@ func TestWBModelStateScoped(t *testing.T) {
 		`{"msg":"Invalid request parameters"}`,
 		`Invalid request parameters (11133)`,
 	} {
-		if wbModelState(wb, 400, []byte(body)) {
+		if failwords.WorkBuddyModelState(wb, 400, []byte(body)) {
 			t.Fatalf("WorkBuddy's 400 %s read as 11133", body)
 		}
 	}
-	if wbModelState(wb, 403, []byte(wbInvalidParams)) || wbModelState(wb, 500, []byte(wbInvalidParams)) {
+	if failwords.WorkBuddyModelState(wb, 403, []byte(wbInvalidParams)) || failwords.WorkBuddyModelState(wb, 500, []byte(wbInvalidParams)) {
 		t.Fatal("a status other than 400 read as 11133")
 	}
 	for _, p := range []provider.Provider{
 		{ID: "acme", Name: "Acme", Key: "k"},
 		{ID: "fakeco", Account: &provider.Account{Agent: "plugin", User: "u1"}},
 	} {
-		if wbModelState(p, 400, []byte(wbInvalidParams)) {
+		if failwords.WorkBuddyModelState(p, 400, []byte(wbInvalidParams)) {
 			t.Fatalf("%s's 400 11133 read as WorkBuddy's", p.ID)
 		}
 	}

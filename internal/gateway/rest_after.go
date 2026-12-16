@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/gateway/wire"
 	"github.com/yetone/magpie/internal/provider"
@@ -24,7 +26,7 @@ const restErrorRunes = 300
 
 // restAfter sets a failed candidate aside for as long as its failure says.
 func (s *Server) restAfter(c candidate, status int, header http.Header, body []byte) Rest {
-	return s.restAfterMarked(c, status, header, body, openRouterSharedPool(body))
+	return s.restAfterMarked(c, status, header, body, failwords.OpenRouterSharedPool(body))
 }
 
 // restAfterMarked keeps an upstream routing fact through gateway error
@@ -99,7 +101,7 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 		// moment it can (lan_reach.go)
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
-	if regionRefused(status, wordsOf(body)) {
+	if regionRefused(status, failwords.Of(body)) {
 		// the vendor refused where the request came from (regionWords):
 		// the network's doing, and the edge's the connection reached, not
 		// the account's. Every account asked on that connection was
@@ -116,7 +118,7 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 		// 451 is read (a System One group, a stream's late error frame)
 		return Rest{Why: failRefused, Status: status, By: "off", Until: now}
 	}
-	if status == http.StatusForbidden && provider.HarnessOnly(wordsOf(body)) {
+	if status == http.StatusForbidden && provider.HarnessOnly(failwords.Of(body)) {
 		// OpenRouter serving a free model only to the agent apps it lists
 		// (provider.HarnessOnly): the app the request came from was
 		// turned away, not the key, whose other models answer as before,
@@ -126,14 +128,14 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 		// nowhere
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
-	if status == http.StatusBadRequest && wire.SignatureRefused.Match(wordsOf(body)) {
+	if status == http.StatusBadRequest && wire.SignatureRefused.Match(failwords.Of(body)) {
 		// Google turned a thought signature away as one it didn't give
 		// (wire.SignatureRefused): the history's doing, not the account's. A
 		// group that moved from Vertex AI to AI Studio was refused on every
 		// account alike (mimi001234); none is set aside
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
-	if wbModelState(c.p, status, body) {
+	if failwords.WorkBuddyModelState(c.p, status, body) {
 		return modelMoment(why, status, now)
 	}
 	if status == http.StatusBadGateway && fastjson.BodyHas(body, openCodeBare) {
@@ -147,7 +149,7 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 		// (content_policy_rejected), which failureOf alone reads as the
 		// account's; and a 422, NVIDIA NIM's content safety screening
 		// (nimScreened)
-		if _, ok := policyRefusal(body); ok {
+		if _, ok := replyread.PolicyRefusal(body); ok {
 			// the safety filter refused the request's content (#3274:
 			// Codex's 400 cyber_policy), read from the vendor's error
 			// object, never from words a body may echo of the request:
@@ -235,7 +237,7 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 			// what ran out), else a while; a reading that finds the window
 			// renewed lifts it (renewed)
 			al, _ := c.allowance()
-			if w := resetsAt(body, now); w > 0 {
+			if w := failwords.ResetsAt(body, now); w > 0 {
 				d, r.By = w, "resets"
 			} else if w := resetsNoted(header, now); w > 0 {
 				d, r.By = w, "resets"
@@ -246,7 +248,7 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 			} else {
 				d = chatgptCreditRest
 			}
-			d, guessed = min(d, longestMonthly), false
+			d, guessed = min(d, failwords.LongestMonthly), false
 		} else if c.p.Account == nil && !remoteModelRest(c, why, header) {
 			// a key out of money: longer each time it is refused so
 			// again (creditLadder). Rested by the id the rest is kept
@@ -297,7 +299,7 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 		if own > 0 {
 			d = own
 		}
-		if w := resetsAt(body, now); w > 0 {
+		if w := failwords.ResetsAt(body, now); w > 0 {
 			d, r.By = w, "resets"
 		} else if w := clineBackIn(c, body); w > 0 {
 			d, r.By = w, "resets"
@@ -325,8 +327,8 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 		// then, past the week's cap (#3276); nothing else is held longer
 		guessed = r.By == "quota" && own <= 0 && r.Failures == 0
 		longest := longestQuota
-		if r.By == "resets" && monthlyWords.Match(wordsOf(body)) {
-			longest = longestMonthly
+		if r.By == "resets" && failwords.Monthly.Match(failwords.Of(body)) {
+			longest = failwords.LongestMonthly
 		}
 		d = min(d, longest)
 	case failRate:
@@ -506,12 +508,12 @@ func (s *Server) restAfterFailure(c candidate, status int, header http.Header, b
 	// a refusal that names its reset and points to the account's other
 	// models is the model's limit: the others still answer (WorkBuddy's
 	// "您也可以切换其他模型继续使用", #1669)
-	if pooled || unserved || modelBackoff || windowModel || overloaded || why == failQuota && resetsWhen.Match(wordsOf(body)) && otherModels.Match(wordsOf(body)) {
+	if pooled || unserved || modelBackoff || windowModel || overloaded || why == failQuota && failwords.ResetsWhen.Match(failwords.Of(body)) && failwords.OtherModels.Match(failwords.Of(body)) {
 		id = c.restID()
 	}
 	// a free model's allowance spent, the key's paid model offered, is the
 	// free model's (Token Harbor, Boss_Xiaoyin on X)
-	if why == failQuota && paidModelOffered.Match(wordsOf(body)) {
+	if why == failQuota && failwords.PaidModelOffered.Match(failwords.Of(body)) {
 		id = c.restID()
 	}
 	// Cline's daily limit of one free model is that model's: its others,

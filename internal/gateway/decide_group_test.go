@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -164,7 +165,7 @@ func TestDecisionGroupClassifierFailsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	if v, err := s.askClassifier("group/judges", []string{"feature", "bug"}, before{}, false, "fix this"); err != nil || v.Intent != "bug" {
+	if v, err := s.askClassifier("group/judges", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil || v.Intent != "bug" {
 		t.Fatalf("classify: %+v %v", v, err)
 	}
 	asked := f.took()
@@ -172,7 +173,7 @@ func TestDecisionGroupClassifierFailsOver(t *testing.T) {
 		t.Fatalf("asked %v", asked)
 	}
 	// jc rests: the next classification asks jd first
-	if _, err := s.askClassifier("group/judges", []string{"feature", "bug"}, before{}, false, "fix this"); err != nil {
+	if _, err := s.askClassifier("group/judges", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil {
 		t.Fatal(err)
 	}
 	if asked := f.took(); len(asked) == 0 || asked[0] != "kd" {
@@ -233,14 +234,14 @@ func TestDecisionProviderKeysFailOver(t *testing.T) {
 
 			// as a group's classifier, the same
 			f.set("c1", 429)
-			if v, err := s.askClassifier("judge/jev-latest", []string{"feature", "bug"}, before{}, false, "fix this"); err != nil || v.Intent != "bug" {
+			if v, err := s.askClassifier("judge/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil || v.Intent != "bug" {
 				t.Fatalf("classify: %+v %v", v, err)
 			}
 			asked := f.took()
 			if len(asked) < 2 || asked[0] != "c1" || asked[len(asked)-1] != "c2" {
 				t.Fatalf("classifier asked %v, want c1 then c2", asked)
 			}
-			if _, err := s.askClassifier("judge/jev-latest", []string{"feature", "bug"}, before{}, false, "fix this"); err != nil {
+			if _, err := s.askClassifier("judge/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this"); err != nil {
 				t.Fatal(err)
 			}
 			if asked := f.took(); len(asked) == 0 || asked[0] != "c2" {
@@ -280,7 +281,7 @@ func TestDecisionTriesShareTheClassifierWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New()
-	_, err := s.askClassifier("jw/jev-latest", []string{"feature", "bug"}, before{}, false, "fix this")
+	_, err := s.askClassifier("jw/jev-latest", []string{"feature", "bug"}, classify.Before{}, false, "fix this")
 	if err == nil || !strings.Contains(err.Error(), "no answer in 300ms") {
 		t.Fatalf("a decision model that never answers: %v", err)
 	}

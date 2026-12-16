@@ -5,16 +5,17 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/yetone/magpie/internal/gateway/failwords"
 	"github.com/yetone/magpie/internal/gateway/fastjson"
 	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // rateUntilSaid says a refusal read as out of quota until the time it
-// names (by "resets") calls itself a rate or frequency limit (rateWords,
+// names (by "resets") calls itself a rate or frequency limit (failwords.Rate,
 // words in a link apart): the app words its rest as rate limited, with
 // that time. How long it rests, and what it rests, are a quota's.
 func rateUntilSaid(why, by string, body []byte) bool {
-	return why == failQuota && by == "resets" && rateWords.Match(urlWords.ReplaceAll(wordsOf(body), nil))
+	return why == failQuota && by == "resets" && failwords.Rate.Match(failwords.URL.ReplaceAll(failwords.Of(body), nil))
 }
 
 // vendorOverloaded says a failure is the vendor's servers too busy for
@@ -23,24 +24,15 @@ func rateUntilSaid(why, by string, body []byte) bool {
 // 503 "The model is overloaded") — which any account of it would have
 // met alike (saidOverloaded).
 func vendorOverloaded(status int, body []byte) bool {
-	w := wordsOf(body)
+	w := failwords.Of(body)
 	return saidOverloaded(status, string(w)) || demandRefused(status, w)
 }
 
-// demandRefused says a refusal, its words w (wordsOf), is the vendor too
+// demandRefused says a refusal, its words w (failwords.Of), is the vendor too
 // busy for anyone just now (demanded), under any status but a 401's
 // sign-in or a 402's payment.
 func demandRefused(status int, w []byte) bool {
-	return status >= 400 && status != http.StatusUnauthorized && status != http.StatusPaymentRequired && demanded(w)
-}
-
-// demanded says an error's words (wordsOf) are the vendor too busy for
-// anyone just now (demandWords), and say nothing of a balance or an
-// allowance spent (brokeWords, spentSaidWords). Words in a link don't
-// count.
-func demanded(w []byte) bool {
-	w = urlWords.ReplaceAll(w, nil)
-	return demandWords.Match(w) && !brokeWords.Match(w) && !spentSaidWords.Match(w)
+	return status >= 400 && status != http.StatusUnauthorized && status != http.StatusPaymentRequired && failwords.Demanded(w)
 }
 
 // restFail is how a try's row words the failure its rest r was for: the
@@ -55,12 +47,12 @@ func restFail(r Rest, status int, body []byte) string {
 }
 
 // modelCooledDown is a relay's refusal of one model whose pooled
-// credentials cooled down (modelCooling): out of quota, credit or rate,
-// the limit is that model's on the relay, and the key's other models are
-// still asked (#3039). Its rest, its ladder and its sink are the model's,
-// as a remote magpie's are (remoteModelRest).
+// credentials cooled down (failwords.ModelCooling): out of quota, credit
+// or rate, the limit is that model's on the relay, and the key's other
+// models are still asked (#3039). Its rest, its ladder and its sink are
+// the model's, as a remote magpie's are (remoteModelRest).
 func modelCooledDown(why string, body []byte) bool {
-	return (why == failQuota || why == failCredit || why == failRate) && modelCooling.Match(wordsOf(body))
+	return (why == failQuota || why == failCredit || why == failRate) && failwords.ModelCooling.Match(failwords.Of(body))
 }
 
 // modelLimited says a refusal for want of quota, credit or rate is the
@@ -109,7 +101,7 @@ func antigravityPoolSpent(c candidate, why string, body []byte) bool {
 	if c.model == "" || why != failQuota && why != failRate {
 		return false
 	}
-	words := wordsOf(body)
+	words := failwords.Of(body)
 	if googleSignIn(c.p) {
 		return antigravityPoolQuota.Match(words)
 	}
@@ -147,7 +139,7 @@ func claudeModelRate(c candidate, why string, header http.Header, body []byte) b
 			return false
 		}
 	}
-	return !claudeWindowWords.Match(bytes.ToLower(wordsOf(body)))
+	return !failwords.ClaudeWindow.Match(bytes.ToLower(failwords.Of(body)))
 }
 
 // modelNamed says a rate or quota refusal names c's model in the vendor's
@@ -164,7 +156,7 @@ func modelNamed(c candidate, why string, body []byte) bool {
 	if c.model == "" || why != failRate && why != failQuota {
 		return false
 	}
-	words := bytes.ToLower(wordsOf(body))
+	words := bytes.ToLower(failwords.Of(body))
 	name := strings.ToLower(c.model)
 	if namesModel(words, name) || claudeFamilyLimit(c, name, words) {
 		return true
@@ -187,7 +179,7 @@ func claudeFamilyLimit(c candidate, model string, words []byte) bool {
 	if c.p.Account == nil || c.p.Account.UsageAgent() != "claude" {
 		return false
 	}
-	m := claudeFamilyWords.FindSubmatch(words)
+	m := failwords.ClaudeFamily.FindSubmatch(words)
 	if m == nil {
 		return false
 	}

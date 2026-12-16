@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -241,16 +242,16 @@ func TestRelayStreamErrorFrameReadByItsCode(t *testing.T) {
 // What names a status, and what doesn't (#4855).
 func TestNamedStatusOf(t *testing.T) {
 	for raw, want := range map[string]int{
-		`{"message":"x","status":504}`:                                504,
-		`{"message":"x","code":429}`:                                  429,
-		`{"message":"x","code":"429"}`:                                0,
-		`{"message":"x","status":200}`:                                0,
-		`{"message":"灵犀上游返回 AuditFailed：…（HTTP 502）"}`:                502,
-		`{"message":"upstream said (HTTP 401)"}`:                      0,
-		`{"message":"prompt is too long (HTTP 503)"}`:                 0,
-		`{"message":"input exceeds the context window","status":500}`: 0,
-		`"灵犀上游返回 AIError：AI服务异常（HTTP 503）"`:                           503,
-		`{"message":"` + emptyReply + ` (HTTP 502)","status":502}`:    0,
+		`{"message":"x","status":504}`:                                  504,
+		`{"message":"x","code":429}`:                                    429,
+		`{"message":"x","code":"429"}`:                                  0,
+		`{"message":"x","status":200}`:                                  0,
+		`{"message":"灵犀上游返回 AuditFailed：…（HTTP 502）"}`:                  502,
+		`{"message":"upstream said (HTTP 401)"}`:                        0,
+		`{"message":"prompt is too long (HTTP 503)"}`:                   0,
+		`{"message":"input exceeds the context window","status":500}`:   0,
+		`"灵犀上游返回 AIError：AI服务异常（HTTP 503）"`:                             503,
+		`{"message":"` + replyread.Empty + ` (HTTP 502)","status":502}`: 0,
 		`{"message":"` + loopGuardSaid + `: the model's text was stuck in a loop, its last 400 characters the same over and over without a break (HTTP 502)","status":502}`: 0,
 		`{"message":"` + loopGuardSaid + `: … (HTTP 502)","status":502}`:                                                                                                    502,
 	} {

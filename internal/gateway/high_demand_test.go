@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/replyread"
 	"github.com/yetone/magpie/internal/provider"
 )
 
@@ -95,7 +96,7 @@ func TestOutOfCreditStillOutOfCredit(t *testing.T) {
 // request's; and the account rests its model a moment, counting nothing,
 // not half an hour as out of credit.
 func TestHighDemandRestsAMoment(t *testing.T) {
-	if got := streamStatus(autoclawHighDemandSaid); got == http.StatusPaymentRequired || got != 529 {
+	if got := replyread.StreamStatus(autoclawHighDemandSaid); got == http.StatusPaymentRequired || got != 529 {
 		t.Fatalf("in a stream it stands for %d, want 529", got)
 	}
 	if got := carriedStatus(200, []byte(autoclawHighDemand)); got != 529 {

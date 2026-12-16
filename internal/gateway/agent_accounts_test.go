@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -286,7 +287,7 @@ func TestOwnRequestsHeldToMagpiesKey(t *testing.T) {
 			s.serve(httptest.NewRecorder(), r, provider.Chat, []byte(agentRoutes[0].body))
 		},
 		"classifier": func(ctx context.Context) {
-			s.askWaited(ctx)(access.Identity{}, "relay/m", []string{"code", "chat"}, before{}, false, "hi")
+			s.askWaited(ctx)(access.Identity{}, "relay/m", []string{"code", "chat"}, classify.Before{}, false, "hi")
 		},
 	}
 	// unset: as before

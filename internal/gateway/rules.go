@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/classify"
 	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/stepsignals"
 	"github.com/yetone/magpie/internal/provider"
@@ -202,12 +203,13 @@ type ClassifierTry struct {
 
 // failsOver reports whether err, a classifier's, has the group ask its
 // next one: it is down, refused, rested or out of time. Not an answer
-// that wasn't a number (answerError): it is up, and its next answer is
-// as likely to be one, so a second paid ask buys nothing; and not an
-// intent said with its effort lost (effortFailed), which holds, nor an
-// effort rated with the intent declined (intentFailed), which holds too.
+// that wasn't a number (classify.AnswerError): it is up, and its next
+// answer is as likely to be one, so a second paid ask buys nothing; and
+// not an intent said with its effort lost (classify.EffortFailed), which
+// holds, nor an effort rated with the intent declined
+// (classify.IntentFailed), which holds too.
 func failsOver(err error) bool {
-	return err != nil && !errors.As(err, new(answerError)) && !errors.As(err, new(effortFailed)) && !errors.As(err, new(intentFailed))
+	return err != nil && !errors.As(err, new(classify.AnswerError)) && !errors.As(err, new(classify.EffortFailed)) && !errors.As(err, new(classify.IntentFailed))
 }
 
 type turnRule struct {
@@ -495,7 +497,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 		if had && slices.Contains(intents, tr.intent) {
 			c.After = tr.intent // a message that only carries on is of its kind
 		}
-		prev := before{Intent: c.After, Prompt: g.ClassifyPrompt} // the group's own instructions, when it has them
+		prev := classify.Before{Intent: c.After, Prompt: g.ClassifyPrompt} // the group's own instructions, when it has them
 		if had && effort {
 			prev.Effort = tr.effort // and needs the reasoning it had
 			c.AfterEffort = tr.effort
@@ -531,7 +533,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 			t0 := time.Now()
 			// each in turn until one says (failsOver)
 			list := g.Classifiers()
-			var v verdict
+			var v classify.Verdict
 			var cached bool
 			var err error
 			for i, cl := range list {
@@ -540,7 +542,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 				}
 				prev.Then = len(list) - 1 - i
 				c.By = cl
-				if v, cached, err = classify(ask, classifierHeld(g, ms, cl), cl, intents, prev, effort, text); !failsOver(err) {
+				if v, cached, err = classifyTurn(ask, classifierHeld(g, ms, cl), cl, intents, prev, effort, text); !failsOver(err) {
 					break
 				}
 			}
@@ -559,7 +561,7 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 			if len(intents) > 0 {
 				c.Sure = v.Sure
 			}
-			if errors.As(err, new(effortFailed)) {
+			if errors.As(err, new(classify.EffortFailed)) {
 				c.EffortError = err.Error()
 			} else if err != nil {
 				c.Error = err.Error()

@@ -55,7 +55,7 @@ function Spent({ s, handle, menu }: { s: Slice; handle?: Parameters<typeof Head>
   return (
     <CardFrame>
       <div>
-        <Head icon={s.icon ?? s.id} name={s.name ?? s.id} handle={handle} menu={menu} />
+        <Head icon={s.icon ?? s.id} name={s.name ?? s.id} handle={handle} actions={menu} />
         <p className="mt-1.5 truncate text-2xs text-text-secondary">{[`${formatInt(s.calls)} 次调用`, tokens > 0 && `${formatTokens(tokens)} token`].filter(Boolean).join(" · ")}</p>
       </div>
       <Figure label={priced ? "费用" : "调用"} value={priced ? money(s.cost, s.id) : `${formatInt(s.calls)} 次`} />
@@ -102,8 +102,10 @@ type Item = { id: string; g?: CardGroup; s?: Slice };
 // calls to it (providers) cost. The cards are dragged into the order kept
 // in the settings, hidden from the Overview, or shown inside another
 // provider's card; or drawn as a table. The section's row picks used or
-// left, cards or table, and how far back the curves go. As many cards a
-// row as fit at 18rem. None while there is nothing of either.
+// left, cards or table, and how far back the curves go. The cards stand in
+// as many equal columns as fit at 20rem, each card one column wide however
+// few there are, so every provider's card is the same width; each is as
+// tall as what it holds. None while there is nothing of either.
 export function Allowances({ providers = [], accounts = [], period }: { providers?: Slice[]; accounts?: Slice[]; period: Period }) {
   const q = useAllowances(true);
   const settings = useSettings().data;
@@ -115,6 +117,7 @@ export function Allowances({ providers = [], accounts = [], period }: { provider
   const [view, setView] = useKept<"cards" | "table">("quotaView", "cards", isView);
   const [folded, setFoldedKept] = useKept<Record<string, boolean>>("usageAccounts", {}, isRecord);
   const [allShown, setAllShownKept] = useKept<string[]>("usageAcctsAll", [], isList);
+  const [shut, setShutKept] = useKept<string[]>("usageCardsShut", [], isList);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const list = useMemo(() => q.data ?? [], [q.data]);
   const order = settings?.usageOrder ?? [];
@@ -163,6 +166,8 @@ export function Allowances({ providers = [], accounts = [], period }: { provider
     setFolded: (accts, open) => setFoldedKept({ ...folded, ...Object.fromEntries(accts.map((a) => [acctKey(a), open])) }),
     allShown,
     setAllShown: (p, on) => setAllShownKept(on ? [...new Set([...allShown, p])] : allShown.filter((x) => x !== p)),
+    shut,
+    setShut: (p, on) => setShutKept(on ? [...new Set([...shut, p])] : shut.filter((x) => x !== p)),
     picks,
     setPick: (a, id) => {
       const next = { ...picks };
@@ -199,7 +204,7 @@ export function Allowances({ providers = [], accounts = [], period }: { provider
     const s = it.s!;
     return <Spent s={s} handle={handle} menu={<SpentMenu name={s.name ?? s.id} onHide={() => act.hideCards([spendKey(s.id)])} />} />;
   };
-  const grid = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start gap-2";
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2";
 
   return (
     <section className="flex flex-col gap-1">

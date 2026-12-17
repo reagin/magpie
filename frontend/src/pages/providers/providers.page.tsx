@@ -1,14 +1,13 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Boxes, Plus, Search } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { cn } from "cn";
 import { arrangeProviders, deleteProviders, setProviderOn, type Provider } from "@/api/providers.api";
 import { getUsage } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { List, ListSkeleton } from "@/components/list";
-import { Page, PageBar } from "@/components/page";
+import { Page, PageBar, StickyBar } from "@/components/page";
 import { PickBar, PickRow } from "@/components/pick-bar";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty, RegionError } from "@/components/region-state";
@@ -83,6 +82,18 @@ export function ProvidersPage() {
   };
   // back to the providers added, where the one just added shows
   const back = () => navigate("/providers", { replace: true });
+
+  // switching views keeps the bar where it was: stuck at the top, the view
+  // switched to starts right under it, not as deep as the last one was read
+  const scroller = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const s = scroller.current;
+    if (!s) return;
+    const style = getComputedStyle(s);
+    const top = strip.current ? strip.current.offsetTop + strip.current.offsetHeight + parseFloat(style.rowGap) : parseFloat(style.paddingTop);
+    if (s.scrollTop > top) s.scrollTop = top;
+  }, [adding]);
   if (view && !adding) return <Navigate to="/providers" replace />;
 
   const row = (p: Provider, handle?: Handle) => picked ? (
@@ -102,49 +113,54 @@ export function ProvidersPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* the page's bar, held above the region that scrolls, with Page's
-          spacing: 4px above it, 12px below */}
-      <div className="shrink-0 px-4 pt-1 pb-3">
-        <PageBar>
-          {adding ? (
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="返回已添加的供应商" onClick={back}><ArrowLeft /></Button>
-                </TooltipTrigger>
-                <TooltipContent>返回已添加的供应商</TooltipContent>
-              </Tooltip>
-              {/* the search at the row's end, as on the list; actions before it */}
-              <span className="flex-1 max-sm:hidden" />
-              <Button variant="ghost" onClick={() => setEditing({ id: "", mode: "new" })}><Plus />自定义供应商</Button>
-              <Input key="find" autoFocus className="w-[220px] max-sm:flex-1" placeholder="查找要添加的供应商" value={find} onChange={(e) => setFind(e.target.value)} aria-label="查找要添加的供应商" />
-            </>
-          ) : (
-            <>
-              {/* picking changes this row in place: Done where Select was and
-                  the search where it was, the two halves of a phone's row */}
-              <div className="flex min-w-0 flex-1 items-center gap-1">
-                {picked ? (
-                  <PickBar shown={shown} picked={picked} noun="供应商" action="移除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
-                ) : (
-                  <>
-                    <Button variant="ghost" onClick={openAdding}><Plus />添加供应商</Button>
-                    <span className="flex-1" />
-                    {providers.length > 0 && (
-                      <Button variant="ghost" title="勾选供应商，一起移除" onClick={startPicking}>选择</Button>
-                    )}
-                  </>
-                )}
-              </div>
-              <Input key="query" className="w-[220px] max-sm:flex-1" placeholder="查找供应商" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找供应商" />
-            </>
-          )}
-        </PageBar>
-      </div>
-      {/* under the bar the figures and the list, or the catalog, scroll
-          as one; the list's card grows with its rows */}
-      <Page className={cn("pt-0", adding && "gap-2")}>
-        {!adding && q.isSuccess && providers.length > 0 && <ProvidersSummary providers={providers} usage={usage.data} allowances={allowances.data ?? []} />}
+      {/* as on the keys page: the figures first, then the bar and the list
+          it works on, or the catalog to add from; the page scrolls as one,
+          the bar staying at its top once the figures go under it. The
+          figures stay in either view, so switching changes the bar in
+          place and what is under it, never where the bar is */}
+      <Page ref={scroller} className="relative">
+        {q.isSuccess && providers.length > 0 && (
+          <div ref={strip}>
+            <ProvidersSummary providers={providers} usage={usage.data} allowances={allowances.data ?? []} />
+          </div>
+        )}
+        <StickyBar>
+          <PageBar>
+            {adding ? (
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon-sm" aria-label="返回已添加的供应商" onClick={back}><ArrowLeft /></Button>
+                  </TooltipTrigger>
+                  <TooltipContent>返回已添加的供应商</TooltipContent>
+                </Tooltip>
+                {/* the search at the row's end, as on the list; actions before it */}
+                <span className="flex-1 max-sm:hidden" />
+                <Button variant="ghost" onClick={() => setEditing({ id: "", mode: "new" })}><Plus />自定义供应商</Button>
+                <Input key="find" autoFocus className="w-[220px] max-sm:flex-1" placeholder="查找要添加的供应商" value={find} onChange={(e) => setFind(e.target.value)} aria-label="查找要添加的供应商" />
+              </>
+            ) : (
+              <>
+                {/* picking changes this row in place: Done where Select was and
+                    the search where it was, the two halves of a phone's row */}
+                <div className="flex min-w-0 flex-1 items-center gap-1">
+                  {picked ? (
+                    <PickBar shown={shown} picked={picked} noun="供应商" action="移除" onPick={pick} onAct={() => setRemovingPicked(true)} onDone={endPicking} />
+                  ) : (
+                    <>
+                      <Button variant="ghost" onClick={openAdding}><Plus />添加供应商</Button>
+                      <span className="flex-1" />
+                      {providers.length > 0 && (
+                        <Button variant="ghost" title="勾选供应商，一起移除" onClick={startPicking}>选择</Button>
+                      )}
+                    </>
+                  )}
+                </div>
+                <Input key="query" className="w-[220px] max-sm:flex-1" placeholder="查找供应商" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找供应商" />
+              </>
+            )}
+          </PageBar>
+        </StickyBar>
         {q.isPending ? (
           <ListSkeleton />
         ) : q.isError ? (

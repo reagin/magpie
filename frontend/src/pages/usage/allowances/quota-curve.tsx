@@ -86,37 +86,38 @@ export function QuotaCurve({ lines, range, pick }: { lines: QuotaLine[]; range: 
           </span>
         )}
       </div>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        className="h-[52px] w-full overflow-visible"
-        role="img"
-        aria-label={`剩余额度走势：${drawn.map((l) => `${windowName(l.name)} ${formatPct(l.points[l.points.length - 1].left / 100)}`).join("，")}`}
-      >
-        <title>实线：剩余额度。虚线：匀速，周期开始时满、重置时用完；实线在虚线之上能撑到重置，在其下会提前用完</title>
-        {[0, 50, 100].map((v) => (
-          <line key={v} x1={0} x2={W} y1={H - (v / 100) * H} y2={H - (v / 100) * H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        ))}
-        {drawn.map((l, i) => {
-          const color = `var(--chart-${(i % 7) + 1})`;
-          const c = cycleOf(l.points);
-          const short = c.reset !== null && c.reset - c.start < (x1 - x0) / 12;
-          let pts = l.points;
-          if (short && !rangeDays(range)) {
-            const cur = pts.filter((p) => at(p) >= c.start);
-            pts = cur.length ? cur : pts.slice(-1);
-          }
-          return (
-            <g key={l.name}>
-              {c.reset !== null && c.start < c.reset && !short && (
-                <line x1={X(c.start)} y1={0} x2={X(c.reset)} y2={H} stroke={color} strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-              )}
-              <path d={pathOf(pts, x0, x1)} fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-            </g>
-          );
-        })}
-        {now >= x0 && now < x1 && <line x1={X(now)} x2={X(now)} y1={0} y2={H} className="stroke-text-faint" strokeWidth={1} strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />}
-      </svg>
+      <div title="实线：剩余额度。虚线：匀速，周期开始时满、重置时用完；实线在虚线之上能撑到重置，在其下会提前用完">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          className="h-[52px] w-full overflow-visible"
+          role="img"
+          aria-label={`剩余额度走势：${drawn.map((l) => `${windowName(l.name)} ${formatPct(l.points[l.points.length - 1].left / 100)}`).join("，")}`}
+        >
+          {[0, 50, 100].map((v) => (
+            <line key={v} x1={0} x2={W} y1={H - (v / 100) * H} y2={H - (v / 100) * H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          ))}
+          {drawn.map((l, i) => {
+            const color = `var(--chart-${(i % 7) + 1})`;
+            const c = cycleOf(l.points);
+            const short = c.reset !== null && c.reset - c.start < (x1 - x0) / 12;
+            let pts = l.points;
+            if (short && !rangeDays(range)) {
+              const cur = pts.filter((p) => at(p) >= c.start);
+              pts = cur.length ? cur : pts.slice(-1);
+            }
+            return (
+              <g key={l.name}>
+                {c.reset !== null && c.start < c.reset && !short && (
+                  <line x1={X(c.start)} y1={0} x2={X(c.reset)} y2={H} stroke={color} strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+                )}
+                <path d={pathOf(pts, x0, x1)} fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              </g>
+            );
+          })}
+          {now >= x0 && now < x1 && <line x1={X(now)} x2={X(now)} y1={0} y2={H} className="stroke-text-faint" strokeWidth={1} strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />}
+        </svg>
+      </div>
       <div className="flex justify-between text-2xs text-text-faint tabular-nums">
         <span>{curveTime(x0, now)}</span>
         <span>{curveTime(x1, now)}</span>

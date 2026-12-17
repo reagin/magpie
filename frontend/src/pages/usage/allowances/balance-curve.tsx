@@ -38,17 +38,18 @@ export function BalanceCurve({ trend, amount, range }: { trend: BalanceTrend; am
         <span className="shrink-0">余额走势</span>
         {pace && <span className="min-w-0 truncate text-text-faint" title={out ? fullTime(out) : undefined}>{pace}</span>}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[52px] w-full overflow-visible" role="img" aria-label={`余额走势${pace ? `：${pace}` : ""}`}>
-        <title>实线：magpie 读到的余额，或填写的余额减去之后的花费。虚线：自上次充值以来拟合的直线，延伸到用完</title>
-        {[0, 0.5, 1].map((f) => (
-          <line key={f} x1={0} x2={W} y1={H - f * H} y2={H - f * H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        ))}
-        {from !== null && (
-          <line x1={X(from)} y1={Y(trend.fitStart ?? 0)} x2={X(x1)} y2={Y((trend.fitStart ?? 0) + slope * (x1 - from))} stroke="var(--chart-1)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-        )}
-        {d && <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-        {x1 > now && <line x1={X(now)} x2={X(now)} y1={0} y2={H} className="stroke-text-faint" strokeWidth={1} strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />}
-      </svg>
+      <div title="实线：magpie 读到的余额，或填写的余额减去之后的花费。虚线：自上次充值以来拟合的直线，延伸到用完">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[52px] w-full overflow-visible" role="img" aria-label={`余额走势${pace ? `：${pace}` : ""}`}>
+          {[0, 0.5, 1].map((f) => (
+            <line key={f} x1={0} x2={W} y1={H - f * H} y2={H - f * H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          ))}
+          {from !== null && (
+            <line x1={X(from)} y1={Y(trend.fitStart ?? 0)} x2={X(x1)} y2={Y((trend.fitStart ?? 0) + slope * (x1 - from))} stroke="var(--chart-1)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+          )}
+          {d && <path d={d} fill="none" stroke="var(--chart-1)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+          {x1 > now && <line x1={X(now)} x2={X(now)} y1={0} y2={H} className="stroke-text-faint" strokeWidth={1} strokeDasharray="1 2" vectorEffect="non-scaling-stroke" />}
+        </svg>
+      </div>
       <div className="flex justify-between text-2xs text-text-faint tabular-nums">
         <span>{curveTime(x0, now)}</span>
         <span>{curveTime(x1, now)}</span>

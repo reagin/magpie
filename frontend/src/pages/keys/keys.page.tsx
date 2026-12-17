@@ -6,7 +6,7 @@ import { changeGatewayKey, gatewayKeysKey, type GatewayKey } from "@/api/caller-
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
 import { List, ListRow, ListSkeleton, MaskedKey } from "@/components/list";
-import { Page, PageBar } from "@/components/page";
+import { Page, PageBar, StickyBar } from "@/components/page";
 import { PickBar, PickRow } from "@/components/pick-bar";
 import { RegionEmpty, RegionError } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
@@ -133,7 +133,7 @@ export function KeysPage() {
           staying at its top while the list goes under it */}
       <Page>
         {keys.length > 0 && <KeysSummary keys={keys} />}
-        <div className="sticky top-0 z-10 -mb-3 bg-background pb-3">
+        <StickyBar>
           <PageBar className="@container/bar">
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {picked ? (
@@ -151,7 +151,7 @@ export function KeysPage() {
             </div>
             <Input className="w-[220px] max-sm:flex-1" placeholder="查找网关密钥" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="查找网关密钥" />
           </PageBar>
-        </div>
+        </StickyBar>
         {q.isPending ? (
           <ListSkeleton rows={2} />
         ) : q.isError ? (

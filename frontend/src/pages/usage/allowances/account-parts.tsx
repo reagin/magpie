@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { RotateCw } from "lucide-react";
 import { toast } from "sonner";
@@ -19,60 +19,73 @@ export const historyKey = ["usage", "quota-history"] as const;
 // whoOf is how an account is named in a message: its alias, else its user
 export const whoOf = (a: Allowance) => a.alias || a.user || a.name;
 
-// Refresh reads one card again and spins till the read is back
-export function Refresh({ a }: { a: Allowance }) {
+// staleOf is what a card's shown reading is when it isn't the latest: an
+// older one the latest read couldn't replace, or one not read again this
+// time; "" when it is the latest
+export function staleOf(a: Allowance): string {
+  if (!a.readError && !(a.asOf && a.readDeferred)) return "";
+  return `截至 ${a.asOf ? atOf(a.asOf) : "上次"}，${a.readError ? `暂时无法获取最新额度 · ${a.readError}` : "本次未主动刷新"}`;
+}
+
+// HeadButton is an icon action at the end of a card's head
+export function HeadButton({ label, title, className, onClick, children, ...rest }: { label: string; title: string; className?: string; onClick: () => void; children: ReactNode; "aria-expanded"?: boolean }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={label}
+      className={cn("-my-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-faint transition-colors hover:bg-foreground/[.06] hover:text-foreground", className)}
+      onClick={onClick}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+// Refresh reads a card's accounts again (the one, or every one of the
+// provider's), spinning till the read is back; its title says when they
+// were read, the oldest first, and it turns the warning colour while one
+// shows an older reading than the latest
+export function Refresh({ provider, name, subs, now }: { provider: string; name: string; subs: Allowance[]; now: number }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const read = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      qc.setQueryData(allowancesKey, await refreshAllowance(a.provider, a.user));
+      qc.setQueryData(allowancesKey, await refreshAllowance(provider, subs.length === 1 ? subs[0].user : undefined));
       qc.invalidateQueries({ queryKey: historyKey });
     } catch (e) {
-      toast.error(`重新读取 ${a.name} 的额度失败`, { description: (e as Error).message });
+      toast.error(`重新读取 ${name} 的额度失败`, { description: (e as Error).message });
     } finally {
       setBusy(false);
     }
   };
+  const read_ = subs.map((a) => a.readAt).filter((t): t is string => !!t).sort()[0];
+  const stale = subs.map(staleOf).find(Boolean);
+  const when = stale ?? (read_ ? `${agoText(read_, now)}更新（${fullTime(read_)}）` : "");
   return (
-    <button
-      type="button"
-      title="只刷新这张卡片的额度"
-      aria-label={`重新读取 ${whoOf(a)} 的额度`}
-      className="-my-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-text-faint transition-colors hover:bg-foreground/[.06] hover:text-foreground"
+    <HeadButton
+      label={`重新读取 ${name} 的额度`}
+      title={[when, subs.length > 1 ? "点击重新读取这张卡片的所有账号" : "点击只重新读取这张卡片"].filter(Boolean).join("\n")}
+      className={cn(stale && "text-warning")}
       onClick={() => void read()}
     >
       <RotateCw className={cn("size-3", busy && "animate-spin motion-reduce:animate-none")} />
-    </button>
+    </HeadButton>
   );
 }
 
-// ReadLine is when the card was read, or that what it shows is an older
-// read the latest couldn't replace, with the card's refresh at its end
-export function ReadLine({ a, now }: { a: Allowance; now: number }) {
-  const stale = !!a.readError || (!!a.asOf && !!a.readDeferred);
-  const text = stale
-    ? `截至 ${a.asOf ? atOf(a.asOf) : "上次"}，${a.readError ? `暂时无法获取最新额度 · ${a.readError}` : "本次未主动刷新"}`
-    : a.readAt
-      ? `${agoText(a.readAt, now)}更新`
-      : "";
-  return (
-    <div className="flex min-w-0 items-center gap-1 text-2xs">
-      {text && <span className={cn("min-w-0 truncate", stale ? "text-warning" : "text-text-faint")} title={stale ? text : a.readAt && fullTime(a.readAt)}>{text}</span>}
-      <Refresh a={a} />
-    </div>
-  );
+// StaleLine says a card's account shows an older reading than the latest
+export function StaleLine({ a }: { a: Allowance }) {
+  const text = staleOf(a);
+  return text ? <p className="truncate text-2xs text-warning" title={text}>{text}</p> : null;
 }
 
-// ErrorLine is a card that couldn't be read: why, and its refresh
+// ErrorLine is a card that couldn't be read, and why
 export function ErrorLine({ a }: { a: Allowance }) {
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <p className="min-w-0 truncate text-xs text-muted-foreground" title={a.error}>暂时无法获取额度：{a.error}</p>
-      <Refresh a={a} />
-    </div>
-  );
+  return <p className="truncate text-xs text-muted-foreground" title={a.error}>暂时无法获取额度：{a.error}</p>;
 }
 
 // a quiet text action on a card's line

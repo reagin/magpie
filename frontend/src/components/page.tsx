@@ -15,3 +15,11 @@ export function Page({ className, ...props }: ComponentProps<"div">) {
 export function PageBar({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex min-h-7 items-center gap-1", className)} {...props} />;
 }
+
+// StickyBar holds a page's bar in its Page: in its place under the blocks
+// above it, then, once they scroll away, at the very top of the Page. Its
+// ground covers the Page's 4px above the bar and the 12px gap under it, so
+// nothing scrolling under it shows through.
+export function StickyBar({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cn("sticky -top-1 z-10 -mt-1 -mb-3 bg-background pt-1 pb-3", className)} {...props} />;
+}

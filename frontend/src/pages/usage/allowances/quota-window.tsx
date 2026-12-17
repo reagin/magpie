@@ -4,6 +4,7 @@ import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
 import { formatPct, formatTokens } from "@/utils/format";
 import { atOf, windowElapsed, windowName } from "@/utils/quota";
+import { Fold } from "./fold";
 import { fillOf, fullTime, paceOf, paceText, paceTip, resetClock, saidOf, untilText } from "./allowances.utils";
 
 const units: Record<string, string> = { credits: "积分", requests: "请求", tokens: "token" };
@@ -97,26 +98,28 @@ export function QuotaWindowMeter({ w, provider, left, hide, brief, recordedAt }:
         {!w.unlimited && !unknown && <i className={cn("absolute inset-y-0 left-0 rounded-full", fillOf(used))} style={{ width: `${share}%` }} />}
         {elapsed !== null && <span aria-hidden className="absolute -top-0.5 h-2 w-px -translate-x-1/2 bg-muted-foreground" style={{ left: `${(left ? 1 - elapsed : elapsed) * 100}%` }} />}
       </span>
-      {!brief && (unknown || reset || lapse || holds || why) && (
-        <div className="mt-1.5 flex min-w-0 flex-wrap gap-x-2 text-2xs text-text-faint tabular-nums">
-          {w.notReadSince && !past ? (
-            <span className="truncate">{atOf(w.notReadSince)} 已重置，之后还没读过</span>
-          ) : (
-            reset && (
-              <span className="whitespace-nowrap">
-                {reset}
-                {!past && new Date(w.resetsAt!).getTime() > Date.now() && ` · ${untilText(w.resetsAt!)}`}
+      {(unknown || reset || lapse || holds || why) && (
+        <Fold open={!brief}>
+          <div className="flex min-w-0 flex-wrap gap-x-2 pt-1.5 text-2xs text-text-faint tabular-nums">
+            {w.notReadSince && !past ? (
+              <span className="truncate">{atOf(w.notReadSince)} 已重置，之后还没读过</span>
+            ) : (
+              reset && (
+                <span className="whitespace-nowrap">
+                  {reset}
+                  {!past && new Date(w.resetsAt!).getTime() > Date.now() && ` · ${untilText(w.resetsAt!)}`}
+                </span>
+              )
+            )}
+            {pace && (
+              <span className={cn("whitespace-nowrap", pace.over && "text-warning")} title={paceTip(pace)}>
+                配速 {paceText(pace.n)}
               </span>
-            )
-          )}
-          {pace && (
-            <span className={cn("whitespace-nowrap", pace.over && "text-warning")} title={paceTip(pace)}>
-              配速 {paceText(pace.n)}
-            </span>
-          )}
-          {lapse && <span className={cn("basis-full truncate", lapse.soon && "text-warning")} title={lapse.text}>{lapse.text}</span>}
-          {holds ? <Holds h={holds} provider={provider} priced={!hide.includes("cost")} /> : why && <span className="basis-full truncate" title={`magpie 的调用还不足以推算整个窗口\n${why}`}>整窗：数据不足</span>}
-        </div>
+            )}
+            {lapse && <span className={cn("basis-full truncate", lapse.soon && "text-warning")} title={lapse.text}>{lapse.text}</span>}
+            {holds ? <Holds h={holds} provider={provider} priced={!hide.includes("cost")} /> : why && <span className="basis-full truncate" title={`magpie 的调用还不足以推算整个窗口\n${why}`}>整窗：数据不足</span>}
+          </div>
+        </Fold>
       )}
     </div>
   );

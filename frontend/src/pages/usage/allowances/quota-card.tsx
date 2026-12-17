@@ -6,10 +6,11 @@ import { ProviderIcon } from "@/components/provider-icon";
 import type { Handle } from "@/components/sortable-list";
 import { useMoney } from "@/hooks/use-money";
 import { cn } from "cn";
-import { AutoReset, Credits, ErrorLine, OwnCalls, ReadLine, Resets, SignInEnds, Warm, warmable } from "./account-parts";
+import { AutoReset, Credits, ErrorLine, HeadButton, OwnCalls, Refresh, Resets, SignInEnds, StaleLine, Warm, warmable } from "./account-parts";
 import { acctKey, lastServed, longestLine, pastCycles, planText, withoutHiddenRows, type CardGroup, type Range, type Recorded } from "./allowances.utils";
 import { BalanceCurve } from "./balance-curve";
 import { CreditDays } from "./credit-days";
+import { Fold } from "./fold";
 import { QuotaCurve } from "./quota-curve";
 import { QuotaWindowMeter } from "./quota-window";
 
@@ -31,6 +32,8 @@ export type CardView = {
   setAllShown: (provider: string, on: boolean) => void;
   picks: Record<string, string>;
   setPick: (a: Allowance, id: string | null) => void;
+  shut: string[];
+  setShut: (provider: string, shut: boolean) => void;
 };
 
 // many accounts on one card: past ACCTS_FOLD, the first ACCTS_SHOWN and any
@@ -86,37 +89,60 @@ function Meters({ a, v, brief, past }: { a: Allowance; v: CardView; brief?: bool
   );
 }
 
-// AccountBody is one account's or key's figures in full: its windows, their
-// curve, its credits a day, what is left besides them and its curve, its
-// reset cards and say on them, its credits, magpie's own calls to it, its
-// sign-in's end, and when it was read
-function AccountBody({ a: raw, v }: { a: Allowance; v: CardView }) {
+// AccountBody is one account's or key's figures: its windows as meters,
+// its balance, and what needs saying (it can't be read, its sign-in ends);
+// then, in full, the windows' curve, its credits a day, its balance's
+// curve, its say on its credits and reset cards, magpie's own calls to it,
+// and an older reading the latest couldn't replace. In brief (brief) the
+// meters keep their names, figures and bars, the rest folding away.
+function AccountBody({ a: raw, v, brief = false }: { a: Allowance; v: CardView; brief?: boolean }) {
   const money = useMoney();
   const a = withoutHiddenRows(raw, v.hiddenRows);
   const lines = v.linesOf(a);
   const shown = lines.filter((l) => a.windows.some((w) => !w.aside && (l.name === w.name || l.name === `${w.pool} · ${w.name}`)));
   const cycles = shown.length ? pastCycles(longestLine(shown).points, v.now) : [];
-  const past = v.range === "cycle" ? (cycles.find((c) => c.id === v.picks[acctKey(a)]) ?? null) : null;
+  const past = v.range === "cycle" && !brief ? (cycles.find((c) => c.id === v.picks[acctKey(a)]) ?? null) : null;
   const curve = v.range !== "off" && !a.error && shown.length > 0;
   const days = !a.error && !past && a.daily ? [a.daily, ...(a.moreDaily ?? [])] : [];
   const codex = a.provider === "codex" && !!a.user;
-  return (
-    <>
-      <Meters a={a} v={v} past={past} />
-      {curve && <QuotaCurve lines={shown} range={v.range} pick={{ cycles, picked: past, onPick: (id) => v.setPick(a, id) }} />}
-      {days.map((d, i) => (
-        <CreditDays key={d.window ?? i} daily={d} named={days.length > 1} period={v.period} />
-      ))}
-      {!past && a.balance && <Figure label="余额" value={a.balance} title={a.windows.length ? "账户里除周期额度外的其他余额或积分" : undefined} />}
-      {!past && v.range !== "off" && a.balanceTrend && <BalanceCurve trend={a.balanceTrend} range={v.range} amount={(n) => money(n, a.provider)} />}
-      {!past && a.resets && a.resets.count > 0 && !v.hide.includes("resets") && <Resets a={a} />}
-      {!past && codex && !a.resets?.byWindow && <AutoReset a={a} s={v.s} />}
-      {!past && codex && <Credits a={a} s={v.s} />}
-      {!past && v.ownOf(a) > 0 && <OwnCalls n={v.ownOf(a)} />}
-      {a.signInEnds && <SignInEnds at={a.signInEnds} now={v.now} />}
-      {a.error ? <ErrorLine a={a} /> : <ReadLine a={a} now={v.now} />}
-    </>
-  );
+  const meters = <Meters a={a} v={v} past={past} brief={brief} />;
+  const hasMeters = a.windows.some((w) => !w.aside);
+  // over the meters: the curve and the credits a day
+  const upper = [
+    curve && <QuotaCurve key="curve" lines={shown} range={v.range} pick={{ cycles, picked: past, onPick: (id) => v.setPick(a, id) }} />,
+    ...days.map((d, i) => <CreditDays key={`days-${d.window ?? i}`} daily={d} named={days.length > 1} period={v.period} />),
+  ].filter(Boolean);
+  // under the balance: its curve, then what the account says on its
+  // credits and reset cards, and the rest
+  const lower = past
+    ? []
+    : [
+        v.range !== "off" && a.balanceTrend && <BalanceCurve key="trend" trend={a.balanceTrend} range={v.range} amount={(n) => money(n, a.provider)} />,
+        codex && <Credits key="credits" a={a} s={v.s} />,
+        a.resets && a.resets.count > 0 && !v.hide.includes("resets") && <Resets key="resets" a={a} />,
+        codex && !a.resets?.byWindow && <AutoReset key="auto" a={a} s={v.s} />,
+        v.ownOf(a) > 0 && <OwnCalls key="own" n={v.ownOf(a)} />,
+        <StaleLine key="stale" a={a} />,
+      ].filter(Boolean);
+  const balance = !past && a.balance;
+  // spaced by what is there: a block after another 10px under it, a fold
+  // keeping its 10px inside, so a shut one takes none
+  const blocks: ReactNode[] = [];
+  const add = (node: ReactNode, key: string) => blocks.push(<div key={key} className={cn(blocks.length > 0 && "pt-2.5")}>{node}</div>);
+  const fold = (nodes: ReactNode[], key: string) =>
+    nodes.length > 0 &&
+    blocks.push(
+      <Fold key={key} open={!brief} className={cn("flex min-w-0 flex-col gap-2.5", blocks.length > 0 && "pt-2.5")}>
+        {nodes}
+      </Fold>,
+    );
+  if (hasMeters) add(meters, "meters");
+  fold(upper, "upper");
+  if (balance) add(<Figure label="余额" value={a.balance!} title={a.windows.length ? "账户里除周期额度外的其他余额或积分" : undefined} />, "balance");
+  fold(lower, "lower");
+  if (a.signInEnds) add(<SignInEnds at={a.signInEnds} now={v.now} />, "signin");
+  if (a.error) add(<ErrorLine a={a} />, "error");
+  return blocks.length ? <div className="flex min-w-0 flex-col">{blocks}</div> : null;
 }
 
 // who an account is: its alias first, its account and seat after it faint
@@ -157,22 +183,14 @@ function AccountLine({ a, v, fold }: { a: Allowance; v: CardView; fold?: { open:
   );
 }
 
-// one account of several: its line, then in full its figures, or in brief
-// its windows' names, figures and bars alone
-function AccountPart({ a, subs, v }: { a: Allowance; subs: Allowance[]; v: CardView }) {
+// one account of several: its line, then its figures, in full or in brief;
+// all in brief while the card is (shut), its own fold then put away
+function AccountPart({ a, subs, v, shut }: { a: Allowance; subs: Allowance[]; v: CardView; shut: boolean }) {
   const open = subs.length === 1 || isOpen(a, subs, v);
-  const brief = withoutHiddenRows(a, v.hiddenRows);
   return (
     <div className="flex min-w-0 flex-col gap-2.5 py-2.5 first:pt-0 last:pb-0">
-      <AccountLine a={a} v={v} fold={subs.length > 1 ? { open, onFold: () => v.setFolded([a], !open) } : undefined} />
-      {open ? (
-        <AccountBody a={a} v={v} />
-      ) : (
-        <>
-          <Meters a={brief} v={v} brief />
-          {a.error && <ErrorLine a={a} />}
-        </>
-      )}
+      <AccountLine a={a} v={v} fold={subs.length > 1 && !shut ? { open, onFold: () => v.setFolded([a], !open) } : undefined} />
+      <AccountBody a={a} v={v} brief={shut || !open} />
     </div>
   );
 }
@@ -189,8 +207,9 @@ function FootButton({ children, open, onClick }: { children: string; open?: bool
 // Accounts are a provider's accounts on its card, a hairline between each:
 // the one that answered last in full, the rest in brief, each folding on
 // its own; the card's foot opens the rest or folds them back, and past
-// ACCTS_FOLD accounts shows the rest of them
-function Accounts({ subs, v }: { subs: Allowance[]; v: CardView }) {
+// ACCTS_FOLD accounts shows the rest of them. The card shut, every one is
+// in brief and the foot folds away.
+function Accounts({ subs, v, shut }: { subs: Allowance[]; v: CardView; shut: boolean }) {
   const many = subs.length > ACCTS_FOLD && !v.allShown.includes(subs[0].provider);
   const shown = many ? subs.filter((a, i) => i < ACCTS_SHOWN || isOpen(a, subs, v)) : subs;
   const closed = shown.filter((a) => !isOpen(a, subs, v));
@@ -199,11 +218,11 @@ function Accounts({ subs, v }: { subs: Allowance[]; v: CardView }) {
     <div className="flex min-w-0 flex-col">
       <div className="flex min-w-0 flex-col divide-y divide-border/70">
         {shown.map((a) => (
-          <AccountPart key={acctKey(a)} a={a} subs={subs} v={v} />
+          <AccountPart key={acctKey(a)} a={a} subs={subs} v={v} shut={shut} />
         ))}
       </div>
       {subs.length > 1 && (
-        <div className="mt-2 flex flex-wrap gap-x-3">
+        <Fold open={!shut} className="flex flex-wrap gap-x-3 pt-2">
           {closed.length > 0 ? (
             <FootButton onClick={() => v.setFolded(closed, true)}>{closed.length === shown.length ? `展开全部 ${closed.length} 个账号` : `展开其余 ${closed.length} 个账号`}</FootButton>
           ) : (
@@ -212,23 +231,23 @@ function Accounts({ subs, v }: { subs: Allowance[]; v: CardView }) {
           {subs.length > ACCTS_FOLD && (
             <FootButton open={!many} onClick={() => v.setAllShown(subs[0].provider, many)}>{many ? `显示另外 ${subs.length - shown.length} 个账号` : `只显示前 ${ACCTS_SHOWN} 个账号`}</FootButton>
           )}
-        </div>
+        </Fold>
       )}
     </div>
   );
 }
 
 // the card's head: its logo (the drag handle where cards can be dragged),
-// its name, how many accounts it holds, and its menu
-function Head({ icon, name, count, handle, menu }: { icon: string; name: string; count?: number; handle?: Handle; menu?: ReactNode }) {
+// its name, how many accounts it holds, and at its end its actions: fold
+// it, read it again, its menu
+function Head({ icon, name, count, handle, actions }: { icon: string; name: string; count?: number; handle?: Handle; actions?: ReactNode }) {
   const logo = <ProviderIcon name={icon} className="size-[17px]" />;
   return (
     <div className="flex h-5 min-w-0 items-center gap-[7px]">
       {handle ? handle(logo) : logo}
       <span className="min-w-0 truncate text-ctl font-semibold">{name}</span>
       {count !== undefined && count > 1 && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{count} 个账号</span>}
-      <span className="ml-auto" />
-      {menu}
+      <span className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</span>
     </div>
   );
 }
@@ -238,36 +257,67 @@ export function CardFrame({ children }: { children: ReactNode }) {
   return <div className="@container flex min-w-0 flex-col gap-2.5 rounded-card border bg-card px-3 pt-2.5 pb-3">{children}</div>;
 }
 
+// foldable is whether a card holds more than its meters to fold away
+const foldable = (subs: Allowance[]) => subs.length > 1 || subs.some((a) => a.windows.length > 0 || !!a.balanceTrend || !!a.daily || (a.provider === "codex" && !!a.user));
+
+// one provider's accounts on a card: the one's line and figures, or the
+// several one under another
+function ProviderAccounts({ subs, v, shut }: { subs: Allowance[]; v: CardView; shut: boolean }) {
+  const one = subs.length === 1 ? subs[0] : null;
+  if (!one) return <Accounts subs={subs} v={v} shut={shut} />;
+  return (
+    <>
+      {(one.alias || one.user || planText(one) || warmable(one, v.s, v.now)) && <AccountLine a={one} v={v} />}
+      <AccountBody a={one} v={v} brief={shut} />
+    </>
+  );
+}
+
 // QuotaCard is a provider's card: one account's figures, or several
 // accounts' one under another; then the providers shown inside it, each
-// under its own small head
+// under its own small head with its own refresh. Its head reads it again
+// and folds it to its meters (kept by provider), its fold's arrow turning
+// as the rest eases away.
 export function QuotaCard({ g, v, handle, menu }: { g: CardGroup; v: CardView; handle?: Handle; menu?: ReactNode }) {
+  const shut = v.shut.includes(g.provider);
+  const all = [...g.subs, ...g.bound.flat()];
   const one = g.subs.length === 1 ? g.subs[0] : null;
   return (
     <CardFrame>
       <div>
-        <Head icon={g.icon} name={g.name} count={g.subs.length} handle={handle} menu={menu} />
+        <Head
+          icon={g.icon}
+          name={g.name}
+          count={g.subs.length}
+          handle={handle}
+          actions={
+            <>
+              {foldable(all) && (
+                <HeadButton label={`${shut ? "展开" : "收起"} ${g.name} 的卡片`} title={shut ? "展开卡片" : "收起卡片，只看额度条"} aria-expanded={!shut} onClick={() => v.setShut(g.provider, !shut)}>
+                  <ChevronDown className={cn("size-3.5 transition-transform duration-200 ease-[cubic-bezier(.2,.8,.2,1)]", !shut && "rotate-180")} />
+                </HeadButton>
+              )}
+              <Refresh provider={g.provider} name={g.name} subs={g.subs} now={v.now} />
+              {menu}
+            </>
+          }
+        />
         {one && (one.alias || one.user || planText(one) || warmable(one, v.s, v.now)) && (
           <div className="mt-1.5">
             <AccountLine a={one} v={v} />
           </div>
         )}
       </div>
-      {one ? <AccountBody a={one} v={v} /> : <Accounts subs={g.subs} v={v} />}
+      {one ? <AccountBody a={one} v={v} brief={shut} /> : <Accounts subs={g.subs} v={v} shut={shut} />}
       {g.bound.map((subs) => (
         <div key={subs[0].provider} className="flex min-w-0 flex-col gap-2.5 border-t border-border/70 pt-2.5">
           <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
             <ProviderIcon name={subs[0].icon} className="size-3.5" />
             <span className="truncate">{subs[0].name}</span>
+            <span className="ml-auto" />
+            <Refresh provider={subs[0].provider} name={subs[0].name} subs={subs} now={v.now} />
           </div>
-          {subs.length === 1 ? (
-            <>
-              {(subs[0].alias || subs[0].user || planText(subs[0])) && <AccountLine a={subs[0]} v={v} />}
-              <AccountBody a={subs[0]} v={v} />
-            </>
-          ) : (
-            <Accounts subs={subs} v={v} />
-          )}
+          <ProviderAccounts subs={subs} v={v} shut={shut} />
         </div>
       ))}
     </CardFrame>

@@ -64,7 +64,7 @@ function MediaModel({ media }: { media: NonNullable<Endpoint["media"]> }) {
     <span className={cn(slot, "gap-1.5 text-xs text-muted-foreground")}>
       <StatusMark status={picked === "off" ? "off" : "warn"} />
       {picked === "off" ? (
-        <span className="truncate">{media.tool}已在 {mcp}内置工具里关闭，这个接口会报错</span>
+        <span className="truncate">{media.tool}的模型已关闭，这个接口会报错；在 {mcp}内置工具里选「自动」或一个模型</span>
       ) : (
         <span className="truncate">还没有能{media.does}的模型，这个接口会报错；先在<Link to="/providers" className={link}>供应商页</Link>添加</span>
       )}

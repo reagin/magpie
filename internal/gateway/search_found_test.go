@@ -166,6 +166,8 @@ func searchSandbox(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	setHome(t, t.TempDir()) // no signed-in agent searches
 	t.Setenv("USERPROFILE", os.Getenv("HOME"))
+	// web_search in the MCP router too, as fresh has it
+	builtinsOn(t, settings.BuiltinTools...)
 }
 
 func searchesOn(t *testing.T, proto provider.Protocol, url string) {

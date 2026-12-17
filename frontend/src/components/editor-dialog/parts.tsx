@@ -5,7 +5,7 @@ import { cn } from "cn";
 
 // The edit dialog's own small parts, sized as magpie's window draws its
 // provider editor: 12px labels right-aligned in a column of their own,
-// 27px fields, 11px hints under them.
+// each with its hint behind it, and 27px fields.
 
 export const edInput =
   "h-[27px] w-full min-w-0 rounded-[7px] border border-border bg-card px-[9px] text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground hover:border-border-strong focus-visible:border-primary aria-invalid:border-destructive pointer-coarse:text-[16px]";
@@ -23,57 +23,50 @@ export function EdTextarea({ className, ...props }: ComponentProps<"textarea">) 
   return <textarea spellCheck={false} className={cn(edInput, "h-auto min-h-[60px] resize-y py-1.5 font-mono text-[11.5px] leading-[1.5]", className)} {...props} />;
 }
 
-// a field taller than this puts its card under the line pointed at, not
-// under the whole field (settingshints.js's lineOf)
-const TALL = 96;
-
 // Field is one row of the form: its label, then its control. Its hint, the
-// line that explains it, rests out of sight where there is a pointer to
-// hover with: resting on the field, or reaching it by key, shows it in a
-// card under the field, over the page, so no row moves. A touch screen
-// keeps it under the field. A hint marked keep (a state, an id to type
-// by) stays in sight everywhere.
+// line that explains it, rests behind the label where there is a pointer
+// to hover with: resting on the label, or reaching the control by key,
+// shows it in a card under the label, over the page, so no row moves. A
+// touch screen has no hover, so there it is written under the field.
+// What a field says of its state
+// (a rename's reach, a fetch that failed) is no hint: its control writes
+// that under itself, in sight everywhere.
 // labelClassName moves the label down to the first line of a control
 // that sits inside a box of its own. A checkbox that is the field's
 // control (Tick) stands on a line as tall as a field, so its words sit
 // level with the label as a field's do.
-export function Field({ label, hint, keep, children, className, labelClassName, htmlFor }: { label: ReactNode; hint?: ReactNode; keep?: boolean; children: ReactNode; className?: string; labelClassName?: string; htmlFor?: string }) {
+export function Field({ label, hint, children, className, labelClassName, htmlFor }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string; labelClassName?: string; htmlFor?: string }) {
   const id = useId();
-  const ctl = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLSpanElement>(null);
   const timer = useRef(0);
   const [at, setAt] = useState<{ left: number; top: number; up: boolean } | null>(null);
-  const tip = !!hint && !keep;
 
   const hide = () => {
     clearTimeout(timer.current);
     setAt(null);
   };
-  const show = (x: number, y: number) => {
-    const el = ctl.current;
+  // the card under the label's words, starting where the pointer is or,
+  // reached by key, where the words do
+  const show = (x: number) => {
+    const el = words.current;
     if (!el) return;
     const box = el.getBoundingClientRect();
-    const under = box.height <= TALL || y < 0 ? box : { top: y - 10, bottom: y + 14, left: box.left };
     const h = 80;
-    const up = under.bottom + 4 + h > innerHeight - 8;
-    setAt({ left: Math.max(16, Math.min(x >= 0 ? x - 12 : box.left - 11, innerWidth - 16 - 380)), top: up ? under.top - 4 : under.bottom + 4, up });
+    const up = box.bottom + 4 + h > innerHeight - 8;
+    setAt({ left: Math.max(16, Math.min(x >= 0 ? x - 12 : box.left - 11, innerWidth - 16 - 380)), top: up ? box.top - 4 : box.bottom + 4, up });
   };
   const enter = (e: PointerEvent) => {
-    if (!tip || e.pointerType === "touch" || !matchMedia("(hover: hover)").matches) return;
+    if (!hint || e.pointerType === "touch" || !matchMedia("(hover: hover)").matches) return;
     clearTimeout(timer.current);
-    const { clientX: x, clientY: y } = e;
+    const x = e.clientX;
     // a pointer passing over rows on its way shows nothing; resting does
-    timer.current = window.setTimeout(() => show(x, y), 450);
-  };
-  const leave = (e: PointerEvent) => {
-    const to = e.relatedTarget as Node | null;
-    if (to && (ctl.current?.contains(to) || ctl.current?.previousElementSibling?.contains(to))) return;
-    hide();
+    timer.current = window.setTimeout(() => show(x), 450);
   };
   const focus = (e: FocusEvent) => {
-    if (!tip || !matchMedia("(hover: hover)").matches) return;
+    if (!hint || !matchMedia("(hover: hover)").matches) return;
     let key = true;
     try { key = e.target.matches(":focus-visible"); } catch { /* Safari before 15.4 */ }
-    if (key) show(-1, -1);
+    if (key) show(-1);
   };
   // it goes when the page scrolls or a key is pressed
   useEffect(() => {
@@ -90,12 +83,12 @@ export function Field({ label, hint, keep, children, className, labelClassName, 
 
   return (
     <>
-      <label htmlFor={htmlFor} onPointerEnter={enter} onPointerLeave={leave} className={cn("pt-[5px] text-right text-xs leading-[17px] whitespace-nowrap text-text-secondary max-sm:-mb-1.5 max-sm:pt-0 max-sm:text-left", labelClassName)}>
-        {label}
+      <label htmlFor={htmlFor} onPointerEnter={enter} onPointerLeave={hide} onPointerDown={hide} className={cn("pt-[5px] text-right text-xs leading-[17px] whitespace-nowrap text-text-secondary max-sm:-mb-1.5 max-sm:pt-0 max-sm:text-left", hint && "[@media(hover:hover)]:cursor-help", labelClassName)}>
+        <span ref={words}>{label}</span>
       </label>
-      <div ref={ctl} role="group" aria-describedby={hint ? id : undefined} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={hide} onFocus={focus} onBlur={hide} className={cn("min-w-0 [&>label:first-child]:min-h-[27px]", className)}>
+      <div role="group" aria-describedby={hint ? id : undefined} onPointerDown={hide} onFocus={focus} onBlur={hide} className={cn("min-w-0 [&>label:first-child]:min-h-[27px]", className)}>
         {children}
-        {hint && <Hint id={id} className={cn(tip && "[@media(hover:hover)]:sr-only")}>{hint}</Hint>}
+        {hint && <Hint id={id} className="[@media(hover:hover)]:sr-only">{hint}</Hint>}
       </div>
       {at &&
         createPortal(

@@ -218,6 +218,28 @@ func ids(in []string) []string {
 	return out
 }
 
+// BuiltinTools are the rows of the MCP page's built-in tools, each by the
+// tool that heads it, in the page's order: web_search (web_fetch with it),
+// speech_to_text, text_to_speech, analyze_image, generate_image,
+// generate_video (generation_result with either) and analyze_video.
+var BuiltinTools = []string{"web_search", "speech_to_text", "text_to_speech", "analyze_image", "generate_image", "generate_video", "analyze_video"}
+
+// BuiltinToolOn is whether the MCP router lists the built-in tool that
+// heads a row of BuiltinTools (BuiltinOn).
+func (s Settings) BuiltinToolOn(tool string) bool { return slices.Contains(s.BuiltinOn, tool) }
+
+// builtinOn is BuiltinOn as kept: the tools it knows, once each, in the
+// page's order; nil when none is on.
+func builtinOn(in []string) []string {
+	var out []string
+	for _, t := range BuiltinTools {
+		if slices.Contains(in, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // CardParts are what CardHide can leave off an allowance card, in the order
 // the card shows them.
 var CardParts = []string{"pace", "whole", "cost", "resets"}

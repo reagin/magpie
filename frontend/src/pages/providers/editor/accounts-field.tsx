@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Gauge, GripVertical, LogOut, MoreHorizontal, Plus, Star, Trash2 } from "lucide-react";
+import { Check, Gauge, GripVertical, LogOut, MoreHorizontal, Star, Trash2 } from "lucide-react";
 import { getLoginUsage, loginAction, providerAction, type Login, type QuotaWindow, type SubscriptionQuota } from "@/api/providers.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { QuotaMeter } from "@/components/quota-meter";
@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
 import { planName, windowLength, windowLines, windowName, windowElapsed } from "@/utils/quota";
-import { SignInBox, subscriptions, useSignIn } from "../sign-in";
+import { SignInBox, subscriptions, type SignInState } from "../sign-in";
 import { useProviderChange } from "../use-providers";
 import type { EditorProvider } from "./draft";
 import { AccountCaps } from "./usage-cap";
@@ -19,7 +19,9 @@ import { AccountCaps } from "./usage-cap";
 // the agent is signed in to first; its plan and state, when its plan ends,
 // and its allowance windows as meters under it; Sign in again on its line
 // when it lapsed, the rest in its more menu; dragged into the order the
-// gateway tries them; another added under them, its sign-in drawn there.
+// gateway tries them. Another is added from the editor's foot, its
+// sign-in drawn under the list, where switching between them is turned
+// on or off.
 
 const DAY = 86_400_000;
 
@@ -47,10 +49,16 @@ function Plain({ w }: { w: QuotaWindow }) {
 
 type Removing = { l: Login; signOut: boolean };
 
-export function AccountsField({ p }: { p: EditorProvider }) {
+// signIn is the editor's, as Add account in its foot starts one
+export function AccountsField({ p, signIn }: { p: EditorProvider; signIn: SignInState }) {
   const a = p.account!;
   const sub = subscriptions.find((s) => s.agent === a.agent);
-  const signIn = useSignIn(() => {});
+  // the sign-in in sight when it starts, the foot it was started from far below
+  const box = useRef<HTMLDivElement>(null);
+  const signingNow = !!signIn.signing;
+  useEffect(() => {
+    if (signingNow) box.current?.scrollIntoView({ block: "nearest" });
+  }, [signingNow]);
   const [removing, setRemoving] = useState<Removing | null>(null);
   // the account whose caps are open
   const [capsOf, setCapsOf] = useState<string | null>(null);
@@ -80,6 +88,13 @@ export function AccountsField({ p }: { p: EditorProvider }) {
     p.switchOnly ? providerAction("autoswitch", { id: p.id, autoSwitch: on }) : providerAction("keeplogin", { id: p.id, keepLogin: !on }),
   );
   const switchOn = p.switchOnly ? p.autoSwitch !== false : !p.keepLogin;
+  const switchId = useId();
+  // moving the agent's sign-in on as an account runs out: its CLI's own login, so only these two
+  const autoSwitchable = (a.agent === "codex" || a.agent === "claude") && several;
+  const switchTip =
+    a.agent === "codex"
+      ? "账号额度快用完时，magpie 把 Codex 登录到你的下一个账号，和 codex login 一样。已经打开的会话继续用原来的账号，直到重新启动。请求仍由 Codex 自己发出。请只用你自己的账号：共享账号违反 OpenAI 的条款。"
+      : "账号额度快用完时，magpie 把 Claude Code 登录到你的下一个账号，和 /login 一样。已经打开的会话继续用原来的账号，直到重新启动。请求仍由 Claude Code 直接发往 Anthropic，原样不改。请只用你自己的账号：共享账号违反 Anthropic 的条款。";
 
   const quotaOf = (user: string): SubscriptionQuota | undefined => usage.data?.[user] ?? usage.data?.[user.toLowerCase()];
 
@@ -113,7 +128,9 @@ export function AccountsField({ p }: { p: EditorProvider }) {
     const capped = windows.filter((w) => !w.text && !w.unlimited);
     const switchable = !l.active && !lapsed(l) && !l.token && !l.accessOnly;
     return (
-      <div className={cn("flex flex-col gap-1.5 py-2 pr-1.5 pl-[11px]", !on && "text-muted-foreground")}>
+      // the first line's text sits 3px into its 24px, the meters' bars at
+      // their foot: less above than below reads as even
+      <div className={cn("flex flex-col gap-1.5 pt-1.5 pr-1.5 pl-[11px]", lapsed(l) ? "pb-1.5" : "pb-3", !on && "text-muted-foreground")}>
         <div className="flex min-h-6 items-center gap-2">
           {handle?.(<GripVertical className="size-3.5 text-text-faint" />)}
           <button
@@ -213,29 +230,17 @@ export function AccountsField({ p }: { p: EditorProvider }) {
         ) : (
           <div className="divide-y divide-hairline">{ls.map((l) => <div key={l.user}>{row(l)}</div>)}</div>
         )}
-        {sub && !signIn.signing && (
-          <div className="flex flex-wrap gap-x-1 border-t border-hairline px-1.5 py-1">
-            <AccountButton onClick={() => signIn.begin(sub, { where: true })}>
-              <Plus className="size-3" />
-              {sub.single ? `换一个 ${sub.name} 账号登录` : `添加另一个 ${sub.name} 账号`}
-            </AccountButton>
-            {a.agent === "claude" && <AccountButton onClick={() => signIn.ask(sub, "token")}>用 setup-token 添加账号…</AccountButton>}
-          </div>
-        )}
       </div>
-      {signIn.signing && <SignInBox signing={signIn.signing} begin={signIn.begin} cancel={signIn.cancel} ask={signIn.ask} addToken={signIn.addToken} />}
-      {(a.agent === "codex" || a.agent === "claude") && several && (
-        <label
-          className="flex cursor-pointer items-center justify-between gap-3 text-xs text-text-secondary"
-          title={
-            a.agent === "codex"
-              ? "账号额度快用完时，magpie 把 Codex 登录到你的下一个账号，和 codex login 一样。已经打开的会话继续用原来的账号，直到重新启动。\n请求仍由 Codex 自己发出。请只用你自己的账号：共享账号违反 OpenAI 的条款。"
-              : "账号额度快用完时，magpie 把 Claude Code 登录到你的下一个账号，和 /login 一样。已经打开的会话继续用原来的账号，直到重新启动。\n请求仍由 Claude Code 直接发往 Anthropic，原样不改。请只用你自己的账号：共享账号违反 Anthropic 的条款。"
-          }
-        >
-          自动切换 {a.agentName} 的账号
-          <Switch checked={switchOn} onCheckedChange={(v) => autoSwitch.mutate(v)} aria-label={`自动切换 ${a.agentName} 的账号`} />
-        </label>
+      {signIn.signing && (
+        <div ref={box}>
+          <SignInBox signing={signIn.signing} begin={signIn.begin} cancel={signIn.cancel} ask={signIn.ask} addToken={signIn.addToken} />
+        </div>
+      )}
+      {autoSwitchable && (
+        <span className="flex items-center gap-2.5 self-end text-xs text-text-secondary">
+          <label htmlFor={switchId} className="cursor-pointer" title={switchTip}>自动切换账号</label>
+          <Switch id={switchId} checked={switchOn} onCheckedChange={(v) => autoSwitch.mutate(v)} aria-label={`自动切换 ${a.agentName} 的账号`} />
+        </span>
       )}
       <ConfirmDialog
         open={!!removing}

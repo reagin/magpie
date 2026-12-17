@@ -57,6 +57,24 @@ func VisionEfforts() []string {
 	return nil
 }
 
+// VideoVisionEffortNow is the level the Video recognition model in use is
+// asked at when one is picked in Settings ("" when none is).
+func VideoVisionEffortNow() string {
+	m, ok := videoSeer()
+	if !ok {
+		return ""
+	}
+	return sideEffort(m, settings.Shared().VideoVisionEffort)
+}
+
+// VideoVisionEfforts are the levels of the model that watches videos now.
+func VideoVisionEfforts() []string {
+	if m, ok := videoSeer(); ok {
+		return ModelEfforts(m)
+	}
+	return nil
+}
+
 // searchEffort is the level the searcher's model, provider p's model, is
 // asked to search at: the one picked in Settings fitted to its levels,
 // or "" to send none.

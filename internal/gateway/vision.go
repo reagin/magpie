@@ -83,10 +83,13 @@ type describeForKey struct{}
 type describeFor struct {
 	call    *CallFor
 	session string
+	// effort is the level analyze_image's effort asked for, over the one
+	// picked in Settings; "" for that one
+	effort string
 }
 
 func withDescribeFor(ctx context.Context, agent, model, session string, unknown bool) context.Context {
-	return context.WithValue(ctx, describeForKey{}, describeFor{&CallFor{Agent: agent, Model: model, Unknown: unknown, Missing: VisionMissing()}, session})
+	return context.WithValue(ctx, describeForKey{}, describeFor{call: &CallFor{Agent: agent, Model: model, Unknown: unknown, Missing: VisionMissing()}, session: session})
 }
 
 func describedFor(ctx context.Context) *CallFor {
@@ -730,7 +733,11 @@ func (s *Server) askVisionWith(ctx context.Context, model, src, system, text str
 		},
 		"max_tokens": 4096,
 	}
-	picked := sideEffort(model, provider.HeldSettings().VisionEffort)
+	want := provider.HeldSettings().VisionEffort
+	if f, _ := ctx.Value(describeForKey{}).(describeFor); f.effort != "" {
+		want = f.effort
+	}
+	picked := sideEffort(model, want)
 	if picked != "" {
 		req["reasoning_effort"] = picked
 		// a level picked in Settings is given room to think in

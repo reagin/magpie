@@ -37,7 +37,7 @@ func searchMCPSchema(n int) string {
 }
 
 func (s *Server) searchMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's web search", "magpie-web-search", 1<<20, s.searchMCPCall)
+	serveMCP(w, r, "magpie's web search", "magpie-web-search", 1<<20, builtinGated(s.searchMCPCall))
 }
 
 // searchMCPCall answers one request: its result, or its JSON-RPC error.
@@ -54,7 +54,7 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 		return map[string]any{}, nil
 	case "tools/list":
 		// web_search while something searches (ownToolOn); web_fetch needs
-		// nothing
+		// nothing but its row turned on
 		tools := []any{}
 		if ownToolOn(mcpserver.SearchTool) {
 			t := searchTool(nil)
@@ -66,7 +66,10 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 				"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": true},
 			})
 		}
-		return map[string]any{"tools": append(tools, fetchTool())}, nil
+		if ownToolOn(fetchMCPTool) {
+			tools = append(tools, fetchTool())
+		}
+		return map[string]any{"tools": tools}, nil
 	case "tools/call":
 		var p struct {
 			Name      string `json:"name"`

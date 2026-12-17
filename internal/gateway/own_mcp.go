@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -20,10 +21,16 @@ import (
 // text_to_speech while one reads text aloud, generate_image while one
 // draws,
 // generate_video while one makes videos and generation_result while
-// either does. One turned off in Settings is not on either. web_fetch
-// and the plugin tools need no model. A client that calls a tool left
-// out all the same is told how to set it up.
+// either does. Each of these, web_fetch with web_search, is on only while
+// its row of the MCP page's built-in tools is turned on (builtinRow), and
+// none is until one is; its model turned off in Settings leaves it off
+// too. The plugin tools need neither. A client that calls a tool left
+// out all the same is told how to set it up (builtinGated, and each
+// tool's own refusal).
 func ownToolOn(tool string) bool {
+	if row := builtinRow(tool); row != "" && !settings.Shared().BuiltinToolOn(row) {
+		return false
+	}
 	switch tool {
 	case mcpserver.SearchTool:
 		return canSearch()
@@ -54,7 +61,7 @@ func ownToolOn(tool string) bool {
 // then the plugins' tools.
 func ownMCP() []mcpserver.OwnMCP {
 	out := []mcpserver.OwnMCP{}
-	if canSearch() {
+	if ownToolOn(mcpserver.SearchTool) {
 		out = append(out, mcpserver.OwnMCP{Name: "magpie-web-search", Title: "Magpie Web Search", Path: mcpserver.SearchPath})
 	}
 	if ownToolOn(mcpserver.SpeechToTextTool) || ownToolOn(mcpserver.TextToSpeechTool) {
@@ -153,30 +160,89 @@ func OwnUnready(name string) string {
 	switch name {
 	case "magpie-web-search":
 		switch {
-		case canSearch():
+		case ownToolOn(mcpserver.SearchTool):
 			return ""
+		case !builtinOn(mcpserver.SearchTool):
+			return "Web search is off in Extensions → MCP → Built-in tools: its tools are not listed until it is turned on there, with Automatic or a model"
 		}
 		return "Nothing searches yet: add a search API in Extensions → MCP → Built-in tools → Web search, or a provider that can search. Until then web_search is not listed"
 	case "magpie-vision":
 		if ownToolOn(mcpserver.VisionTool) || ownToolOn(mcpserver.VideoVisionTool) {
 			return ""
 		}
-		return unreadyOf(provider.HeldSettings().Vision == "off", settings.Shared().VideoVision == "off", "Image recognition", "Video recognition", "sees images", "watches videos")
+		return unreadyOf(!builtinOn(mcpserver.VisionTool) || provider.HeldSettings().Vision == "off", !builtinOn(mcpserver.VideoVisionTool) || settings.Shared().VideoVision == "off", "Image recognition", "Video recognition", "sees images", "watches videos")
 	case mcpserver.SpeechServerName:
 		if ownToolOn(mcpserver.SpeechToTextTool) || ownToolOn(mcpserver.TextToSpeechTool) {
 			return ""
 		}
-		return unreadyOf(AudioOff(catalog.ServesTranscription), AudioOff(catalog.ServesSpeech), "Speech to text", "Text to speech", "turns speech into text", "reads text aloud")
+		return unreadyOf(!builtinOn(mcpserver.SpeechToTextTool) || AudioOff(catalog.ServesTranscription), !builtinOn(mcpserver.TextToSpeechTool) || AudioOff(catalog.ServesSpeech), "Speech to text", "Text to speech", "turns speech into text", "reads text aloud")
 	case mcpserver.ImageServerName:
-		if _, ok := drawer(); ok {
+		if ownToolOn(mcpserver.GenerationResultTool) {
 			return ""
 		}
-		if settings.Shared().ImageGen == "off" {
-			return "Image generation is off in Extensions → MCP → Built-in tools: its tools are not listed until a model is picked there"
+		if !builtinOn(mcpserver.GenerateImageTool) && !builtinOn(mcpserver.GenerateVideoTool) || settings.Shared().ImageGen == "off" {
+			return "Image and video generation are off in Extensions → MCP → Built-in tools: their tools are not listed until one is turned on there, with Automatic or a model"
 		}
 		return "No model that draws images or makes videos is set up yet: it does once a provider with such a model is added, and lists no tool until then"
 	}
 	return ""
+}
+
+// builtinRow is the row of the MCP page's built-in tools that turns tool
+// on (settings.BuiltinTools): web_search's for web_fetch too; "" for
+// generation_result, on while either generate tool is, and for the
+// tools no row turns on.
+func builtinRow(tool string) string {
+	switch {
+	case tool == fetchMCPTool:
+		return mcpserver.SearchTool
+	case slices.Contains(settings.BuiltinTools, tool):
+		return tool
+	}
+	return ""
+}
+
+// builtinOn is whether tool's row of the MCP page's built-in tools is
+// turned on, whether or not a model does its work now.
+func builtinOn(tool string) bool { return settings.Shared().BuiltinToolOn(builtinRow(tool)) }
+
+// builtinNames are the built-in tools' rows by their names on the MCP
+// page, in English, for what a call to one turned off is told.
+var builtinNames = map[string]string{
+	mcpserver.SearchTool:        "Web search",
+	mcpserver.SpeechToTextTool:  "Speech to text",
+	mcpserver.TextToSpeechTool:  "Text to speech",
+	mcpserver.VisionTool:        "Image recognition",
+	mcpserver.GenerateImageTool: "Image generation",
+	mcpserver.GenerateVideoTool: "Video generation",
+	mcpserver.VideoVisionTool:   "Video recognition",
+}
+
+// builtinGated is call, the route of one of magpie's own servers, with a
+// call to a built-in tool turned off in the MCP router answered in its
+// place, as a tool's error: a client may call a tool it wasn't listed,
+// and one off is neither listed nor run, though its model is there.
+func builtinGated(call func(*http.Request, mcpserver.Message) (any, map[string]any)) func(*http.Request, mcpserver.Message) (any, map[string]any) {
+	return func(r *http.Request, m mcpserver.Message) (any, map[string]any) {
+		if m.Method != "tools/call" {
+			return call(r, m)
+		}
+		var p struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(m.Params, &p) != nil {
+			return call(r, m)
+		}
+		row := builtinRow(p.Name)
+		switch {
+		case p.Name == mcpserver.GenerationResultTool && !builtinOn(mcpserver.GenerateImageTool) && !builtinOn(mcpserver.GenerateVideoTool):
+			return mcpserver.ToolResult("Image and video generation are off in magpie: turn one on in Extensions → MCP → Built-in tools, with Automatic or a model", true), nil
+		case row != "" && !builtinOn(row):
+			name := builtinNames[row]
+			return mcpserver.ToolResult(name+" is off in magpie: turn it on in Extensions → MCP → Built-in tools → "+name+", with Automatic or a model", true), nil
+		}
+		return call(r, m)
+	}
 }
 
 // unreadyOf is why a server of two tools, a and b, lists neither: each

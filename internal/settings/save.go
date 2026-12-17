@@ -446,7 +446,7 @@ func (s *Settings) checkModels() error {
 		}
 	}
 	s.Fallback = fallback
-	for _, e := range []*string{&s.VisionEffort, &s.SearcherEffort} {
+	for _, e := range []*string{&s.VisionEffort, &s.VideoVisionEffort, &s.SearcherEffort} {
 		if *e = strings.ToLower(strings.TrimSpace(*e)); *e != "" && !slices.Contains(catalog.EffortRank, *e) {
 			return fmt.Errorf("a model's reasoning must be one of %s, or empty for the default, not %q", strings.Join(catalog.EffortRank, ", "), *e)
 		}
@@ -507,6 +507,7 @@ func (s *Settings) tidyLists() {
 	s.TrayUsages = ids(s.TrayUsages)
 	s.TrayWindows = trayWindows(s.TrayWindows)
 	s.CardHide = cardHide(s.CardHide)
+	s.BuiltinOn = builtinOn(s.BuiltinOn)
 	for i, u := range s.CodexAutoReset {
 		s.CodexAutoReset[i] = strings.ToLower(u)
 	}

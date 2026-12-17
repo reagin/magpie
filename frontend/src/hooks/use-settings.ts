@@ -28,6 +28,13 @@ type Key = keyof SettingsState & string;
 // useSettingSave saves one setting the moment it changes, as magpie's
 // settings rows do; the answer is the settings as they now are.
 export function useSettingSave() {
+  const patch = useSettingsPatch();
+  return <K extends Key>(k: K, v: SettingsState[K]) => patch({ [k]: v } as Partial<SettingsState>);
+}
+
+// useSettingsPatch saves settings that change together, as one choice
+// sets them: shown at once, put back if the save fails.
+export function useSettingsPatch() {
   const qc = useQueryClient();
   const save = useMutation({
     mutationFn: (change: Partial<Record<Key, unknown>>) => saveSettings(change),
@@ -45,7 +52,7 @@ export function useSettingSave() {
       toast.error("保存设置失败", { description: e.message });
     },
   });
-  return <K extends Key>(k: K, v: SettingsState[K]) => save.mutate({ [k]: v } as Partial<Record<Key, unknown>>);
+  return (change: Partial<SettingsState>) => save.mutate(change as Partial<Record<Key, unknown>>);
 }
 
 // useLookSave saves the page's look, the theme or the accent, to magpie's

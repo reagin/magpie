@@ -136,6 +136,34 @@ export type SettingsState = {
   videoVision: string;
   videoVisionAuto?: string;
   videoVisionModels: ModelRef[];
+  // its reasoning level, as visionEffort's
+  videoVisionEffort?: string;
+  videoVisionEfforts?: string[];
+  videoVisionEffortNow?: string;
+  // the allowance cards show what is left of each window (else what is
+  // used), and leave out the parts named (pace, whole, cost, resets)
+  quotaLeft?: boolean;
+  cardHide?: string[];
+  // the allowance cards' order by provider, the cards (tray card id and
+  // kind) and the window rows (provider and row) the Overview leaves out,
+  // and a provider's cards shown inside another's (from: to)
+  usageOrder?: string[];
+  usageCardsHidden?: string[];
+  usageWindowsHidden?: string[];
+  usageBound?: Record<string, string>;
+  // the ChatGPT and Claude accounts signed in here, and each ChatGPT
+  // account's say on its reset cards and its credits (lower case)
+  codexUsers?: string[];
+  claudeUsers?: string[];
+  codexAutoReset?: string[];
+  codexAutoResetOnly?: Record<string, string>;
+  codexResetLead?: number;
+  codexNoCredits?: string[];
+  codexCreditsLast?: string[];
+  codexCreditsFirst?: string[];
+  // the built-in tools the MCP router lists, by the tool heading each row
+  // of the MCP page (web_search, speech_to_text…): none until turned on
+  builtinOn?: string[];
 
   searcher: string;
   searchAuto?: string;
@@ -180,6 +208,30 @@ export function getSettings(signal?: AbortSignal) {
 // times of day are read in this browser's zone
 export function saveSettings(changed: Record<string, unknown>) {
   return post<SettingsState>("settings", { ...changed, clockZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+}
+
+// arrangeUsage saves the allowance cards' arrangement: their order, the
+// cards and rows hidden, a provider's cards shown inside another's (to ""
+// on their own again); what isn't sent stays as it is
+export function arrangeUsage(change: { order?: string[]; cardsHidden?: string[]; windowsHidden?: string[]; bound?: { from: string; to: string } }) {
+  return post<SettingsState>("usage/arrange", change);
+}
+
+// setCodexAutoReset turns a ChatGPT account's own use of its reset cards
+// on or off: at both times, or at when alone (week, expiring)
+export function setCodexAutoReset(user: string, on: boolean, when?: "week" | "expiring") {
+  return post<SettingsState>("settings/codex-auto-reset", when ? { user, on, when } : { user, on });
+}
+
+// setCodexCredits has a ChatGPT account spend its credits once a window
+// runs out (on), and with first or last when it does
+export function setCodexCredits(user: string, on: boolean, mode?: { first?: boolean; last?: boolean }) {
+  return post<SettingsState>("settings/codex-credits", { user, on, ...mode });
+}
+
+// setQuotaLeft has the allowance cards show what is left (on), or used
+export function setQuotaLeft(on: boolean) {
+  return post<SettingsState>("settings/quota-left", { on });
 }
 
 export function setQuotaEvery(every: number) {

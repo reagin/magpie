@@ -71,13 +71,13 @@ func (s *Server) withHubOwn(ctx context.Context, r *http.Request) context.Contex
 func (s *Server) ownRoute(path string) func(*http.Request, mcpserver.Message) (any, map[string]any) {
 	switch path {
 	case mcpserver.ImagePath:
-		return s.imageMCPCall
+		return builtinGated(s.imageMCPCall)
 	case mcpserver.VisionPath:
-		return s.visionMCPCall
+		return builtinGated(s.visionMCPCall)
 	case mcpserver.SpeechPath:
-		return s.speechMCPCall
+		return builtinGated(s.speechMCPCall)
 	case mcpserver.SearchPath:
-		return s.searchMCPCall
+		return builtinGated(s.searchMCPCall)
 	}
 	return nil
 }

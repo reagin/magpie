@@ -827,6 +827,18 @@ type Settings struct {
 	// with: a model's id, "off", or empty for the first one that takes
 	// video a provider that is on serves (gateway.videoSeer).
 	VideoVision string `json:"videoVision,omitempty"`
+	// VideoVisionEffort is how hard the Video recognition model thinks as
+	// it watches: a level of catalog.EffortRank fitted to the model's own,
+	// or empty for none sent; analyze_video's effort argument goes over it.
+	VideoVisionEffort string `json:"videoVisionEffort,omitempty"`
+	// BuiltinOn are magpie's built-in tools the MCP router lists, by the
+	// name of the tool that heads each row of the MCP page (BuiltinTools):
+	// none until one is turned on there. A tool turned off is neither
+	// listed nor run, and its model setting (Vision, ImageGen, Searcher…)
+	// still serves the gateway's own uses of it: describing an image to a
+	// model that can't see, searching for one that can't, a request to
+	// /v1/images or /v1/audio that names no model.
+	BuiltinOn []string `json:"builtinOn,omitempty"`
 	// ImageTimeout is how long, in minutes, a vendor is given to draw an
 	// image and send it (neighbads on X: a slow image endpoint needs more
 	// than 5): from 1 to ImageTimeoutMost, 0 for ImageTimeoutDefault.

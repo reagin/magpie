@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { Check, Pencil, Plus } from "lucide-react";
+import { Check, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { post } from "@/api/client";
 import type { Provider, ProvidersState } from "@/api/providers.api";
@@ -31,8 +31,9 @@ const iconBtn = "inline-flex size-[22px] shrink-0 cursor-pointer items-center ju
 const quiet = "opacity-0 group-hover/acc:opacity-100 focus-visible:opacity-100";
 const using = "rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap text-text-secondary ring-1 ring-border ring-inset";
 
-// AddKey is the row that adds a key: its name, the key, and Add
-function AddKey({ p, onDone }: { p: Provider; onDone: () => void }) {
+// AddKey is the row that adds a key: its name, the key, and Add; the
+// first one in an empty list has no row above it to part from
+function AddKey({ p, first, onDone }: { p: Provider; first?: boolean; onDone: () => void }) {
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const add = useProviderChange<void>("添加密钥失败", () => post<ProvidersState>("keys/add", { id: p.id, name, key }));
@@ -43,7 +44,7 @@ function AddKey({ p, onDone }: { p: Provider; onDone: () => void }) {
     if (e.key === "Escape") { e.preventDefault(); onDone(); }
   };
   return (
-    <div className="flex flex-col gap-2 border-t border-hairline bg-surface-2 px-[11px] py-2.5">
+    <div className={cn("flex flex-col gap-2 bg-surface-2 px-[11px] py-2.5", !first && "border-t border-hairline")}>
       <div className="flex gap-1.5">
         <EdInput className="w-[38%] flex-none" value={name} placeholder="名称（可选），例如 团队" onChange={(e) => setName(e.target.value)} onKeyDown={keys} />
         <EdInput autoFocus type="password" className="font-mono" value={key} placeholder="粘贴 API 密钥" onChange={(e) => setKey(e.target.value)} onKeyDown={keys} />
@@ -59,18 +60,20 @@ function AddKey({ p, onDone }: { p: Provider; onDone: () => void }) {
 }
 
 // KeysField is a key provider's keys, one row each as an account is: the
-// dot ticks it in use, the first ticked one is asked first
-export function KeysField({ p }: { p: Provider }) {
+// dot ticks it in use, the first ticked one is asked first. Another is
+// added from the editor's foot, its row opening at the list's end
+// adding is the editor's, as Add key in its foot opens the new key's row
+export function KeysField({ p, adding, onAdding }: { p: Provider; adding: boolean; onAdding: (on: boolean) => void }) {
   const act = useProviderChange<{ path: string; body: Record<string, unknown> }>("修改密钥失败", ({ path, body }) => post<ProvidersState>(path, body));
   const run = (path: string, body: Record<string, unknown>, ok?: string) => act.mutate({ path, body: { id: p.id, ...body } }, { onSuccess: () => ok && toast.success(ok) });
   const [renaming, setRenaming] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   const several = p.keyList.filter((k) => k.on).length > 1;
   const arrive = useArrive(p.keyList.map((k) => k.id));
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[10px] border bg-card">
+      {!p.keyList.length && !adding && <p className="px-[11px] py-2.5 text-xs text-muted-foreground">还没有密钥</p>}
       {p.keyList.map((k) => (
         <div key={k.id} ref={arrive(k.id)} className={row} onDoubleClick={(e) => !(e.target as HTMLElement).closest("button, input") && setReplacing(k.id)}>
           <button
@@ -117,16 +120,7 @@ export function KeysField({ p }: { p: Provider }) {
           </span>
         </div>
       ))}
-      {adding ? (
-        <AddKey p={p} onDone={() => setAdding(false)} />
-      ) : (
-        <button type="button" onClick={() => setAdding(true)} className={cn(row, "group/add w-full cursor-pointer text-left text-text-secondary outline-none hover:bg-surface-2 hover:text-foreground focus-visible:bg-surface-2")}>
-          <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full ring-[1.5px] ring-text-faint ring-inset group-hover/add:ring-foreground">
-            <Plus className="size-2.5" strokeWidth={2.4} />
-          </span>
-          <span>添加另一个密钥</span>
-        </button>
-      )}
+      {adding && <AddKey p={p} first={!p.keyList.length} onDone={() => onAdding(false)} />}
     </div>
   );
 }

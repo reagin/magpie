@@ -21,7 +21,7 @@ import (
 // (KeptOnly), gives what was read last instead (quota_clock.go).
 func Quotas(ctx context.Context) []SubscriptionQuota {
 	subs, plans, balances := quotas(timedRead(ctx, time.Now()))
-	return cardsServed(subs, plans, balances, LastServed())
+	return withSignInEnds(cardsServed(subs, plans, balances, LastServed()), time.Now())
 }
 
 // InProviderOrder is qs in the order the user put the providers in on the

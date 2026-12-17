@@ -29,19 +29,20 @@ import (
 const visionTitle = "Magpie Vision"
 
 func (s *Server) visionMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's vision", "magpie-vision", mcpserver.VisionBody, s.visionMCPCall)
+	serveMCP(w, r, "magpie's vision", "magpie-vision", mcpserver.VisionBody, builtinGated(s.visionMCPCall))
 }
 
 // visionTools are the vision server's tools that are on now (ownToolOn),
-// as tools/list gives them.
-func visionTools() []any {
+// as tools/list gives them to r's caller: the models each may be asked
+// to look with are those its key may use.
+func visionTools(r *http.Request) []any {
 	tools := []any{}
 	if ownToolOn(mcpserver.VisionTool) {
 		tools = append(tools, map[string]any{
 			"name":        mcpserver.VisionTool,
 			"title":       "Analyze image",
 			"description": "Looks at an image and answers in text: what the prompt asks of it, or, with no prompt, a full description with all its text transcribed. Use it to read screenshots, error dialogs, charts, diagrams and photos when you can't see images yourself.",
-			"inputSchema": mcpserver.VisionSchema,
+			"inputSchema": mcpserver.VisionSchema(seerModelProp(r, false)),
 			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
 		})
 	}
@@ -50,7 +51,7 @@ func visionTools() []any {
 			"name":        mcpserver.VideoVisionTool,
 			"title":       "Analyze video",
 			"description": "Watches a video and answers in text: what the prompt asks of it, or, with no prompt, what happens scene by scene with timestamps and its on-screen text. Use it for screen recordings, bug repros, demos and clips you can't watch yourself.",
-			"inputSchema": mcpserver.VideoVisionSchema,
+			"inputSchema": mcpserver.VideoVisionSchema(seerModelProp(r, true)),
 			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": true},
 		})
 	}
@@ -71,7 +72,7 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 		return map[string]any{}, nil
 	case "tools/list":
 		// each tool while a model sees (ownToolOn)
-		return map[string]any{"tools": visionTools()}, nil
+		return map[string]any{"tools": visionTools(r)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string `json:"name"`
@@ -79,20 +80,25 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 				Image  string `json:"image"`
 				Video  string `json:"video"`
 				Prompt string `json:"prompt"`
+				Model  string `json:"model"`
+				Effort string `json:"effort"`
 			} `json:"arguments"`
 		}
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
 		}
-		var said string
-		var err error
-		switch p.Name {
-		case mcpserver.VisionTool:
-			said, err = s.visionMCPRun(r, strings.TrimSpace(p.Arguments.Image), strings.TrimSpace(p.Arguments.Prompt))
-		case mcpserver.VideoVisionTool:
-			said, err = s.videoMCPRun(r, strings.TrimSpace(p.Arguments.Video), strings.TrimSpace(p.Arguments.Prompt))
-		default:
+		if p.Name != mcpserver.VisionTool && p.Name != mcpserver.VideoVisionTool {
 			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.VisionTool + " and " + mcpserver.VideoVisionTool}
+		}
+		a := p.Arguments
+		var said string
+		effort, err := effortArg(a.Effort)
+		switch {
+		case err != nil:
+		case p.Name == mcpserver.VisionTool:
+			said, err = s.visionMCPRun(r, strings.TrimSpace(a.Image), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
+		default:
+			said, err = s.videoMCPRun(r, strings.TrimSpace(a.Video), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
 		}
 		if err != nil {
 			return mcpserver.ToolResult(err.Error(), true), nil
@@ -104,8 +110,12 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 
 // visionMCPRun has the image looked at as an image of a model's request
 // would be, held to the calling gateway key's limit, and named in the
-// Routing view as the agent's MCP call.
-func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, error) {
+// Routing view as the agent's MCP call: by the model asked (one the key
+// may use) else the one picked in Settings, at the effort asked else the
+// one picked there. A full description with neither asked is the one
+// kept for the image (describe); one asked of a model or an effort is
+// its own.
+func (s *Server) visionMCPRun(r *http.Request, image, prompt, asked, effort string) (string, error) {
 	if image == "" {
 		return "", mcpserver.SearchError("analyze_image needs an image: a file path, an http(s) URL or a data URL")
 	}
@@ -114,6 +124,12 @@ func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, er
 		return "", err
 	}
 	model, ok := seer()
+	if asked != "" {
+		if model, err = seerFor(r, mcpserver.VisionTool, asked, false); err != nil {
+			return "", err
+		}
+		ok = true
+	}
 	if !ok {
 		if provider.HeldSettings().Vision == "off" {
 			return "", mcpserver.SearchError("Image recognition is off in magpie: pick a model for it in Extensions → MCP → Built-in tools → Image recognition")
@@ -125,11 +141,14 @@ func (s *Server) visionMCPRun(r *http.Request, image, prompt string) (string, er
 		return "", err
 	}
 	defer release()
-	ctx := context.WithValue(r.Context(), describeForKey{}, describeFor{call: &CallFor{Agent: callerOf(r).agent, Missing: VisionMissing(), MCP: true}})
+	ctx := context.WithValue(r.Context(), describeForKey{}, describeFor{call: &CallFor{Agent: callerOf(r).agent, Missing: VisionMissing(), MCP: true}, effort: effort})
 	var said string
-	if prompt == "" {
+	switch {
+	case prompt == "" && asked == "" && effort == "":
 		said, _, err = s.describe(ctx, model, src)
-	} else {
+	case prompt == "":
+		said, _, err = s.describeWith(ctx, model, src, visionSystem, "Describe this image.")
+	default:
 		said, _, err = s.describeWith(ctx, model, src, mcpserver.VisionAskSystem, prompt)
 	}
 	if err != nil {

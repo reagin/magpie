@@ -23,6 +23,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -97,6 +98,57 @@ func claudeSignInEnds(auth []byte) (at time.Time, ok bool) {
 		return time.Time{}, false
 	}
 	return time.UnixMilli(c.OAuth.RefreshExpiresAt), true
+}
+
+// claudeEndShown is when the Claude sign-in auth ends, as its account's
+// card says it: within claudeEndsWithin of now, or past; nil further off,
+// and for a sign-in that says no end.
+func claudeEndShown(auth []byte, now time.Time) *time.Time {
+	at, ok := claudeSignInEnds(auth)
+	if !ok || at.Sub(now) > claudeEndsWithin {
+		return nil
+	}
+	at = at.UTC()
+	return &at
+}
+
+// withSignInEnds is qs with SignInEnds set on the card of each Claude
+// account of this computer's still signed in whose sign-in ends soon or
+// has ended (claudeEndShown). A remote magpie's cards are left as they
+// came.
+func withSignInEnds(qs []SubscriptionQuota, now time.Time) []SubscriptionQuota {
+	var ends map[string]time.Time
+	cloned := false
+	for i := range qs {
+		q := qs[i]
+		if q.From != "" || q.Provider != "claude" || q.User == "" {
+			continue
+		}
+		if ends == nil {
+			ends = map[string]time.Time{}
+			for _, l := range sharedLogins() {
+				if l.Agent != "claude" || claudeSignedOut(l) != "" {
+					continue
+				}
+				if at := claudeEndShown(l.Auth, now); at != nil {
+					ends[strings.ToLower(l.User)] = *at
+				}
+			}
+		}
+		at, ok := ends[strings.ToLower(q.User)]
+		if !ok && q.SignInEnds == nil {
+			continue
+		}
+		if !cloned {
+			// a cache's array is never written into
+			qs, cloned = slices.Clone(qs), true
+		}
+		qs[i].SignInEnds = nil
+		if ok {
+			qs[i].SignInEnds = &at
+		}
+	}
+	return qs
 }
 
 // signInState is one account as the alerts see it.

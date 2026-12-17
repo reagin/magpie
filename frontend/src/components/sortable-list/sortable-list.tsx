@@ -13,7 +13,7 @@ import {
   type DropAnimation,
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis, restrictToWindowEdges } from "@dnd-kit/modifiers";
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useArrive, type Arrive } from "@/hooks/use-arrive";
 import { cn } from "cn";
@@ -76,8 +76,10 @@ const settle: DropAnimation | null = window.matchMedia("(prefers-reduced-motion:
 // clip it; a scroll region under it scrolls on near its edges. The new
 // order shows at once and goes to onReorder, with the row moved and its new
 // place; it follows ids again when they change, from the server's answer.
-// A row added after the list was first read eases in (useArrive).
-export function SortableList({ ids, onReorder, renderItem, itemLabel, arrive, className }: { ids: string[]; onReorder: (ids: string[], moved: { id: string; index: number }) => void; renderItem: (id: string, handle: Handle, dragging: boolean) => ReactNode; itemLabel: (id: string) => string; arrive?: Arrive; className?: string }) {
+// A row added after the list was first read eases in (useArrive). grid
+// lays the items out as cards in a grid (className's), each dragged
+// anywhere in it and drawn by itself, its own border and all.
+export function SortableList({ ids, onReorder, renderItem, itemLabel, arrive, grid, className }: { ids: string[]; onReorder: (ids: string[], moved: { id: string; index: number }) => void; renderItem: (id: string, handle: Handle, dragging: boolean) => ReactNode; itemLabel: (id: string) => string; arrive?: Arrive; grid?: boolean; className?: string }) {
   const [order, setOrder] = useState(ids);
   const [held, setHeld] = useState<string | null>(null);
   useEffect(() => setOrder(ids), [ids]);
@@ -105,7 +107,7 @@ export function SortableList({ ids, onReorder, renderItem, itemLabel, arrive, cl
       onDragCancel={() => setHeld(null)}
       onDragEnd={onDragEnd}
     >
-      <SortableContext items={order} strategy={verticalListSortingStrategy}>
+      <SortableContext items={order} strategy={grid ? rectSortingStrategy : verticalListSortingStrategy}>
         <div className={className}>
           {order.map((id) => (
             <SortableItem key={id} id={id} label={itemLabel(id)} arrive={arriving(id)}>
@@ -116,9 +118,9 @@ export function SortableList({ ids, onReorder, renderItem, itemLabel, arrive, cl
       </SortableContext>
       {/* in the page's body, above dialogs too: no ancestor's overflow or transform holds it */}
       {createPortal(
-        <DragOverlay modifiers={[restrictToVerticalAxis, restrictToWindowEdges]} dropAnimation={settle} zIndex={60}>
+        <DragOverlay modifiers={grid ? [restrictToWindowEdges] : [restrictToVerticalAxis, restrictToWindowEdges]} dropAnimation={settle} zIndex={60}>
           {held && (
-            <div className="pointer-events-none overflow-hidden rounded-card border bg-card shadow-popover">
+            <div className={cn("pointer-events-none overflow-hidden rounded-card shadow-popover", !grid && "border bg-card")}>
               {renderItem(held, heldHandle, true)}
             </div>
           )}

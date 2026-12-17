@@ -174,3 +174,7 @@ export function useSignIn(onSignedIn: (id?: string) => void) {
 
   return { signing, begin, cancel, ask, addToken };
 }
+
+// SignInState is a sign-in in progress and what moves it on, as a form
+// that starts it in one place and draws it in another passes it on
+export type SignInState = ReturnType<typeof useSignIn>;

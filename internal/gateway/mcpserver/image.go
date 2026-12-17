@@ -57,31 +57,37 @@ const (
 	GenerationResultTool = "generation_result"
 )
 
-// ImageToolProps is generate_image's arguments but where to save: images
-// says how an image to draw from may be given.
-func ImageToolProps(images string) map[string]any {
+// ImageToolProps is generate_image's arguments: from says how each image
+// it is given may be.
+func ImageToolProps(from string) map[string]any {
 	return map[string]any{
 		"prompt":           map[string]any{"type": "string", "description": "What to draw, or how to change the reference images."},
-		"size":             map[string]any{"type": "string", "description": "WIDTHxHEIGHT (1024x1024, 1536x1024, 1024x1536) or an aspect ratio (16:9). Default: the model's."},
+		"size":             map[string]any{"type": "string", "description": "WIDTHxHEIGHT (1024x1024, 1536x1024, 1024x1536, 2048x1152…) or an aspect ratio (1:1, 2:3, 3:2, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9, 21:9). A size the model doesn't draw at is drawn at the nearest it does; the answer says the pixels drawn. Default: the model's."},
 		"n":                map[string]any{"type": "integer", "minimum": 1, "maximum": 4, "description": "How many images (default 1)."},
-		"reference_images": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Images to edit or draw from: " + images + "."},
+		"reference_images": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Images to edit or draw from, each " + from + "."},
 		"quality":          map[string]any{"type": "string", "description": "low, medium, high, xhigh, max or auto, for models that take it (xhigh and max: GPT Image 2.5 and later)."},
 		"complexity":       map[string]any{"type": "string", "description": "low, medium or high: how much detail GPT Image 2.6 and later put in (default high)."},
 		"background":       map[string]any{"type": "string", "description": "transparent, opaque or auto, for models that take it."},
-		"resolution":       map[string]any{"type": "string", "enum": []string{"1K", "2K", "4K", "auto"}, "description": "How large to draw: 1K, 2K or 4K on the long side, with size's aspect ratio, for models that take it; auto for the model's own. Default: the user's setting."},
+		"resolution":       map[string]any{"type": "string", "enum": []string{"1K", "2K", "4K", "auto"}, "description": "How large to draw: 1K, 2K or 4K on the long side, with size's aspect ratio (size 16:9 at 4K is 4096x2304), for models that take it; auto for the model's own. Default: the user's setting."},
+		"output_format":    map[string]any{"type": "string", "enum": []string{"png", "jpeg", "webp"}, "description": "The image file's format, for models that take it (GPT Image, Seedream, MiniMax and models on OpenRouter); others give their own. jpeg and webp are smaller; only png and webp keep a transparent background."},
+		"mask":             map[string]any{"type": "string", "description": "With reference_images, a PNG the size of the first one, transparent where it is to change and opaque where it stays, for models that edit a part (GPT Image); others refuse it, so say in the prompt what to change. It is " + from + "."},
+		"seed":             map[string]any{"type": "integer", "description": "The same seed with the same prompt draws much the same image, for models that take one (Seedream, MiniMax, and FLUX, Qwen-Image and others on SiliconFlow or Together); others draw anew each time."},
+		"negative_prompt":  map[string]any{"type": "string", "description": "What not to draw, for models that take one (FLUX, Qwen-Image and others on SiliconFlow or Together); for others say it in the prompt."},
 	}
 }
 
-// VideoToolProps is generate_video's arguments but where to save: image
-// says how the image to animate may be given, images how those its
-// subjects are drawn from may.
-func VideoToolProps(image, images string) map[string]any {
+// VideoToolProps is generate_video's arguments: from says how each image
+// it is given may be.
+func VideoToolProps(from string) map[string]any {
 	return map[string]any{
 		"prompt":           map[string]any{"type": "string", "description": "What happens in the video: the subject, its motion, the camera."},
 		"seconds":          map[string]any{"type": "integer", "minimum": 1, "maximum": 15, "description": "Length in whole seconds (1-15). Default: the model's (about 8)."},
 		"size":             map[string]any{"type": "string", "description": "An aspect ratio (16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3) or WIDTHxHEIGHT (1280x720; its shorter side picks 480p, 720p or 1080p). Default: the model's."},
-		"image":            map[string]any{"type": "string", "description": "An image to animate, the video's first frame: " + image + "."},
-		"reference_images": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Images the video's subjects are drawn from: " + images + "."},
+		"image":            map[string]any{"type": "string", "description": "An image to animate, the video's first frame: " + from + "."},
+		"reference_images": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Images the video's subjects are drawn from, each " + from + "."},
+		"last_frame":       map[string]any{"type": "string", "description": "With image, the frame the video ends on, for models that go from a first frame to a last one (Veo, Seedance, Wan, Kling…): " + from + "."},
+		"negative_prompt":  map[string]any{"type": "string", "description": "What not to show, for models that take one (Veo, Wan, and models on SiliconFlow or Together); for others say it in the prompt."},
+		"seed":             map[string]any{"type": "integer", "description": "The same seed with the same prompt makes much the same video, for models that take one; others make it anew each time."},
 	}
 }
 

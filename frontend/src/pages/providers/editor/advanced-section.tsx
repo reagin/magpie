@@ -263,7 +263,7 @@ export function AdvancedSection({ p, all, draft, set, custom, open, onOpenChange
       <Field label="透传请求头" hint="agent 请求中要按原值透传给供应商的请求头，用逗号分隔，不区分大小写。与上方「请求头」同名时，以 agent 发来的值为准。密钥、Cookie 和连接自身的头永不透传。">
         <EdInput data-field="pass-headers" value={draft.passHeaders} placeholder="X-Tenant-Id" onChange={(e) => set({ passHeaders: e.target.value })} />
       </Field>
-      <Field label="代理" keep hint={proxyHints[draft.proxyMode]}>
+      <Field label="代理" hint={proxyHints[draft.proxyMode]}>
         <div className="flex gap-1.5">
           <Segmented<ProxyMode> label="代理" value={draft.proxyMode === "saved" ? "saved" : draft.proxyMode} onChange={(v) => set({ proxyMode: v })} items={[{ value: "", label: "全局代理" }, { value: "direct", label: "直连" }, { value: "custom", label: "自定义" }, ...(draft.proxyMode === "saved" ? [{ value: "saved" as const, label: "已保存" }] : [])]} />
           {draft.proxyMode === "custom" && <EdInput data-field="proxy" autoFocus value={draft.proxyURL} placeholder="http://127.0.0.1:7890" onChange={(e) => set({ proxyURL: e.target.value })} />}

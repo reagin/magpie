@@ -25,7 +25,7 @@ func TestSearchQueryMasked(t *testing.T) {
 	query := "who called from " + phone
 
 	fresh(t)
-	if err := settings.Save(settings.Settings{RedactPersonal: true}); err != nil {
+	if err := settings.Save(settings.Settings{RedactPersonal: true, BuiltinOn: settings.BuiltinTools}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -79,7 +79,7 @@ func TestSearchQueryMasked(t *testing.T) {
 	// WorkBuddy's search
 	site := &wbSearchSite{}
 	p := wbSignedIn(t, "workbuddy", site)
-	if err := settings.Save(settings.Settings{RedactPersonal: true}); err != nil {
+	if err := settings.Save(settings.Settings{RedactPersonal: true, BuiltinOn: settings.BuiltinTools}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := New().ownSearch(websearch.SearchingOn(context.Background(), p), p, query); err != nil {

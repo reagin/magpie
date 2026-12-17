@@ -5,22 +5,32 @@ import type { SettingsState } from "@/api/settings.api";
 import { List, ListRow, ListSkeleton, RowEditor, SectionLabel } from "@/components/list";
 import { ChoiceField, modelChoices, NumberField, TextField, ToggleField, type Choice } from "@/components/settings-form";
 import { StatusMark } from "@/components/status-mark";
-import { useSettingSave, useSettings } from "@/hooks/use-settings";
+import { useSettingSave, useSettings, useSettingsPatch } from "@/hooks/use-settings";
 import { effortWord } from "@/utils/effort-word";
+import { cn } from "cn";
 import { SearchAPIs } from "./search-apis";
 
 type Key = "searcher" | "speechToText" | "textToSpeech" | "vision" | "imageGen" | "videoGen" | "videoVision";
 
 // Tool is one of magpie's own tools as its row shows it: the setting its
-// model is picked with, the tools it gives agents, and which of them says
-// whether it is listed now (MCPState.own)
+// model is picked with, the tools it gives agents, and the one heading
+// them, by which the row is turned on (builtinOn) and says whether it is
+// listed now (MCPState.own)
 type Tool = { key: Key; name: string; icon: LucideIcon; tools: string; own: string; about: string; choices: Choice[] };
+
+// OFF is a row's 关闭: its tools not listed to agents (builtinOn), its
+// model kept for the gateway's own uses of it. No model's value can be
+// it: those are ids, a provider's name, "" for Automatic and, for search,
+// "off" for the search APIs alone.
+const OFF = "builtin-off";
 
 // the tools by what they work on: the web, speech, images, videos, and
 // for each the one that reads it before the one that makes it, but for
-// videos, made far more than watched
+// videos, made far more than watched. Each picks 关闭 first, as every one
+// is until turned on, then Automatic and the models that can do it.
 function toolsOf(s: SettingsState): Tool[] {
-  const models = (m: ModelRef[], auto?: string) => modelChoices(m, auto);
+  const off: Choice = { value: OFF, label: "关闭" };
+  const models = (m: ModelRef[], auto?: string) => [off, ...modelChoices(m, auto, false)];
   return [
     {
       key: "searcher",
@@ -29,8 +39,9 @@ function toolsOf(s: SettingsState): Tool[] {
       tools: "web_search · web_fetch",
       own: "web_search",
       about: "联网搜索、读取网页；也替不会搜索的模型搜索",
-      // off here is no search model, the search APIs alone
-      choices: models(s.searchChoices.flatMap((c) => c.models), s.searchAuto).map((c) => (c.value === "off" ? { ...c, label: "只用搜索 API" } : c)),
+      // the search model's off is no search model, the search APIs alone:
+      // next to 关闭, before Automatic and the models
+      choices: [off, { value: "off", label: "只用搜索 API" }, ...modelChoices(s.searchChoices.flatMap((c) => c.models), s.searchAuto, false)],
     },
     { key: "speechToText", name: "语音转文字", icon: AudioLines, tools: "speech_to_text", own: "speech_to_text", about: "把录音、语音消息转成文字；与设置 › 模型 › 语音转文字是同一个模型", choices: models(s.speechToTextModels, s.speechToTextAuto) },
     { key: "textToSpeech", name: "文字转语音", icon: Speech, tools: "text_to_speech", own: "text_to_speech", about: "把文字读成音频文件，链接保留一小时；与设置 › 模型 › 文字转语音是同一个模型", choices: models(s.textToSpeechModels, s.textToSpeechAuto) },
@@ -41,13 +52,13 @@ function toolsOf(s: SettingsState): Tool[] {
   ];
 }
 
-// a setting under a tool's opened row: its name in a column, a hint on
-// the name, its control beside it; a tall one (top) goes under its name
-// on a phone
+// a setting under a tool's opened row: its name in a column, against its
+// control, a hint on the name, the control beside it; a tall one (top)
+// goes under its name on a phone
 function Field({ label, hint, top, children }: { label: string; hint?: string; top?: boolean; children: ReactNode }) {
   return (
-    <div className={top ? "grid items-start gap-1.5 sm:grid-cols-[96px_1fr] sm:gap-3" : "grid grid-cols-[96px_1fr] items-center gap-3"}>
-      <span className={top ? "pt-1.5 text-xs text-muted-foreground" : "text-xs text-muted-foreground"} title={hint}>{label}</span>
+    <div className={top ? "grid items-start gap-1.5 sm:grid-cols-[80px_1fr] sm:gap-3" : "grid grid-cols-[80px_1fr] items-center gap-3"}>
+      <span className={cn("text-xs whitespace-nowrap text-muted-foreground", top ? "pt-1.5 sm:text-right" : "text-right", hint && "cursor-help")} title={hint}>{label}</span>
       <div className="flex min-h-7 min-w-0 items-center">{children}</div>
     </div>
   );
@@ -66,7 +77,7 @@ function effortChoices(levels: string[], picked?: string, now?: string): Choice[
 function Short({ children }: { children: ReactNode }) {
   return (
     <div className="@container">
-      <div className="grid gap-x-8 gap-y-3 @xl:grid-cols-2">{children}</div>
+      <div className="grid gap-x-8 gap-y-2 @xl:grid-cols-2">{children}</div>
     </div>
   );
 }
@@ -91,17 +102,20 @@ const formats: Choice[] = ["mp3", "wav", "opus", "aac", "flac"].map((f) => ({ va
 // BuiltinTools are magpie's own tools the router gives beside the servers:
 // web search, speech to text and text to speech, image recognition and
 // generation, video generation and recognition. Each row is
-// its tools, whether they are listed now, and the model it runs on, picked
-// in place; it opens to the rest of its settings, each saved as it
-// changes. A tool with no model, or turned off, isn't listed to agents.
+// its tools, whether they are listed now, and what it runs on, picked in
+// place: 关闭, the default, or Automatic or a model, which turns it on;
+// it opens to the rest of its settings, each saved as it changes. A tool
+// turned off, or with no model, isn't listed to agents.
 export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
   const q = useSettings();
   const save = useSettingSave();
+  const patch = useSettingsPatch();
   const [open, setOpen] = useState<Key | null>(null);
   if (!q.data) return <ListSkeleton rows={4} />;
   const s = q.data;
   const searchEfforts = s.searchEfforts ?? [];
   const visionEfforts = s.visionEfforts ?? [];
+  const videoEfforts = s.videoVisionEfforts ?? [];
   const extra: Partial<Record<Key, ReactNode>> = {
     searcher: (
       <>
@@ -168,8 +182,16 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
     vision:
       visionEfforts.length > 0 ? (
         <Short>
-          <Field label="推理强度" hint="识图模型看图时的推理强度">
+          <Field label="推理强度" hint="识图模型看图时的推理强度；Agent 调用时可以另行指定">
             <ChoiceField select label="识图推理强度" value={s.visionEffort} onChange={(v) => save("visionEffort", v)} choices={effortChoices(visionEfforts, s.visionEffort, s.visionEffortNow)} className="w-40" />
+          </Field>
+        </Short>
+      ) : undefined,
+    videoVision:
+      videoEfforts.length > 0 ? (
+        <Short>
+          <Field label="推理强度" hint="视频分析模型看视频时的推理强度；Agent 调用时可以另行指定">
+            <ChoiceField select label="视频分析推理强度" value={s.videoVisionEffort} onChange={(v) => save("videoVisionEffort", v)} choices={effortChoices(videoEfforts, s.videoVisionEffort, s.videoVisionEffortNow)} className="w-40" />
           </Field>
         </Short>
       ) : undefined,
@@ -179,10 +201,21 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
       <SectionLabel>内置工具</SectionLabel>
       <List>
         {toolsOf(s).map((t) => {
-          const value = s[t.key];
-          const on = own[t.own] ?? false;
-          // the search model off still searches with the search APIs
-          const state = on ? { mark: "ok" as const, word: "可用" } : value === "off" && t.key !== "searcher" ? { mark: "off" as const, word: "已关闭" } : { mark: "warn" as const, word: "未配置" };
+          const model = s[t.key];
+          const turned = s.builtinOn ?? [];
+          const on = turned.includes(t.own);
+          // a model turned off elsewhere (Settings › Models › Speech) leaves
+          // a row turned on with nothing to run on; the search model off
+          // still searches with the search APIs
+          const modelOff = model === "off" && t.key !== "searcher";
+          const state = !on ? { mark: "off" as const, word: "已关闭", why: "不列给 Agent；选「自动」或一个模型即开启" }
+            : own[t.own] ? { mark: "ok" as const, word: "可用", why: undefined }
+            : { mark: "warn" as const, word: "未配置", why: modelOff ? `${t.name}的模型在设置 › 模型里关闭了` : t.key === "searcher" ? "没有能搜索的模型，也没有搜索 API" : "还没有能用的模型：添加一个有这类模型的供应商" };
+          const value = !on ? OFF : modelOff ? "" : model;
+          const pick = (v: string) => {
+            const rest = turned.filter((x) => x !== t.own);
+            patch(v === OFF ? { builtinOn: rest } : ({ builtinOn: [...rest, t.own], [t.key]: v } as Partial<SettingsState>));
+          };
           const more = extra[t.key];
           const toggle = more ? () => setOpen((o) => (o === t.key ? null : t.key)) : undefined;
           return (
@@ -195,17 +228,17 @@ export function BuiltinTools({ own }: { own: Record<string, boolean> }) {
                 onOpen={toggle}
                 end={
                   <>
-                    <span className="flex w-14 items-center gap-1.5 text-xs text-muted-foreground max-sm:w-auto">
+                    <span className="flex w-14 items-center gap-1.5 text-xs text-muted-foreground max-sm:w-auto" title={state.why}>
                       <StatusMark status={state.mark} />
                       <span className="max-sm:sr-only">{state.word}</span>
                     </span>
-                    <ChoiceField select label={`${t.name}模型`} value={value} onChange={(v) => save(t.key, v)} choices={t.choices} className="w-60 max-w-none max-sm:w-36" />
+                    <ChoiceField select label={`${t.name}模型`} value={value} onChange={pick} choices={t.choices} className="w-60 max-w-none max-sm:w-36" />
                     {/* a row with nothing to open keeps the opener's room, so the selects line up */}
                     {!more && <span className="w-[11px]" aria-hidden />}
                   </>
                 }
               />
-              {open === t.key && more && <RowEditor>{more}</RowEditor>}
+              {open === t.key && more && <RowEditor className="gap-2">{more}</RowEditor>}
             </div>
           );
         })}

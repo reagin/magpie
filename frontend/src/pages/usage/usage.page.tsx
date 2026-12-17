@@ -109,7 +109,7 @@ export function UsagePage() {
               the year's days, and the period's trend and rankings; a period
               without calls keeps them all, its figures at 0 and its trend
               and rankings each saying so in place */}
-          <Allowances providers={u.providers} />
+          <Allowances providers={u.providers} accounts={u.accounts} period={period} />
           <Summary u={u} period={period} />
           <UsageHeatmap onDay={openDay} />
           <UsageChart u={u} empty={nothing[period] ?? "这段时间没有调用"} />

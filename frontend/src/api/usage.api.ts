@@ -231,7 +231,9 @@ export function requestsCSV(period: Period, f: LedgerFilter): string {
 // and a session's come without a name, an agent's and a session's with
 // when they last called; decides marks a decision model's, or a
 // provider's that only decides
-export type Slice = Totals & { id: string; name?: string; sub?: string; icon?: string; provider?: string; model?: string; providerKeyId?: string; providerKeyName?: string; agent?: string; last?: string; decides?: boolean };
+// own are the calls of it magpie made itself, not an agent (an account's:
+// account names it)
+export type Slice = Totals & { id: string; name?: string; sub?: string; icon?: string; provider?: string; model?: string; providerKeyId?: string; providerKeyName?: string; agent?: string; last?: string; decides?: boolean; account?: string; own?: { calls: number; tokens: number; cost: number } };
 
 // UsageState is the gateway's summary of a period (usageapi.Usage)
 export type UsageState = Totals & {
@@ -284,14 +286,34 @@ export function setModelPrice(model: string, price: Price | null) {
 // percent; a text window is its display alone; startsAt is when it began,
 // where its length is known; runsOut of what is left, in unit, is lost at
 // runsOutAt, apart from the reset (credits that come in packages); aside
-// is a window shown beside the account's own (a pool's), not its allowance
-export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; aside?: boolean; unit?: string; runsOutAt?: string; runsOut?: number };
+// is a window shown beside the account's own (a pool's), not its allowance;
+// amount of limit is its own count in unit; holds is what the whole window
+// comes to at the period's pace (its tokens and their API price), holdsWhy
+// why there is no such estimate
+export type QuotaWindow = { name: string; used: number; unlimited?: boolean; startsAt?: string; resetsAt?: string; notReadSince?: string; display?: string; text?: boolean; aside?: boolean; unit?: string; runsOutAt?: string; runsOut?: number; amount?: number; limit?: number; holds?: WindowHolds; holdsWhy?: string; pool?: string; family?: string; period?: number };
+export type WindowHolds = { tokens: number; cost?: number; baseCost?: number; priced: boolean };
+// ResetCredits are a ChatGPT account's reset cards: how many, the soonest
+// to lapse, and each one's lapse
+export type ResetCredits = { count: number; until?: string; each?: { until?: string }[]; byWindow?: boolean };
+// ResetUse is a reset magpie used: when, and why (week, expiring, else by hand)
+export type ResetUse = { at: string; why: string };
+// DailyCredits are a window's credits used each day as magpie counted
+// them since it began (since, a day); unit a currency where they are money
+export type DailyCredits = { since: string; days: { day: string; used: number }[]; window?: string; unit?: string };
+// BalanceTrend is a balance over time, and a line fitted through it since
+// the last top-up: from fitStart at fitFrom to fitNow, perDay a day, empty
+// at runsOut
+export type BalanceTrend = { points: { at: string; amount: number }[]; fitFrom?: string; fitStart?: number; fitNow?: number; perDay?: number; runsOut?: string; currency?: string };
 // Allowance is a subscription account's allowances, or a key's balance
 // (provider.SubscriptionQuota): until is when the plan's paid time ends,
 // which renew says it renews at ("auto"), or not ("off"); held is a
 // ChatGPT account the Codex app sends nothing to now; off an account its
 // provider turned off or paused; readAt when what it shows was read
-export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; windows: QuotaWindow[]; balance?: string; until?: string; renew?: string; held?: boolean; off?: boolean; error?: string; readError?: string; asOf?: string; readAt?: string };
+// alias is the name the user gave the account, seat its seat in a team
+// plan, key a key's fingerprint; readDeferred says the card wasn't read
+// again this time; signInEnds when a Claude account's sign-in ends, soon or
+// past; lastServedAt when it last answered a request
+export type Allowance = { provider: string; name: string; icon: string; plan?: string; user?: string; alias?: string; seat?: string; key?: string; windows: QuotaWindow[]; balance?: string; until?: string; renew?: string; held?: boolean; off?: boolean; error?: string; readError?: string; asOf?: string; readAt?: string; readDeferred?: boolean; resets?: ResetCredits; resetsUsed?: ResetUse[]; signInEnds?: string; lastServedAt?: string; daily?: DailyCredits; moreDaily?: DailyCredits[]; balanceTrend?: BalanceTrend };
 
 // getAllowances is every card, and whether a read under way will replace
 // one of them (X-Magpie-Reading), for the page to ask again once it has
@@ -303,6 +325,29 @@ export type Allowance = { provider: string; name: string; icon: string; plan?: s
 export async function getAllowances(asked: false | { all: boolean }, signal?: AbortSignal) {
   const { body, headers } = await getWithHeaders<Allowance[]>("usage/quotas", asked ? { asked: "1", all: asked.all ? "1" : undefined } : undefined, signal);
   return { cards: body, reading: headers.get("X-Magpie-Reading") === "1" };
+}
+
+// QuotaLine is what was left of one window over time, a reading a point:
+// left a percent, start and resetsAt the cycle it was read in
+export type QuotaPoint = { at: string; left: number; start?: string; resetsAt?: string };
+export type QuotaLine = { name: string; points: QuotaPoint[] };
+export type QuotaHistory = { provider: string; user: string; lines: QuotaLine[] };
+
+// getQuotaHistory is every account's windows over the days back
+export function getQuotaHistory(days: number, signal?: AbortSignal) {
+  return get<QuotaHistory[]>("usage/quotas/history", { days: String(days) }, signal);
+}
+
+// spendCodexReset spends one of a ChatGPT account's reset cards, which
+// starts its windows over now
+export function spendCodexReset(provider: string, user: string) {
+  return post<unknown>("usage/codex-reset", { provider, user });
+}
+
+// warmNow sends one tiny request on an account whose 5-hour window isn't
+// running, which starts it now
+export function warmNow(agent: string, user: string) {
+  return post<{ ok: boolean }>("warm-now", { agent, user });
 }
 
 // refreshAllowance reads one card again, a provider's, or one account's

@@ -12,6 +12,7 @@ import (
 	"github.com/yetone/magpie/internal/gateway/routes"
 	"github.com/yetone/magpie/internal/platform/testenv"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // keyed is a vendor that says which key each request came with, and
@@ -95,6 +96,10 @@ func fresh(t *testing.T) {
 	provider.ForgetCodexClientsForTest()
 	resetAuthThrottle()
 	routes.Forget()
+	// magpie's built-in tools are off until a row of the MCP page turns
+	// one on: the tests of what they do have them on, as one who uses
+	// them does (builtinsOn turns them off again)
+	builtinsOn(t, settings.BuiltinTools...)
 }
 
 // describedWithin is how long fresh waits for the image descriptions still

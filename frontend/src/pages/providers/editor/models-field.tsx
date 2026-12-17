@@ -152,54 +152,55 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
   const servedNow = servedIds(p, draft);
   const testIds = servedNow.length ? servedNow : (p.drawIds ?? []).filter((id) => !draft.hiddenDrawers.includes(id));
 
+  // where the list came from, said where it is fetched again, not under it
+  const listFrom = draft.listOff ? "" : p.fetched && !p.listError ? `供应商列表，${formatAgo(p.fetched)}获取` : models.length ? "列表来自 models.dev" : "";
   const tested = Object.values(tests).some(Boolean);
   const failed = servedIds(p, draft).filter((id) => tests[id] && !tests[id]!.ok);
-  const why =
-    !draft.chosen.length && draft.picking ? "请先选择模型"
-    : !draft.chosen.length && draft.none ? "全不选：Agent 和路由分组都不使用它的模型，余额和用量照常显示。点击模型可勾选"
-    : mode === "best" && !draft.unlisted ? BEST_TIP
-    : mode === "free" && !draft.unlisted ? FREE_TIP
-    : draft.unlisted ? (draft.chosen.length ? "Agent 看不到这些模型，只有它们所在的路由分组会用到" : "供应商列表：Agent 看不到，模型所在的路由分组最多使用其中 24 个（虚线框）。点击虚线框的模型可单选，点击其他模型会把它加进来")
-    : draft.chosen.length ? "Agent 看到的是已勾选的模型" : "供应商列表：Agent 看到最多 24 个模型（虚线框），之后新上的也会看到。点击虚线框的模型可单选，点击其他模型会把它加进来";
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Segmented
-        label="提供哪些模型"
-        value={mode}
-        onChange={pickServes}
-        className="self-start"
-        items={[
-          { value: "list", label: "供应商列表", title: "提供供应商的列表，最多 24 个（虚线框），之后新上的模型也包括在内" },
-          { value: "picked", label: "仅所选", title: "只提供勾选的模型" },
-          { value: "best", label: "每系最新", title: BEST_TIP },
-          ...(offerFree ? [{ value: "free" as const, label: "仅免费", title: FREE_TIP }] : []),
-          { value: "none", label: "仅看用量", title: "不往它路由：Agent 和路由分组都不使用它的模型，之后新上的模型也不会加进来。余额和用量照常显示。" },
-        ]}
-      />
-      {models.length > 1 && (
-        <div className="flex gap-1.5">
-          {models.length > 12 && <EdInput className="max-w-[220px]" value={filter} placeholder="筛选模型…" onChange={(e) => setFilter(e.target.value)} aria-label="筛选模型" />}
-          <ActionButton
-            title="选中列出的、这个供应商能提供的所有模型（有筛选时只选筛出来的）"
-            onClick={() => {
-              const ids = models.filter((m) => !m.noAPI && (!f || m.id.toLowerCase().includes(f) || (m.name ?? "").toLowerCase().includes(f))).map((m) => m.id);
-              set({ chosen: [...draft.chosen, ...ids.filter((id) => !draft.chosen.includes(id))], none: true });
-            }}
-          >
-            全选
-          </ActionButton>
-          <ActionButton title="取消选中所有模型" onClick={() => set({ chosen: [], none: true, picking: false })}>全不选</ActionButton>
-          {tested && (
+      {/* how the list is served at the start, its quick picks at the end of
+          the same row, at the switch's height; the filter, past a dozen
+          models, on a row of its own */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Segmented
+          label="提供哪些模型"
+          value={mode}
+          onChange={pickServes}
+          items={[
+            { value: "list", label: "供应商列表", title: "提供供应商的列表，最多 24 个（虚线框），之后新上的模型也包括在内" },
+            { value: "picked", label: "仅所选", title: "只提供勾选的模型" },
+            { value: "best", label: "每系最新", title: BEST_TIP },
+            ...(offerFree ? [{ value: "free" as const, label: "仅免费", title: FREE_TIP }] : []),
+            { value: "none", label: "仅看用量", title: "不往它路由：Agent 和路由分组都不使用它的模型，之后新上的模型也不会加进来。余额和用量照常显示。" },
+          ]}
+        />
+        {models.length > 1 && (
+          <div className="ml-auto flex gap-1.5">
             <ActionButton
-              title={failed.length ? "取消选中上次测试失败的模型；测试通过的和未测试的保持选中" : "已测试的选中模型都有响应"}
-              onClick={() => failed.length && set({ chosen: servedIds(p, draft).filter((id) => !failed.includes(id)), none: true })}
+              className="h-[26px]"
+              title="选中列出的、这个供应商能提供的所有模型（有筛选时只选筛出来的）"
+              onClick={() => {
+                const ids = models.filter((m) => !m.noAPI && (!f || m.id.toLowerCase().includes(f) || (m.name ?? "").toLowerCase().includes(f))).map((m) => m.id);
+                set({ chosen: [...draft.chosen, ...ids.filter((id) => !draft.chosen.includes(id))], none: true });
+              }}
             >
-              只选可用
+              全选
             </ActionButton>
-          )}
-        </div>
-      )}
+            <ActionButton className="h-[26px]" title="取消选中所有模型" onClick={() => set({ chosen: [], none: true, picking: false })}>全不选</ActionButton>
+            {tested && (
+              <ActionButton
+                className="h-[26px]"
+                title={failed.length ? "取消选中上次测试失败的模型；测试通过的和未测试的保持选中" : "已测试的选中模型都有响应"}
+                onClick={() => failed.length && set({ chosen: servedIds(p, draft).filter((id) => !failed.includes(id)), none: true })}
+              >
+                只选可用
+              </ActionButton>
+            )}
+          </div>
+        )}
+      </div>
+      {models.length > 12 && <EdInput className="max-w-[220px]" value={filter} placeholder="筛选模型…" onChange={(e) => setFilter(e.target.value)} aria-label="筛选模型" />}
       <div className="flex max-h-[min(240px,40vh)] flex-wrap gap-1 overflow-y-auto p-px [scrollbar-width:none]">
         {chips}
         {(hidden || unpicked) > 0 && (
@@ -222,7 +223,7 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
           aria-label="添加模型 ID"
         />
         <ActionButton onClick={add} title="按 ID 添加列表里没有的模型（多个用逗号分隔）">添加模型</ActionButton>
-        {!copy && <ActionButton busy={fetching} onClick={refetch} title="用这里填的 Key 向供应商获取模型列表；Key 换了分组后再获取一次即可：新列表里没有的勾选会去掉，手动添加的 ID 保留">
+        {!copy && <ActionButton busy={fetching} onClick={refetch} title={`${listFrom}\n用这里填的 Key 向供应商获取模型列表；Key 换了分组后再获取一次即可：新列表里没有的勾选会去掉，手动添加的 ID 保留`.trim()}>
           {p.fetched ? "重新获取模型" : "获取模型"}
         </ActionButton>}
         <ActionButton
@@ -232,16 +233,25 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
         >
           测试模型
         </ActionButton>
-        {draft.listOff ? null : p.fetched && !p.listError ? (
-          <span className="text-[11px] text-text-secondary">供应商列表 · {formatAgo(p.fetched)}</span>
-        ) : models.length ? (
-          <span className="text-[11px] text-text-secondary">来自 models.dev · 「获取模型」可向供应商获取</span>
-        ) : null}
       </div>
       {p.listError && <Hint className="mt-0 text-warning">{p.listError}</Hint>}
       <Tick checked={draft.unlisted} onChange={(v) => set({ unlisted: v })} title="它的模型不出现在 Agent 的可选列表里；所在的路由分组仍会使用它们" className="self-start">只通过路由分组使用</Tick>
       {p.takesListOff && <Tick checked={!draft.listOff} onChange={(v) => set({ listOff: !v })} className="self-start">拉取模型列表</Tick>}
-      <Hint className="mt-0">{why}</Hint>
+      {/* Only picked with none picked yet serves nothing: said in sight, not in the label's help */}
+      {!draft.chosen.length && draft.picking && <Hint className="mt-0">请先选择模型</Hint>}
     </div>
   );
+}
+
+// modelsHint is what the models field's choice comes to, the help of its
+// label: which of the provider's models the agents see, or the routing
+// groups alone when it is left out of the agents' lists
+export function modelsHint(draft: Draft): string {
+  const mode = servesMode(draft);
+  if (!draft.chosen.length && draft.picking) return "仅所选：只提供勾选的模型。点击模型可勾选";
+  if (!draft.chosen.length && draft.none) return "全不选：Agent 和路由分组都不使用它的模型，余额和用量照常显示。点击模型可勾选";
+  if (mode === "best" && !draft.unlisted) return BEST_TIP;
+  if (mode === "free" && !draft.unlisted) return FREE_TIP;
+  if (draft.unlisted) return draft.chosen.length ? "Agent 看不到这些模型，只有它们所在的路由分组会用到" : "供应商列表：Agent 看不到，模型所在的路由分组最多使用其中 24 个（虚线框）。点击虚线框的模型可单选，点击其他模型会把它加进来";
+  return draft.chosen.length ? "Agent 看到的是已勾选的模型" : "供应商列表：Agent 看到最多 24 个模型（虚线框），之后新上的也会看到。点击虚线框的模型可单选，点击其他模型会把它加进来";
 }

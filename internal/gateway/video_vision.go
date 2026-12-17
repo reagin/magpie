@@ -81,14 +81,23 @@ func VideoSeerMissingOf(v string) string {
 	return v
 }
 
-// videoMCPRun has the video watched by videoSeer's model, held to the
-// calling gateway key's limit: what the model said of it, or why nothing.
-func (s *Server) videoMCPRun(r *http.Request, video, prompt string) (string, error) {
+// videoMCPRun has the video watched by the model asked (one the calling
+// gateway key may use) else videoSeer's, at the effort asked else the one
+// picked in Settings, held to the key's limit: what the model said of
+// it, or why nothing.
+func (s *Server) videoMCPRun(r *http.Request, video, prompt, asked, effort string) (string, error) {
 	tool := mcpserver.VideoVisionTool
 	if video == "" {
 		return "", mcpserver.SearchError(tool + " needs a video: a file path, an http(s) URL or a data URL")
 	}
 	model, ok := videoSeer()
+	if asked != "" {
+		var err error
+		if model, err = seerFor(r, tool, asked, true); err != nil {
+			return "", err
+		}
+		ok = true
+	}
 	if !ok {
 		if settings.Shared().VideoVision == "off" {
 			return "", mcpserver.SearchError("Video recognition is off in magpie: pick a model for it in Extensions → MCP → Built-in tools → Video recognition")
@@ -103,7 +112,7 @@ func (s *Server) videoMCPRun(r *http.Request, video, prompt string) (string, err
 	if prompt != "" {
 		system, ask = mcpserver.VideoAskSystem, prompt
 	}
-	body, err := json.Marshal(map[string]any{
+	req := map[string]any{
 		"model":  model,
 		"stream": false,
 		"messages": []any{
@@ -113,7 +122,16 @@ func (s *Server) videoMCPRun(r *http.Request, video, prompt string) (string, err
 				map[string]any{"type": "text", "text": ask},
 			}},
 		},
-	})
+	}
+	// the level asked, else the one picked in Settings, fitted to the
+	// model's own; none sent where neither is or its levels aren't known
+	if effort == "" {
+		effort = settings.Shared().VideoVisionEffort
+	}
+	if e := sideEffort(model, effort); e != "" {
+		req["reasoning_effort"] = e
+	}
+	body, err := json.Marshal(req)
 	if err != nil {
 		return "", err
 	}

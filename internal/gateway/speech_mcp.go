@@ -44,7 +44,7 @@ const speechTitle = "Magpie Speech"
 const speechFetchMost = 2 * time.Minute
 
 func (s *Server) speechMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's speech to text", mcpserver.SpeechServerName, mcpserver.SpeechBody, s.speechMCPCall)
+	serveMCP(w, r, "magpie's speech to text", mcpserver.SpeechServerName, mcpserver.SpeechBody, builtinGated(s.speechMCPCall))
 }
 
 // speechMCPCall answers one request: its result, or its JSON-RPC error.

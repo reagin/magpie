@@ -48,7 +48,7 @@ var settingKeys = []string{
 	// models: replies, vision, images, speech, search
 	"replyModel", "conciseOutput", "noLoopGuard", "claudeLeanPrompt", "claudeNoExtraUsage", "claudeRegionHold", "claudeWaysOut", "claudePrintMode", "refusalRetries", "retryAfterCap", "keepHeldAfter",
 	"vision", "visionEffort", "imageGen", "videoGen", "speechToText", "textToSpeech", "imageTimeout", "videoTimeout", "imageResolution", "classifyTimeout",
-	"videoVision", "speechLanguage", "speechVoice", "speechFormat",
+	"videoVision", "videoVisionEffort", "speechLanguage", "speechVoice", "speechFormat", "builtinOn",
 	// what every routing group does that says nothing of its own, and
 	// where every provider's requests go on to after its own fallbacks
 	"groupSink", "groupFirstToken", "groupPatience", "fallback",
@@ -223,6 +223,8 @@ type settingsJSON struct {
 	VideoVisionAuto     string     `json:"videoVisionAuto,omitempty"`
 	VideoVisionMissing  string     `json:"videoVisionMissing,omitempty"`
 	VideoVisionModels   []modelRef `json:"videoVisionModels"`
+	VideoVisionEfforts  []string   `json:"videoVisionEfforts,omitempty"`
+	VideoVisionNow      string     `json:"videoVisionEffortNow,omitempty"`
 
 	SearchAPIs      []searchAPIJSON    `json:"searchAPIs"`
 	SearchVendors   []searchVendorJSON `json:"searchVendors"`
@@ -274,6 +276,7 @@ func settingsState() settingsJSON {
 	s.CheckinAccounts = provider.CheckinAccounts()
 	s.VisionAuto, s.VisionModels, s.VisionMissing = gateway.AutoVision(), []modelRef{}, gateway.VisionMissing()
 	s.VisionEfforts, s.VisionEffortNow = gateway.VisionEfforts(), gateway.VisionEffortNow()
+	s.VideoVisionEfforts, s.VideoVisionNow = gateway.VideoVisionEfforts(), gateway.VideoVisionEffortNow()
 	// the pickers below offer each provider's models the newest first
 	// (elis_pina on X)
 	newest := provider.NewestFirst(provider.Served())
@@ -674,6 +677,34 @@ func editRedactRule(rules []redact.Rule, at int, was, to redact.Rule) ([]redact.
 // bindUsage is the user's UsageBound with from's cards shown inside to's
 // on the Overview, or on their own again when to is "". One level only: a
 // provider is not bound to itself, to one bound on, nor while others are
+// shown inside its own card.
+func bindUsage(m map[string]string, from, to string) (map[string]string, error) {
+	from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+	if from == "" {
+		return nil, fmt.Errorf("no provider to bind")
+	}
+	out := maps.Clone(m)
+	if out == nil {
+		out = map[string]string{}
+	}
+	if to == "" {
+		delete(out, from)
+		return out, nil
+	}
+	if to == from {
+		return nil, fmt.Errorf("%s can't be shown inside its own card", from)
+	}
+	if on, ok := out[to]; ok {
+		return nil, fmt.Errorf("%s is shown inside %s already", to, on)
+	}
+	for k, v := range out {
+		if v == from {
+			return nil, fmt.Errorf("%s shows %s inside its card", from, k)
+		}
+	}
+	out[from] = to
+	return out, nil
+}
 
 // quotaEveryWake has KeepQuotasRead take its interval again, once the
 // settings changed it.
@@ -748,6 +779,45 @@ func settingsRoutes(mux *http.ServeMux) {
 func quotaSettingRoutes(mux *http.ServeMux) {
 	// whether usage reads as used or left: the Usage page's toggle and
 	// Settings', for every meter and the menu bar alike (#122)
+	// the Usage page's arrangement of its allowance cards: their order,
+	// the cards and the window rows its Overview leaves out, and a
+	// provider whose cards it shows inside another's (Bound; To "" shows
+	// them on their own again); one not sent stays as it is
+	mux.HandleFunc("POST /api/usage/arrange", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Order         *[]string
+			CardsHidden   *[]string
+			WindowsHidden *[]string
+			Bound         *struct{ From, To string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		s := settings.Load()
+		if in.Bound != nil {
+			m, err := bindUsage(s.UsageBound, in.Bound.From, in.Bound.To)
+			if err != nil {
+				fail(rw, err)
+				return
+			}
+			s.UsageBound = m
+		}
+		if in.Order != nil {
+			s.UsageOrder = *in.Order
+		}
+		if in.CardsHidden != nil {
+			s.UsageCardsHidden = *in.CardsHidden
+		}
+		if in.WindowsHidden != nil {
+			s.UsageWindowsHidden = *in.WindowsHidden
+		}
+		if err := settings.Save(s); err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, settingsState())
+	})
 	mux.HandleFunc("POST /api/settings/quota-left", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ On bool }
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {

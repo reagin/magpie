@@ -1,5 +1,11 @@
 package mcpserver
 
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
 // VisionPath is where the vision MCP server is served: image and video
 // recognition.
 const VisionPath = "/mcp/magpie/vision"
@@ -48,19 +54,25 @@ const VideoAskSystem = `You watch a video for an AI agent that cannot see it, an
 - Say so when what is asked can't be made out or isn't in the video; don't guess.
 No preamble.`
 
-var VideoVisionSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"video": map[string]any{
-			"type":        "string",
-			"description": "The video (mp4, mov, webm and other common formats): an absolute path to a file on the computer magpie runs on or a data URL (data:video/mp4;base64,...), up to 20 MB; or an http(s) URL, which the model's vendor downloads itself (some take only their own storage or YouTube).",
+// VideoVisionSchema is analyze_video's input: model is its model
+// argument (SeerModelProp).
+func VideoVisionSchema(model map[string]any) map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"video": map[string]any{
+				"type":        "string",
+				"description": "The video (mp4, mov, webm and other common formats): an absolute path to a file on the computer magpie runs on or a data URL (data:video/mp4;base64,...), up to 20 MB; or an http(s) URL, which the model's vendor downloads itself (some take only their own storage or YouTube).",
+			},
+			"prompt": map[string]any{
+				"type":        "string",
+				"description": "What to find out about the video, such as what happens from 1:20 to 1:45. Without it the video is described in full, scene by scene with timestamps.",
+			},
+			"model":  model,
+			"effort": EffortProp(),
 		},
-		"prompt": map[string]any{
-			"type":        "string",
-			"description": "What to find out about the video. Without it the video is described in full, scene by scene with timestamps.",
-		},
-	},
-	"required": []string{"video"},
+		"required": []string{"video"},
+	}
 }
 
 // VisionFileMax is the largest image file the tool reads from a path.
@@ -73,17 +85,58 @@ const VisionAskSystem = `You look at an image for an AI agent that cannot see it
 - Say so when what is asked can't be read or isn't in the image; don't guess.
 No preamble.`
 
-var VisionSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"image": map[string]any{
-			"type":        "string",
-			"description": "The image: an absolute path to an image file on this computer (PNG, JPEG, GIF or WebP), an http(s) URL, or a data URL (data:image/png;base64,...).",
+// VisionSchema is analyze_image's input: model is its model argument
+// (SeerModelProp).
+func VisionSchema(model map[string]any) map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"image": map[string]any{
+				"type":        "string",
+				"description": "The image: an absolute path to an image file on this computer (PNG, JPEG, GIF or WebP), an http(s) URL, or a data URL (data:image/png;base64,...).",
+			},
+			"prompt": map[string]any{
+				"type":        "string",
+				"description": "What to find out about the image. Without it the image is described in full: its text transcribed, its layout, charts and diagrams.",
+			},
+			"model":  model,
+			"effort": EffortProp(),
 		},
-		"prompt": map[string]any{
-			"type":        "string",
-			"description": "What to find out about the image. Without it the image is described in full: its text transcribed, its layout, charts and diagrams.",
-		},
-	},
-	"required": []string{"image"},
+		"required": []string{"image"},
+	}
+}
+
+// Efforts are the reasoning levels the vision tools' effort takes.
+var Efforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+
+// EffortProp is the vision tools' effort argument.
+func EffortProp() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"enum":        Efforts,
+		"description": "How hard the model thinks before it answers, fitted to the levels it has: higher for dense charts, small text or a hard question, lower to answer sooner. Default: the level set in Magpie, else the model's own.",
+	}
+}
+
+// SeerModelProp is the vision tools' model argument: the models that see
+// images (video) shown, as an enum while they are few, and def, the one
+// looked with when it is left out.
+func SeerModelProp(video bool, shown []string, def string) map[string]any {
+	what, row := "images", "Image recognition"
+	if video {
+		what, row = "video", "Video recognition"
+	}
+	d := "The model to look with, as provider/model: one that takes " + what + "."
+	if def != "" {
+		d += " Leave it out to use the one set in Magpie (Extensions → MCP → Built-in tools → " + row + "; now " + def + ")."
+	}
+	prop := map[string]any{"type": "string"}
+	switch n := len(shown); {
+	case n > mediaEnumMost:
+		d += fmt.Sprintf(" One of the %d set up in Magpie, such as %s; an unknown one is refused with the full list.", n, strings.Join(shown[:3], ", "))
+	case n > 0:
+		prop["enum"] = slices.Clone(shown)
+	}
+	prop["description"] = d
+	return prop
 }

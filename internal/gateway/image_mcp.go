@@ -70,7 +70,7 @@ func imageMCPToolsAll(r *http.Request) []any {
 			"description": "Generate an image from a text prompt, or edit/combine images given as reference_images, with the image model set in Magpie (Extensions → MCP → Built-in tools → Image generation) or the one model names. " +
 				"The image comes back in the answer and at a URL Magpie keeps it at for an hour (the link opens without a header, in a browser too, until it expires); nothing is saved in your project, so save it there yourself if you need it. " +
 				"When it is not ready within about 20 seconds, the answer is an id to wait on with " + mcpserver.GenerationResultTool + " instead. Write a detailed prompt: subject, style, composition, colours, any text to render exactly.",
-			"inputSchema": ro(mcpserver.ImageToolProps(mcpserver.ImageFrom+"s"), false),
+			"inputSchema": ro(mcpserver.ImageToolProps(mcpserver.ImageFrom), false),
 			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
 		},
 		map[string]any{
@@ -79,7 +79,7 @@ func imageMCPToolsAll(r *http.Request) []any {
 			"description": "Generate a short video from a text prompt, optionally starting from an image to animate, with a video model set up in Magpie (the one model names, else the default). It takes from ten seconds to a few minutes; " +
 				"the answer is the URL to download the mp4 from (with the same Authorization header this server is called with), or, when it is not ready within about 20 seconds, an id to wait on with " + mcpserver.GenerationResultTool + ". " +
 				"Nothing is saved in your project. Describe the subject, the motion and the camera: what moves, how, and what the shot is.",
-			"inputSchema": ro(mcpserver.VideoToolProps(mcpserver.ImageFrom, mcpserver.ImageFrom+"s"), true),
+			"inputSchema": ro(mcpserver.VideoToolProps(mcpserver.ImageFrom), true),
 			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
 		},
 		map[string]any{
@@ -94,7 +94,7 @@ func imageMCPToolsAll(r *http.Request) []any {
 }
 
 func (s *Server) imageMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's image generation", mcpserver.ImageServerName, mcpserver.VisionBody, s.imageMCPCall)
+	serveMCP(w, r, "magpie's image generation", mcpserver.ImageServerName, mcpserver.VisionBody, builtinGated(s.imageMCPCall))
 }
 
 // imageMCPCall answers one request: its result, or its JSON-RPC error.
@@ -180,12 +180,26 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 		Complexity string   `json:"complexity"`
 		Background string   `json:"background"`
 		Resolution string   `json:"resolution"`
+		Format     string   `json:"output_format"`
+		Mask       string   `json:"mask"`
+		Seed       *int64   `json:"seed"`
+		Negative   string   `json:"negative_prompt"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, mcpserver.ToolResult("invalid arguments: "+err.Error(), true)
 	}
 	if strings.TrimSpace(a.Prompt) == "" {
 		return nil, mcpserver.ToolResult(mcpserver.GenerateImageTool+" needs a prompt", true)
+	}
+	switch a.Format = strings.ToLower(strings.TrimSpace(a.Format)); a.Format {
+	case "", "png", "jpeg", "webp":
+	case "jpg":
+		a.Format = "jpeg"
+	default:
+		return nil, mcpserver.ToolResult("output_format is png, jpeg or webp, not "+a.Format, true)
+	}
+	if a.Mask = strings.TrimSpace(a.Mask); a.Mask != "" && len(a.References) == 0 {
+		return nil, mcpserver.ToolResult("a mask marks what to change in an image: give the image in reference_images", true)
 	}
 	tier, err := imagegen.Tier(a.Resolution, a.Size)
 	if err != nil {
@@ -201,10 +215,15 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 		}
 		req["model"] = ref
 	}
-	for k, v := range map[string]string{"size": a.Size, "quality": a.Quality, "complexity": a.Complexity, "background": a.Background, "resolution": tier} {
+	for k, v := range map[string]string{"size": a.Size, "quality": a.Quality, "complexity": a.Complexity, "background": a.Background, "resolution": tier, "output_format": a.Format, "negative_prompt": strings.TrimSpace(a.Negative)} {
 		if v != "" {
 			req[k] = v
 		}
+	}
+	// the images API sends a seed and a negative prompt on, among the
+	// fields it doesn't read, to the vendors that take them (withExtra)
+	if a.Seed != nil {
+		req["seed"] = *a.Seed
 	}
 	edit := len(a.References) > 0
 	size := len(a.Prompt)
@@ -219,6 +238,14 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 			images = append(images, map[string]string{"image_url": src})
 		}
 		req["images"] = images
+		if a.Mask != "" {
+			src, err := mcpImageSrc(r, a.Mask, mcpserver.GenerateImageTool)
+			if err != nil {
+				return nil, mcpserver.ToolResult(err.Error(), true)
+			}
+			size += len(src)
+			req["mask"] = map[string]string{"image_url": src}
+		}
 	}
 	who := access.Caller(r.Context())
 	release, err := reserveFor(who, int64(size), "", limitClock())
@@ -353,6 +380,9 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 		Size       string   `json:"size"`
 		Image      string   `json:"image"`
 		References []string `json:"reference_images"`
+		Last       string   `json:"last_frame"`
+		Negative   string   `json:"negative_prompt"`
+		Seed       *int64   `json:"seed"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return mcpserver.ToolResult("invalid arguments: "+err.Error(), true)
@@ -360,7 +390,18 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 	if strings.TrimSpace(a.Prompt) == "" {
 		return mcpserver.ToolResult(mcpserver.GenerateVideoTool+" needs a prompt", true)
 	}
+	if a.Last = strings.TrimSpace(a.Last); a.Last != "" && strings.TrimSpace(a.Image) == "" {
+		return mcpserver.ToolResult("last_frame is where the video ends: give the frame it starts from in image", true)
+	}
 	req := map[string]any{"prompt": a.Prompt}
+	// the videos API sends a seed and a negative prompt on, among the
+	// fields it doesn't read, to the vendors that take them
+	if n := strings.TrimSpace(a.Negative); n != "" {
+		req["negative_prompt"] = n
+	}
+	if a.Seed != nil {
+		req["seed"] = *a.Seed
+	}
 	if strings.TrimSpace(a.Model) != "" {
 		ref, err := mediaModelFor(r, mcpserver.GenerateVideoTool, a.Model)
 		if err != nil {
@@ -395,6 +436,14 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 		}
 		size += len(src)
 		req["input_reference"] = map[string]string{"image_url": src}
+	}
+	if a.Last != "" {
+		src, err := mcpImageSrc(r, a.Last, mcpserver.GenerateVideoTool)
+		if err != nil {
+			return mcpserver.ToolResult(err.Error(), true)
+		}
+		size += len(src)
+		req["last_frame"] = map[string]string{"image_url": src}
 	}
 	if len(a.References) > 0 {
 		var refs []map[string]string

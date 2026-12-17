@@ -4,8 +4,10 @@ import { toast } from "sonner";
 import { post } from "@/api/client";
 import { providersKey, setProviderOn, type Provider, type ProvidersState } from "@/api/providers.api";
 import { MotionRoot } from "@/components/dialog-motion";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "cn";
+import { subscriptions, useSignIn, type SignInState, type Sub } from "../sign-in";
 import { useProviderChange } from "../use-providers";
 import { AccountsField } from "./accounts-field";
 import { AdvancedSection, EndpointsSection, advancedFields, advancedSet, endpointsSet, takesBalanceQuery } from "./advanced-section";
@@ -16,9 +18,9 @@ import { draftOf, same, saveBody, servedIds, type Draft, type EditorProvider } f
 import { IconField } from "./icon-field";
 import { KeysField } from "./keys-field";
 import { MediaFields } from "./media-fields";
-import { ModelsField } from "./models-field";
+import { ModelsField, modelsHint } from "./models-field";
 import { NewModelsField } from "./new-models-field";
-import { EdInput, EditorShell, Field, FieldRule, TextButton } from "@/components/editor-dialog";
+import { EdInput, EditorShell, Field, FieldRule, Hint, TextButton } from "@/components/editor-dialog";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -69,6 +71,11 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
   const [bad, setBad] = useState<{ field: string } | null>(null);
   const [iconNote, setIconNote] = useState<Say | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  // a subscription's sign-in and a new key's row: started from the foot,
+  // drawn in their fields
+  const sub = p.account ? subscriptions.find((s) => s.agent === p.account!.agent) : undefined;
+  const signIn = useSignIn(() => {});
+  const [addingKey, setAddingKey] = useState(false);
 
   const toggle = useProviderChange<boolean>("切换供应商失败", (on) => setProviderOn(p.id, on));
   const save = useMutation({
@@ -153,6 +160,8 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
               复制
             </TextButton>
           )}
+          {!adding && sub && !signIn.signing && <AddAccount sub={sub} signIn={signIn} />}
+          {!adding && !p.account && !addingKey && <TextButton title="添加一个密钥" onClick={() => setAddingKey(true)}>添加</TextButton>}
           <span role="status" className={cn("min-w-0 flex-1 truncate text-xs", sayOf?.kind === "err" ? "text-destructive" : "text-warning")} title={sayOf?.text}>
             {sayOf?.text}
           </span>
@@ -167,8 +176,10 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
         <EdInput data-field="name" autoFocus={adding} value={draft.name} placeholder={fresh ? "例如 My Relay" : p.name} onChange={(e) => set({ name: e.target.value })} />
       </Field>
       {!fresh && (
-        <Field label="ID" keep hint={!copy && id !== p.id ? `使用 ${p.id} 的 agent 和路由分组会一并切换` : `Agent 里按 ${id}/… 选它的模型`}>
+        <Field label="ID" hint={`Agent 里按 ${id}/… 选它的模型`}>
           <EdInput data-field="id" className="font-mono text-[12px]" value={draft.id} placeholder={copy ? slug(draft.name) : p.id} onChange={(e) => set({ id: e.target.value })} />
+          {/* what a rename reaches, in sight while it is one */}
+          {!copy && id !== p.id && <Hint>使用 {p.id} 的 Agent 和路由分组会一并切换到 {id}</Hint>}
         </Field>
       )}
       {custom && (
@@ -177,14 +188,14 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
         </Field>
       )}
       {p.account ? (
-        <Field label="账号"><AccountsField p={p} /></Field>
+        <Field label="账号"><AccountsField p={p} signIn={signIn} /></Field>
       ) : adding ? (
         <Field label="API 密钥">
           <KeyInput value={draft.key} onChange={(key) => set({ key })} placeholder={copy ? `留空则沿用 ${p.name} 的密钥` : "粘贴 API 密钥"} />
         </Field>
       ) : (
         <Field label="账号" hint="勾选要使用的密钥：请求先走第一个，额度用完或被限流时由下一个接上">
-          <KeysField p={p} />
+          <KeysField p={p} adding={addingKey} onAdding={setAddingKey} />
         </Field>
       )}
       {custom && (
@@ -206,7 +217,7 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
           <NewModelsField draft={draft} set={set} onNote={(text) => setSay({ text, kind: "warn" })} />
         </Field>
       ) : (
-        <Field label="模型">
+        <Field label="模型" hint={modelsHint(draft)}>
           <ModelsField p={p} draft={draft} set={set} copy={copy} />
         </Field>
       )}
@@ -217,6 +228,31 @@ function Editor({ p, mode, all, onClose, onRemove, onDuplicate, onAdded }: Props
       {/* other addresses, the models list's and the media one: a custom provider's own */}
       {custom && <EndpointsSection draft={draft} set={set} custom={custom} open={more} onOpenChange={setMore} />}
     </EditorShell>
+  );
+}
+
+// AddAccount is Add in the editor's foot: a subscription's sign-in,
+// beside it, for Claude, a setup-token's; one that holds a single account
+// (Cursor) signs in to another in its place
+function AddAccount({ sub, signIn }: { sub: Sub; signIn: SignInState }) {
+  const words = sub.single ? "换一个账号登录" : "添加";
+  const what = sub.single ? undefined : `添加一个 ${sub.name} 账号`;
+  if (sub.agent !== "claude")
+    return (
+      <TextButton title={what} onClick={() => signIn.begin(sub, { where: true })}>
+        {words}
+      </TextButton>
+    );
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <TextButton title={what}>{words}</TextButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onSelect={() => signIn.begin(sub, { where: true })}>在浏览器中登录</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => signIn.ask(sub, "token")}>用 setup-token 添加…</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

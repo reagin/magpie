@@ -41,8 +41,10 @@ function presets(): { label: string; from: string; to: string }[] {
 
 // PeriodPicker is the usage pages' period: the presets as segments, then
 // days picked in a calendar, with the common ranges ahead of it; a picked
-// range shows on its trigger in place of a segment.
-export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+// range shows on its trigger in place of a segment. It keeps its width in
+// its bar; a short bar takes its word off the calendar's trigger (word
+// false), and, with no other room left, lets the segments scroll (squeeze).
+export function PeriodPicker({ value, onChange, word = true, squeeze = false }: { value: Period; onChange: (p: Period) => void; word?: boolean; squeeze?: boolean }) {
   const picked = rangeOf(value);
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState<string | null>(null);
@@ -73,15 +75,13 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
   const month = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" }).format(shown);
   const thisMonth = shown.getFullYear() === new Date().getFullYear() && shown.getMonth() === new Date().getMonth();
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <Segmented label="时间范围" value={value} onChange={onChange} items={periodItems} />
+    <div className={cn("flex items-center gap-1", squeeze ? "min-w-0" : "shrink-0")}>
+      <Segmented label="时间范围" value={value} onChange={onChange} items={periodItems} className={cn(squeeze && "min-w-0 shrink")} />
       <Popover open={open} onOpenChange={openWith}>
         <PopoverTrigger asChild>
-          {/* it keeps its width: the range segments scroll first, and on a
-              short bar (requests) its word goes before the picked range */}
           <Button variant="ghost" size="sm" aria-label="选择日期范围" title={picked ? undefined : "自定义"} className={cn("h-[26px] shrink-0 gap-1 px-2 text-xs", picked && "bg-primary-soft text-primary hover:bg-primary-soft")}>
             <CalendarRange className="size-3.5" />
-            {picked ? rangeLabel(value) : <span className="max-sm:hidden @max-3xl/bar:hidden">自定义</span>}
+            {picked ? rangeLabel(value) : word && <span className="max-sm:hidden">自定义</span>}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="flex w-auto gap-0 p-0 max-sm:flex-col">

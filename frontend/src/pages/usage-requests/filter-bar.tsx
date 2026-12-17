@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { ListFilter, X } from "lucide-react";
 import type { Ledger } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "cn";
 import { formatInt } from "@/utils/format";
 import type { requestsParams } from "@/utils/links";
@@ -65,19 +66,70 @@ function valueName(k: FilterKey, v: string, l: Ledger | undefined): ReactNode {
   return found?.name ?? v;
 }
 
+// pickedOf is the keys the filter holds, chips in the bar
+export const pickedOf = (filter: Filter) => (Object.keys(chipLabel) as FilterKey[]).filter((k) => k !== "q" && filter[k]);
+
+// fitKey is what of the filter decides the bar's width: whether it has a
+// menu, and each chip as it reads
+export const fitKey = (filter: Filter, l: Ledger | undefined) => [dimensions(l).length > 0, ...pickedOf(filter).map((k) => `${k}=${String(valueName(k, filter[k]!, l))}`)].join("|");
+
+// FilterFit is how much of the filter a short bar shows: the menu's word,
+// the chips' names, and how many chips before the rest fold into one,
+// whose list is open or not as the bar keeps it
+export type FilterFit = { word: boolean; names: boolean; shown: number; open: boolean; onOpen: (open: boolean) => void };
+
+// a pick as a chip that takes itself off: its name (unless left out, then
+// in its tooltip) and its value, cut past 256px with the whole on hover
+function Chip({ k, v, ledger, names, onChange }: { k: FilterKey; v: string; ledger: Ledger | undefined; names: boolean; onChange: (k: FilterKey, v: string | null) => void }) {
+  return (
+    <span className="inline-flex h-6 max-w-64 min-w-0 shrink-0 items-center gap-1 rounded-full bg-primary-soft pr-0.5 pl-2.5 text-xs">
+      {names && <span className="shrink-0 text-muted-foreground">{chipLabel[k]}</span>}
+      <span className="min-w-0 truncate font-medium" title={names ? v : `${chipLabel[k]}：${v}`}>{valueName(k, v, ledger)}</span>
+      <button type="button" aria-label={`不按${chipLabel[k]}筛选`} onClick={() => onChange(k, null)} className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:bg-foreground/[.07] hover:text-foreground focus-visible:bg-foreground/[.07]">
+        <X className="size-3" />
+      </button>
+    </span>
+  );
+}
+
+// the picks a short bar has no room for, as one chip: "+n" after the
+// chips shown, "n 个条件" in place of them all; it opens them as chips,
+// each with its name, one under another
+function MoreChips({ keys, all, filter, ledger, onChange, open, onOpen }: { keys: FilterKey[]; all: boolean; filter: Filter; ledger: Ledger | undefined; onChange: (k: FilterKey, v: string | null) => void; open: boolean; onOpen: (open: boolean) => void }) {
+  const more = `另外 ${keys.length} 个筛选条件：${keys.map((k) => chipLabel[k]).join("、")}`;
+  return (
+    <Popover open={open} onOpenChange={onOpen}>
+      <span className="inline-flex h-6 shrink-0 rounded-full bg-primary-soft pointer-coarse:h-10">
+        <PopoverTrigger asChild>
+          <button type="button" title={all ? undefined : more} aria-label={more} className="cursor-pointer rounded-full px-2.5 text-xs font-medium tabular-nums outline-none hover:bg-foreground/[.06] focus-visible:bg-foreground/[.06] data-[state=open]:bg-foreground/[.06]">
+            {all ? `${keys.length} 个条件` : `+${keys.length}`}
+          </button>
+        </PopoverTrigger>
+      </span>
+      <PopoverContent align="start" className="flex w-auto max-w-80 flex-col items-start gap-1 p-1.5">
+        {keys.map((k) => (
+          <Chip key={k} k={k} v={filter[k]!} ledger={ledger} names onChange={onChange} />
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 // FilterBar picks what the Requests page keeps beyond the period and the
 // status: a menu by dimension, each with the period's choices and their
-// calls, the picks as chips that take themselves off, and a search of the
-// calls' models, providers, sessions, keys and accounts.
-export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger: Ledger | undefined; onChange: (k: FilterKey, v: string | null) => void }) {
+// calls, and the picks as chips that take themselves off, as much of them
+// as the bar has room for (fit).
+export function FilterBar({ filter, ledger, onChange, fit }: { filter: Filter; ledger: Ledger | undefined; onChange: (k: FilterKey, v: string | null) => void; fit: FilterFit }) {
   const dims = dimensions(ledger);
-  const picked = (Object.keys(chipLabel) as FilterKey[]).filter((k) => k !== "q" && filter[k]);
+  const picked = pickedOf(filter);
+  const shown = picked.slice(0, fit.shown);
+  const folded = picked.slice(fit.shown);
   return (
     <>
       {dims.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" aria-label="筛选" title="筛选"><ListFilter /><span className="@max-3xl/bar:hidden">筛选</span></Button>
+            <Button variant="ghost" className="shrink-0" aria-label="筛选" title="筛选"><ListFilter />{fit.word && <span className="max-sm:hidden">筛选</span>}</Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-40">
             {dims.map((d) => (
@@ -100,22 +152,17 @@ export function FilterBar({ filter, ledger, onChange }: { filter: Filter; ledger
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {picked.map((k) => (
-        <span key={k} className="inline-flex h-6 max-w-64 min-w-0 items-center gap-1 rounded-full bg-primary-soft pr-0.5 pl-2.5 text-xs">
-          <span className="shrink-0 text-muted-foreground">{chipLabel[k]}</span>
-          <span className="min-w-0 truncate font-medium" title={filter[k]}>{valueName(k, filter[k]!, ledger)}</span>
-          <button type="button" aria-label={`不按${chipLabel[k]}筛选`} onClick={() => onChange(k, null)} className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:bg-foreground/[.07] hover:text-foreground focus-visible:bg-foreground/[.07]">
-            <X className="size-3" />
-          </button>
-        </span>
+      {shown.map((k) => (
+        <Chip key={k} k={k} v={filter[k]!} ledger={ledger} names={fit.names} onChange={onChange} />
       ))}
+      {folded.length > 0 && <MoreChips keys={folded} all={shown.length === 0} filter={filter} ledger={ledger} onChange={onChange} open={fit.open} onOpen={fit.onOpen} />}
     </>
   );
 }
 
 // SearchField is the ledger's search, applied a moment after typing stops
 // or at once on Enter; Escape clears it.
-export function SearchField({ value, onChange, className }: { value: string; onChange: (v: string | null) => void; className?: string }) {
+export function SearchField({ value, onChange, className, ref }: { value: string; onChange: (v: string | null) => void; className?: string; ref?: Ref<HTMLInputElement> }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   useEffect(() => {
@@ -125,6 +172,7 @@ export function SearchField({ value, onChange, className }: { value: string; onC
   }, [text, value, onChange]);
   return (
     <Input
+      ref={ref}
       type="search"
       className={cn("w-[200px] max-sm:flex-1", className)}
       placeholder="查找模型、供应商、会话"

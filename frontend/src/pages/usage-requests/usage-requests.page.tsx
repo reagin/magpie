@@ -1,31 +1,22 @@
 import { useCallback, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { ArrowLeftRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { getRequests, requestsCSV, type Ledger, type LedgerFilter, type Share } from "@/api/usage.api";
 import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
-import { Segmented } from "@/components/segmented";
-import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
 import { periodHolding, usePeriod } from "@/hooks/use-period";
-import { Page, PageBar } from "@/components/page";
-import { PeriodPicker } from "@/components/period-picker";
+import { Page } from "@/components/page";
 import { formatInt, formatTokens } from "@/utils/format";
 import { requestsParams } from "@/utils/links";
-import { FilterBar, SearchField, type Filter, type FilterKey } from "./filter-bar";
+import { type Filter, type FilterKey } from "./filter-bar";
 import { LedgerSummary } from "./ledger-summary";
+import { RequestsBar, statusItems, type Status } from "./requests-bar";
 import { RequestsTable } from "./requests-table";
 import { SpeedTable } from "./speed-table";
 import { TrendChart, type Dim } from "./trend-chart";
 
 const pageSize = 100;
-
-type Status = "all" | "failed" | "retried";
-const statusItems: { value: Status; label: string }[] = [
-  { value: "all", label: "全部" },
-  { value: "failed", label: "失败" },
-  { value: "retried", label: "重试后成功" },
-];
 
 // the filter's totals in one line, leaving out what it lacks: its rows,
 // and the tokens of the calls the gateway counts
@@ -100,24 +91,17 @@ export function UsageRequestsPage() {
 
   return (
     <Page>
-      {/* the bar keeps one line, giving up the export's words and then the
-          filter's as it narrows, its search shrinking last; a phone takes
-          two lines */}
-      <div className="@container/bar">
-        <PageBar className="gap-2 max-sm:flex-wrap">
-          <PeriodPicker value={period} onChange={setPeriod} />
-          <Segmented label="状态" size="sm" value={status} onChange={(v) => set("status", v === "all" ? null : v)} items={statusItems} />
-          <FilterBar filter={filter} ledger={l} onChange={set} />
-          <span className="flex-1" />
-          <StaleMark read={q} />
-          {/* on a phone the search takes a line of its own, last, so the
-              export stays beside the filters */}
-          <SearchField className="min-w-24 shrink max-sm:order-last max-sm:w-full max-sm:flex-none" value={filter.q ?? ""} onChange={(v) => set("q", v)} />
-          <Button asChild variant="ghost" title="导出 CSV">
-            <a href={requestsCSV(period, ledgerFilter)} download aria-label="导出 CSV"><Download /><span className="@max-4xl/bar:hidden">导出 CSV</span></a>
-          </Button>
-        </PageBar>
-      </div>
+      <RequestsBar
+        period={period}
+        onPeriod={setPeriod}
+        status={status}
+        onStatus={(v) => set("status", v === "all" ? null : v)}
+        filter={filter}
+        ledger={l}
+        onFilter={set}
+        read={q}
+        csv={requestsCSV(period, ledgerFilter)}
+      />
       {/* a period or filter without requests keeps every block, its
           figures at 0 and each of the rest saying so in place */}
       {l && (

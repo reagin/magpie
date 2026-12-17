@@ -517,3 +517,32 @@ func sortCalls(out []store.Call) {
 		return out[i].To > out[j].To
 	})
 }
+
+// ClearKeptCalls removes every call kept of a deleted session, for the
+// Usage page's Clear all: the folder and what was read of it.
+func ClearKeptCalls() error {
+	dir := keptCallsDir()
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	// the month files under the hold every magpie takes, then the folder
+	// with the hold's own file
+	unlock := keptLock()
+	es, _ := os.ReadDir(dir)
+	var errs []error
+	for _, e := range es {
+		if e.Name() != ".lock" {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	keptMu.Lock()
+	clear(keptReads)
+	keptMu.Unlock()
+	unlock()
+	if len(errs) == 0 {
+		os.RemoveAll(dir)
+	}
+	return errors.Join(errs...)
+}

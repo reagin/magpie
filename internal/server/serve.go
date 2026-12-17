@@ -58,6 +58,14 @@ func serve(version string) error {
 	}
 	makeDirs()
 	settings.Migrate()
+	// the usage log and the routing history into the requests folder,
+	// before either is read or written
+	if err := usage.MoveLog(); err != nil {
+		log.Printf("magpie: usage log: %v", err)
+	}
+	if err := gateway.MoveHistory(); err != nil {
+		log.Printf("magpie: routing history: %v", err)
+	}
 	// the Claude and ChatGPT sign-ins in magpie's own folder, before any
 	// account is read (provider/account_homes.go)
 	provider.UseOwnAccountHomes()

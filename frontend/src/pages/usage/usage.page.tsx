@@ -3,65 +3,30 @@ import { Link, useNavigate } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListFilter } from "lucide-react";
 import { toast } from "sonner";
-import { clearUsage, getUsage, hitRate, speedOf, ttftOf, type Period, type Slice, type UsageState } from "@/api/usage.api";
+import { clearUsage, getRequests, getUsage, type Period, type Slice } from "@/api/usage.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Page, PageBar } from "@/components/page";
 import { PeriodPicker } from "@/components/period-picker";
-import { Readout } from "@/components/readout";
-import { callsHint, namedSessionsHint } from "@/constants/counts";
 import { RegionError, RegionLoading } from "@/components/region-state";
 import { StaleMark } from "@/components/stale-mark";
 import { Button } from "@/components/ui/button";
 import { periodHolding, usePeriod } from "@/hooks/use-period";
-import { useMoney } from "@/hooks/use-money";
-import { formatBytes, formatInt, formatMs, formatPct, formatTokens } from "@/utils/format";
 import { requestsHref } from "@/utils/links";
 import { Allowances } from "./allowances";
 import { Breakdown } from "./breakdown";
 import { ModelPriceDialog } from "./model-price-dialog";
-import { UsageChart } from "./usage-chart";
+import { SpeedTable } from "./speed-table";
+import { TrendChart } from "./trend-chart";
 import { UsageHeatmap } from "./usage-heatmap";
 
-const nothing: Partial<Record<Period, string>> = { today: "今天没有调用", "last:24h": "这 24 小时没有调用", "7d": "这 7 天没有调用", "30d": "这 30 天没有调用", all: "还没有调用" };
+const nothing: Partial<Record<Period, string>> = { today: "今天没有请求", "last:24h": "这 24 小时没有请求", "7d": "这 7 天没有请求", "30d": "这 30 天没有请求", all: "还没有请求" };
 
-const join = (parts: (string | false | undefined | 0)[]) => parts.filter(Boolean).join(" · ");
-
-// the period's figures: what was used and spent, how the calls went, how
-// much of the prompts the cache served, how fast the answers came, the
-// bytes sent and the sessions
-function Summary({ u, period }: { u: UsageState; period: Period }) {
-  const money = useMoney();
-  const hit = hitRate(u);
-  const speed = speedOf(u);
-  const ttft = ttftOf(u);
-  const failRate = u.calls ? u.errors / u.calls : 0;
-  const shares = u.up_bytes ? join([u.up_system && `系统提示词 ${formatPct(u.up_system / u.up_bytes)}`, u.up_tools && `工具定义 ${formatPct(u.up_tools / u.up_bytes)}`]) : "";
-  return (
-    <div className="@container overflow-hidden rounded-card border bg-card">
-      <div className="grid grid-cols-2 gap-px bg-hairline *:bg-card @xl:grid-cols-4 @7xl:grid-cols-8">
-        <Readout value={formatTokens(u.input + u.output)} label="TOKEN" sub={join([`输入 ${formatTokens(u.input)}`, `输出 ${formatTokens(u.output)}`, u.reasoning && `推理 ${formatTokens(u.reasoning)}`])} />
-        <Readout value={u.cost || !u.unpriced ? money(u.cost) : null} empty="未计价" label="费用" sub={u.unpriced ? `${formatInt(u.unpriced)} 次${u.cost ? "未计价" : "调用的模型没有价格"}` : "全部已计价"} />
-        <Readout
-          value={formatInt(u.calls)}
-          label="调用"
-          hint={callsHint}
-          tone={failRate >= 0.2 ? "bad" : failRate >= 0.05 ? "warn" : undefined}
-          sub={u.errors ? <Link to={requestsHref({ period, status: "failed" })} className="underline-offset-2 hover:text-foreground hover:underline">{join([`失败 ${formatInt(u.errors)}`, u.canceled && `已取消 ${formatInt(u.canceled)}`])}</Link> : join(["没有失败", u.canceled && `已取消 ${formatInt(u.canceled)}`])}
-        />
-        <Readout value={hit === null ? null : formatPct(hit)} label="缓存命中率" meter={hit} sub={join([`读取 ${formatTokens(u.cache_read)}`, u.cache_write && `写入 ${formatTokens(u.cache_write)}`])} />
-        <Readout value={speed === null ? null : `${Math.round(speed)} tok/s`} label="输出速度" sub={u.decode_n ? `${formatInt(u.decode_n)} 个流式回复` : "没有可计时的流式回复"} />
-        <Readout value={ttft === null ? null : formatMs(ttft)} label="首字耗时" sub={u.timed ? `平均 · ${formatInt(u.timed)} 个回复` : "没有流式回复"} />
-        <Readout value={formatBytes(u.up_bytes)} label="上行" sub={shares || `下行 ${formatBytes(u.down_bytes)}`} />
-        <Readout value={formatInt(u.sessionCount)} label="会话" hint={namedSessionsHint} sub={`${formatInt(u.agents.length)} 个 Agent · ${formatInt(u.models.length)} 个模型`} />
-      </div>
-    </div>
-  );
-}
-
-// UsagePage is what each account has left, the period's figures, the
-// year's days, then the period's trend by kind and the calls by agent,
-// provider, key, account or session beside them by model, where a
-// model's price is set and its calls forgotten.
+// UsagePage is what each account has left, the year's days, then the
+// period's trend by kind or by a dimension, the calls by agent, provider,
+// key, account or session beside them by model, where a model's price is
+// set and its calls forgotten, and each model's speed. Every figure leads
+// to the requests it counts; the period's totals are the Requests page's
+// line, the period being shared.
 export function UsagePage() {
   const [period, setPeriod] = usePeriod();
   const navigate = useNavigate();
@@ -76,13 +41,25 @@ export function UsagePage() {
     refetchInterval: 5_000,
   });
   const u = q.data;
+  // the period's requests as the ledger sums them, for the trend by a
+  // dimension and the speeds: their sums alone, no page of rows
+  const sums = useQuery({
+    queryKey: ["usage", "requests", period, {}, "sums"],
+    queryFn: ({ signal }) => getRequests(period, {}, { offset: 0, limit: 1 }, signal),
+    placeholderData: keepPreviousData,
+    refetchInterval: 5_000,
+  });
+  const l = sums.data;
+  const toRequests = (f: Parameters<typeof requestsHref>[0]) => navigate(requestsHref({ period, ...f }));
   const clear = async () => {
     const what = clearing;
     setClearing(null);
     if (!what) return;
     try {
       await clearUsage(what === "all" ? undefined : { provider: what.provider ?? "", model: what.model ?? what.id });
-      await qc.invalidateQueries({ queryKey: ["usage"] });
+      // all of it is read again everywhere: the routing history, the
+      // sessions, the keys' and providers' spending went with the calls
+      await qc.invalidateQueries(what === "all" ? undefined : { queryKey: ["usage"] });
       toast.success(what === "all" ? "已清除全部用量" : `已清除 ${what.name} 的用量`);
     } catch (e) {
       toast.error("清除用量失败", { description: (e as Error).message });
@@ -99,21 +76,32 @@ export function UsagePage() {
           <Link to={requestsHref({ period })}><ListFilter />查看请求</Link>
         </Button>
       </PageBar>
-      {q.isPending ? (
+      {q.isPending || sums.isPending ? (
         <RegionLoading />
       ) : q.isError && !u ? (
         <RegionError title="读取用量失败" error={q.error} />
       ) : u ? (
         <>
-          {/* what each account has left first, then the period's figures,
-              the year's days, and the period's trend and rankings; a period
-              without calls keeps them all, its figures at 0 and its trend
-              and rankings each saying so in place */}
+          {/* what each account has left first, then the year's days, and
+              the period's trend and rankings; a period without calls keeps
+              them all, its trend and rankings each saying so in place */}
           <Allowances providers={u.providers} accounts={u.accounts} period={period} />
-          <Summary u={u} period={period} />
           <UsageHeatmap onDay={openDay} />
-          <UsageChart u={u} empty={nothing[period] ?? "这段时间没有调用"} />
+          {l && (
+            <TrendChart
+              l={l}
+              empty={nothing[period] ?? "这段时间没有请求"}
+              onDay={openDay}
+              onPick={(dim, s) => {
+                // a model at a provider is both
+                if (dim !== "modelAt") return toRequests({ [dim]: s.id });
+                const at = s.id.indexOf("/");
+                toRequests(at > 0 ? { provider: s.id.slice(0, at), model: s.id.slice(at + 1) } : { model: s.id });
+              }}
+            />
+          )}
           <Breakdown u={u} period={period} onPrice={(s) => setPricing(s.model ?? s.id)} onClear={(s) => setClearing(s)} />
+          {l && <SpeedTable l={l} onPick={(model, provider) => toRequests({ model, provider })} />}
           <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
             <span className="flex-1">根据供应商在每次网关调用中返回的用量统计</span>
             <Button variant="destructive" onClick={() => setClearing("all")}>清除全部用量…</Button>
@@ -124,7 +112,7 @@ export function UsagePage() {
         open={!!clearing}
         onOpenChange={(o) => !o && setClearing(null)}
         title={one ? `清除 ${one.name} 的用量？` : "清除全部用量？"}
-        description={one ? `网关记下的 ${one.sub ?? one.provider} 上 ${one.name} 的每一次调用及其 token 和费用都会删除，删除后不能恢复。` : "网关记下的每一次调用及其 token 和费用都会删除，删除后不能恢复。"}
+        description={one ? `${one.sub ?? one.provider} 上 ${one.name} 到现在的调用不再计入用量页与请求页，密钥限额照常计算。` : "magpie 记下的每个请求都会删除：用量与费用、路由历史、上下文、录下的对话和请求原文。网关密钥的限额与供应商预算从零重新计算。删除后不能恢复。"}
         action="清除"
         onConfirm={() => void clear()}
       />

@@ -304,7 +304,8 @@ func TestContextDshSessionTitles(t *testing.T) {
 
 // masaka on Discord: a part of the context window card opens to its text.
 // /api/context/text lists the part's items, and gives one item's text when
-// asked for it; a request whose body is no longer kept is 404.
+// asked for it, or every item's (all), as the conversation is read turn by
+// turn; a request whose body is no longer kept is 404.
 func TestContextTextAPI(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
@@ -353,6 +354,9 @@ func TestContextTextAPI(t *testing.T) {
 	}
 	if code, sys := get("id=" + id + "&kind=system&item=0"); code != 200 || sys.Items[0].Pieces[0].Text != "You are the reviewer agent." {
 		t.Fatalf("%d %+v", code, sys)
+	}
+	if code, all := get("id=" + id + "&kind=tools&item=all"); code != 200 || len(all.Items) != 2 || len(all.Items[0].Pieces) != 1 || len(all.Items[1].Pieces) != 1 {
+		t.Fatalf("all: %d %+v", code, all)
 	}
 	if code, _ := get("id=1&kind=tools"); code != 404 {
 		t.Fatalf("not kept: %d", code)

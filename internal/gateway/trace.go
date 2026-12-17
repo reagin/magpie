@@ -155,8 +155,11 @@ type Route struct {
 	// history is read, for a route kept before it was
 	Canceled bool  `json:"canceled,omitempty"`
 	Millis   int64 `json:"ms,omitempty"`
-	Tokens   int   `json:"tokens,omitempty"`
-	Output   int   `json:"out,omitempty"` // of Tokens, the reply's
+	// Tokens: in and out, cache aside, as the ledger counts a request's
+	// (usage.Totals.Tokens); kept before, it counted the cache too
+	// (tokensAgain)
+	Tokens int `json:"tokens,omitempty"`
+	Output int `json:"out,omitempty"` // of Tokens, the reply's
 	// Reasoning: of Output, the reply's reasoning, which its speed leaves
 	// out (usage.DecodeOf)
 	Reasoning int `json:"reasoning,omitempty"`
@@ -244,7 +247,11 @@ type RouteUsage struct {
 	Output        int    `json:"out"`
 	CacheRead     int    `json:"cache_read,omitempty"`
 	CacheWrite    int    `json:"cache_write,omitempty"`
-	Reasoning     int    `json:"reasoning,omitempty"`
+	// CacheWrite1h and Operation: of a route read back from the usage
+	// log (fillUsage), its row's, so it is priced as the ledger prices it
+	CacheWrite1h int    `json:"cache_write_1h,omitempty"`
+	Operation    string `json:"operation,omitempty"`
+	Reasoning    int    `json:"reasoning,omitempty"`
 	// CacheUnknown: the vendor counted no cache tokens, so the Routing
 	// page shows no hit rate rather than 0% (Kiro, zeewell on X)
 	CacheUnknown bool `json:"cache_unknown,omitempty"`
@@ -268,8 +275,8 @@ type RouteUsage struct {
 // at its day's (catalog.TierTimes).
 func (u RouteUsage) PricingRecord(at time.Time) usage.Record {
 	return usage.Record{Time: at, Provider: u.Provider, ProviderKeyID: u.ProviderKeyID, Model: u.Model, Input: u.Input,
-		Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Reasoning: u.Reasoning,
-		TierSent: u.Tier, TierServed: u.TierServed, Endpoint: u.Endpoint, OwnCost: u.OwnCost}
+		Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, CacheWrite1h: u.CacheWrite1h, Reasoning: u.Reasoning,
+		TierSent: u.Tier, TierServed: u.TierServed, Endpoint: u.Endpoint, Operation: u.Operation, OwnCost: u.OwnCost}
 }
 
 // GroupRef is the routing group a request asked for.

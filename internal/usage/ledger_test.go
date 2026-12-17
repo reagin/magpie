@@ -397,7 +397,8 @@ func TestLedgerByProvider(t *testing.T) {
 
 	_, pts := LedgerSeries(Today, all)
 	first := pts[0].By["provider"]
-	if len(pts) != 24 || first["relay"].Calls != 2 || first["relay"].Tokens != 100+1000+1+5+1 || first["anthropic"].Calls != 1 || pts[1].By["provider"]["anthropic"].Tokens != 300+3000+1 {
+	// a part's tokens are in and out, the cache read aside
+	if len(pts) != 24 || first["relay"].Calls != 2 || first["relay"].Tokens != 100+1+5+1 || first["anthropic"].Calls != 1 || pts[1].By["provider"]["anthropic"].Tokens != 300+1 {
 		t.Fatalf("parts of the hours: %+v %+v", pts[0].By["provider"], pts[1].By["provider"])
 	}
 	// a cost is a part's when the row has one

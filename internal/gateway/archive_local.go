@@ -216,3 +216,12 @@ func (d *DiskArchive) added(n int64, kept string) {
 	}
 	d.total = total
 }
+
+// Clear removes every call the folder keeps, for the Usage page's Clear
+// all. A call being written meanwhile lands in a folder made again.
+func (d *DiskArchive) Clear() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.total, d.known = 0, true
+	return os.RemoveAll(d.Dir)
+}

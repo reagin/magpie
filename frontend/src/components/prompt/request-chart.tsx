@@ -4,7 +4,7 @@ import type { CtxPoint } from "@/api/context.api";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "cn";
 import { formatTokens } from "@/utils/format";
-import { routeHref } from "@/utils/links";
+import { requestHref } from "@/utils/links";
 import { pct } from "./prompt-parts";
 
 const at = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -24,9 +24,10 @@ function keep(box: HTMLElement | null, rows: HTMLElement | null, n: number) {
 // colour, and the size. The request under the pointer, or the current one
 // (else the latest), is read out in the box's head; the current one is
 // marked and kept in view, the rows scroll under an overlay scrollbar,
-// and a row opens its request on the Routing page. One Tab stop: the
-// arrow keys move along it and Enter opens.
-export function RequestChart({ points, window, current }: { points: CtxPoint[]; window: number; current?: number }) {
+// and a row opens its request: onOpen where the page shows it itself (the
+// Routing page's stage), else its details on the Requests page. One Tab
+// stop: the arrow keys move along it and Enter opens.
+export function RequestChart({ points, window, current, onOpen }: { points: CtxPoint[]; window: number; current?: number; onOpen?: (id: number) => void }) {
   const navigate = useNavigate();
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -38,7 +39,7 @@ export function RequestChart({ points, window, current }: { points: CtxPoint[]; 
   const p = points[i];
   const peak = Math.max(1, ...points.map((x) => x.tokens));
   const top = window && peak > window * 0.6 ? Math.max(window, peak) : peak * 1.1;
-  const open = (n: number) => points[n] && navigate(routeHref(points[n].id, points[n].time));
+  const open = (n: number) => points[n] && (onOpen ? onOpen(points[n].id) : navigate(requestHref(points[n].id, points[n].time)));
   useLayoutEffect(() => keep(box.current, list.current, mark), [mark, points.length]);
   const key = (e: KeyboardEvent) => {
     const move: Record<string, number> = { ArrowUp: i - 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: last };

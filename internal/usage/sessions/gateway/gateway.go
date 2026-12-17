@@ -355,3 +355,20 @@ func PruneConversations(now time.Time) error {
 	}
 	return nil
 }
+
+// ClearConversations removes every recorded conversation and the deleted
+// ones in magpie's trash, for the Usage page's Clear all, leaving the
+// recording as it is: a turn begun before keeps the generation it began
+// under, so it can't put back what was cleared.
+func ClearConversations() error {
+	Mu.Lock()
+	defer Mu.Unlock()
+	Generation++
+	HiddenMu.Lock()
+	hidden := os.Remove(HiddenPath())
+	HiddenMu.Unlock()
+	if errors.Is(hidden, os.ErrNotExist) {
+		hidden = nil
+	}
+	return errors.Join(os.RemoveAll(Dir()), clearTrash(nil), hidden)
+}

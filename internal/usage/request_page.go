@@ -2608,8 +2608,8 @@ func sharesOf(m map[string]*Share) []Share {
 		out = append(out, *s)
 	}
 	slices.SortFunc(out, func(a, b Share) int {
-		if a.AllTokens() != b.AllTokens() {
-			return b.AllTokens() - a.AllTokens()
+		if a.Tokens() != b.Tokens() {
+			return b.Tokens() - a.Tokens()
 		}
 		if a.Calls != b.Calls {
 			return b.Calls - a.Calls

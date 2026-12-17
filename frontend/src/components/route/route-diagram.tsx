@@ -53,7 +53,7 @@ function curve(a: DOMRect, b: DOMRect, o: DOMRect): string {
   return `M${x1} ${y1} C${x1 + k} ${y1} ${x2 - k} ${y2} ${x2} ${y2}`;
 }
 
-// StageDiagram is the request's way: the agent that asked, magpie in the
+// RouteDiagram is the request's way: the agent that asked, magpie in the
 // middle with the routing that picked, and each one weighed for it, the
 // wire to the one answering running while it does, to one that failed
 // dashed in the danger colour; those left out are named under them. It
@@ -62,7 +62,7 @@ function curve(a: DOMRect, b: DOMRect, o: DOMRect): string {
 // where they don't. A seat's state ends its first line, or starts the
 // next where the line is short; what the routing weighed it by is last.
 // A seat's provider and the group the agent asked for open their editors.
-export function StageDiagram({ route: r, mode, openProvider, openGroup }: { route: TraceRoute; mode: string; openProvider?: Opener; openGroup?: Opener }) {
+export function RouteDiagram({ route: r, mode, openProvider, openGroup }: { route: TraceRoute; mode: string; openProvider?: Opener; openGroup?: Opener }) {
   const box = useRef<HTMLDivElement>(null);
   const agent = useRef<HTMLDivElement>(null);
   const hub = useRef<HTMLDivElement>(null);
@@ -135,6 +135,7 @@ export function StageDiagram({ route: r, mode, openProvider, openGroup }: { rout
       <div ref={agent} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border bg-card px-2 pt-3 pb-[7px] text-center">
         <ProviderIcon name={r.agentIcon} className="mb-[3px] size-[26px]" />
         <b className="max-w-full truncate text-sm font-semibold">{agentOf(r)}</b>
+        {r.callerKeyName && <small className="max-w-full truncate text-2xs text-muted-foreground" title={`网关密钥 ${r.callerKeyName}`}>网关密钥 {r.callerKeyName}</small>}
         <small className="max-w-full truncate pb-[3px] font-mono text-2xs text-muted-foreground" title={r.model}><NameLink onOpen={openGroup?.(r.group?.id)}>{r.model}</NameLink></small>
       </div>
       <div ref={hub} className="relative flex min-w-[124px] flex-col items-center gap-0.5 rounded-card border border-foreground bg-card px-2 pt-3 pb-2.5 text-center shadow-[0_0_0_4px_var(--color-surface-2)]">

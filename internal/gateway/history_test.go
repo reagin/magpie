@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/gateway/daylog"
-	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/provider"
 	"github.com/yetone/magpie/internal/usage"
 )
@@ -31,25 +30,71 @@ func historyNoon(t *testing.T) time.Time {
 	return now
 }
 
-func TestHistoryKeepsSessionAndTokenTiers(t *testing.T) {
+// A kept route has no tokens or cost of its own: they are its usage log
+// rows, read back by its id in the order the live route had them — a try
+// that failed and billed, then the advisor's call before the try it was
+// made in — the answering try's tokens the route's. A route an older
+// magpie kept with its own numbers keeps them, and one with no rows has
+// none.
+func TestHistoryReadsTokensFromTheUsageLog(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := historyNoon(t)
-	records := routeUsage("relay", "m", "0123456789", ir.Usage{Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40}, "", "")
-	saveRoute(Route{ID: 1, Time: now, Session: "conversation", ParentSession: "parent-conversation", Kind: "thread_title", Usage: records, Done: true})
-	saveRoute(Route{ID: 2, Time: now, Tokens: 1000, Done: true}) // legacy route
-	history.Prune(HistoryDir(), now.AddDate(0, 0, 1))
-	_, routes, _ := History(now.Format(daylog.Form))
-	if len(routes) != 2 || routes[0].Session != "conversation" || routes[0].ParentSession != "parent-conversation" || len(routes[0].Usage) != 1 || routes[0].Usage[0] != (RouteUsage{Provider: "relay", ProviderKeyID: "0123456789", Model: "m", Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40}) {
-		t.Fatalf("compressed history lost accounting: %+v", routes)
+	day := now.Format(daylog.Form)
+	usage.Append(usage.Record{RouteID: 1, Time: now, Provider: "relay", ProviderKeyID: "k1", Model: "m", Input: 7, Output: 1, Status: 529, HandedOn: true})
+	usage.Append(usage.Record{RouteID: 1, Time: now, Provider: "relay", ProviderKeyID: "0123456789", Model: "m", Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40, Reasoning: 2, TierSent: "priority", Status: 200})
+	usage.Append(usage.Record{RouteID: 1, Time: now, Provider: "relay", Model: "adv", Input: 3, Output: 1, Status: 200, Kind: usage.KindAdvisor})
+	usage.Append(usage.Record{RouteID: 9, Time: now, Provider: "relay", Model: "m", Input: 50, Output: 50, Status: 200}) // another request's
+	saveRoute(Route{ID: 1, Time: now, Session: "conversation", ParentSession: "parent-conversation", Kind: "thread_title", Usage: []RouteUsage{{Provider: "stale", Input: 999}}, Tokens: 999, Done: true})
+	saveRoute(Route{ID: 3, Time: now, Done: true, Status: 500})
+	legacy := `{"id":2,"time":"` + now.Format(time.RFC3339Nano) + `","tokens":1000,"usage":[{"provider":"old","model":"m","in":600,"out":400}],"done":true}` + "\n"
+	f, err := os.OpenFile(filepath.Join(HistoryDir(), day+".jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if routes[1].Session != "" || len(routes[1].Usage) != 0 {
-		t.Fatalf("invented legacy accounting: %+v", routes[1])
+	f.WriteString(legacy)
+	f.Close()
+	if b, _ := os.ReadFile(filepath.Join(HistoryDir(), day+".jsonl")); bytes.Contains(b, []byte("999")) || bytes.Contains(b, []byte("stale")) {
+		t.Fatalf("the route kept numbers of its own:\n%s", b)
+	}
+	history.Prune(HistoryDir(), now.AddDate(0, 0, 1))
+	want := []RouteUsage{
+		{Provider: "relay", ProviderKeyID: "k1", Model: "m", Input: 7, Output: 1},
+		{Provider: "relay", Model: "adv", Input: 3, Output: 1},
+		{Provider: "relay", ProviderKeyID: "0123456789", Model: "m", Input: 20, Output: 5, CacheRead: 100, CacheWrite: 40, Reasoning: 2, Tier: "priority"},
+	}
+	check := func(r Route) {
+		t.Helper()
+		if r.Session != "conversation" || r.ParentSession != "parent-conversation" || !slices.EqualFunc(r.Usage, want, func(a, b RouteUsage) bool { return a == b }) || r.Tokens != 25 || r.Output != 5 || r.Reasoning != 2 {
+			t.Fatalf("route 1: tokens %d out %d reasoning %d usage %+v", r.Tokens, r.Output, r.Reasoning, r.Usage)
+		}
+	}
+	_, routes, _ := History(day)
+	if len(routes) != 3 {
+		t.Fatalf("%d routes", len(routes))
+	}
+	check(routes[0])
+	if routes[1].Tokens != 0 || len(routes[1].Usage) != 0 {
+		t.Fatalf("a route with no rows: %+v", routes[1])
+	}
+	if routes[2].Tokens != 1000 || len(routes[2].Usage) != 1 || routes[2].Usage[0].Provider != "old" {
+		t.Fatalf("a route kept with its own numbers: %+v", routes[2])
+	}
+	r, ok := HistoryRoute(1, now)
+	if !ok {
+		t.Fatal("route 1 not found")
+	}
+	check(r)
+	if got := HistoryDays([]string{day, day}); len(got) != 2 || len(got[1]) != 3 {
+		t.Fatalf("days read together: %d", len(got))
+	} else {
+		check(got[1][0])
 	}
 }
 
 // A done route is kept on disk by its day, a day that is over gzipped and
-// still read, and a day too old or past the size kept dropped.
-func TestHistoryKeepsDaysAndDropsOld(t *testing.T) {
+// still read, and a day too old or past the size kept slimmed (slimRoute),
+// kept for good and still read.
+func TestHistoryKeepsDaysAndSlimsOld(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := historyNoon(t)
 	yday := now.AddDate(0, 0, -1)
@@ -58,23 +103,30 @@ func TestHistoryKeepsDaysAndDropsOld(t *testing.T) {
 	saveRoute(Route{ID: 3, Time: now.Add(time.Second), Model: "c", Done: true})
 	dir := HistoryDir()
 	old := filepath.Join(dir, now.AddDate(0, 0, -historyDays-2).Format(daylog.Form)+".jsonl")
-	os.WriteFile(old, []byte(`{"id":9,"model":"z"}`+"\n"), 0o600)
+	os.WriteFile(old, []byte(`{"id":9,"model":"z","ttft":40,"order":[{"id":"k","provider":"p","used":0.5}],"tries":[{"id":"k","status":200,"ttft":40}]}`+"\n"), 0o600)
 
 	history.Prune(dir, now)
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
-		t.Fatal("a day older than the days kept is still there")
+		t.Fatal("a day older than the days kept is still there whole")
+	}
+	oldDay := now.AddDate(0, 0, -historyDays-2).Format(daylog.Form)
+	// the way it went, without the readings it was weighed by or its timings
+	if _, rs, _ := History(oldDay); len(rs) != 1 || rs[0].ID != 9 || rs[0].Model != "z" || rs[0].TTFT != 0 ||
+		len(rs[0].Order) != 1 || rs[0].Order[0].ID != "k" || rs[0].Order[0].Used != 0 || len(rs[0].Tries) != 1 || rs[0].Tries[0].Status != 200 || rs[0].Tries[0].TTFT != 0 {
+		t.Fatalf("the slimmed day: %+v", rs)
 	}
 	if _, err := os.Stat(filepath.Join(dir, yday.Format(daylog.Form)+".jsonl.gz")); err != nil {
 		t.Fatal("yesterday isn't gzipped:", err)
 	}
 	days, rs, _ := History(now.Format(daylog.Form))
-	if len(days) != 2 || days[0].Requests != 2 || days[1].Requests != 1 || len(rs) != 2 || rs[0].Model != "b" || rs[1].Model != "c" {
+	if len(days) != 3 || days[0].Requests != 2 || days[1].Requests != 1 || days[2].Day != oldDay || len(rs) != 2 || rs[0].Model != "b" || rs[1].Model != "c" {
 		t.Fatalf("days %+v routes %+v", days, rs)
 	}
 	if _, rs, _ := History(yday.Format(daylog.Form)); len(rs) != 1 || rs[0].Model != "a" {
 		t.Fatalf("yesterday, gzipped: %+v", rs)
 	}
-	// over the bytes kept: the oldest go, today stays
+	// over the bytes kept: the oldest are slimmed, today stays; a slim
+	// day takes none of them
 	big := strings.Repeat("x", historyBytes/3)
 	for i := 3; i <= 5; i++ {
 		os.WriteFile(filepath.Join(dir, now.AddDate(0, 0, -i).Format(daylog.Form)+".jsonl.gz"), []byte(big), 0o600)
@@ -82,9 +134,10 @@ func TestHistoryKeepsDaysAndDropsOld(t *testing.T) {
 	history.Prune(dir, now)
 	var left []string
 	for _, d := range daylog.Files(dir) {
-		left = append(left, d.Day)
+		left = append(left, filepath.Base(d.Path))
 	}
-	want := []string{now.AddDate(0, 0, -4).Format(daylog.Form), now.AddDate(0, 0, -3).Format(daylog.Form), yday.Format(daylog.Form), now.Format(daylog.Form)}
+	want := []string{oldDay + ".slim.jsonl.gz", now.AddDate(0, 0, -5).Format(daylog.Form) + ".slim.jsonl.gz", now.AddDate(0, 0, -4).Format(daylog.Form) + ".jsonl.gz",
+		now.AddDate(0, 0, -3).Format(daylog.Form) + ".jsonl.gz", yday.Format(daylog.Form) + ".jsonl.gz", now.Format(daylog.Form) + ".jsonl"}
 	if strings.Join(left, ",") != strings.Join(want, ",") {
 		t.Fatalf("kept %v, want %v", left, want)
 	}
@@ -318,11 +371,11 @@ func TestHistoryLeavesADayItCantRead(t *testing.T) {
 	}
 }
 
-// A day dropped for the size kept is dropped whole: a late route's file left
-// beside its day's .gz goes with the .gz. The .gz can't be read at the prune,
-// which leaves the file beside it, and reads again before the day is listed:
-// the day isn't left listed without its late route.
-func TestHistoryDropsADayWhole(t *testing.T) {
+// A day slimmed for the size kept is slimmed whole: a late route's file
+// left beside its day's .gz goes into the slim file with the .gz. The .gz
+// can't be read at the prune: what it held is lost, as it was when the day
+// was dropped, and the late route is kept.
+func TestHistorySlimsADayWhole(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	now := historyNoon(t)
 	y, m, d := now.AddDate(0, 0, -2).Date()
@@ -366,8 +419,8 @@ func TestHistoryDropsADayWhole(t *testing.T) {
 	for _, r := range rs {
 		got = append(got, r.ID)
 	}
-	if want := []string{filepath.Base(newer)}; !slices.Equal(left, want) || len(got) > 0 {
-		t.Errorf("kept %v, days %+v, routes %v; want %v alone: the day dropped whole", left, days, got, want)
+	if want := []string{day + ".slim.jsonl.gz", filepath.Base(newer)}; !slices.Equal(left, want) || !slices.Equal(got, []int64{2}) {
+		t.Errorf("kept %v, days %+v, routes %v; want %v, the day slimmed whole with its late route", left, days, got, want)
 	}
 }
 
@@ -624,5 +677,58 @@ func TestHistoryParsesOnlyAGzDaysLatest(t *testing.T) {
 	}
 	if n := historyParsed.Load(); n > historyMax+historySlack {
 		t.Fatalf("parsed %d routes for a day's latest %d", n, historyMax)
+	}
+}
+
+// A route kept when its tokens counted the cache too reads as one kept
+// now, in and out; one already kept so, or whose cache isn't told apart,
+// reads as kept.
+func TestHistoryTokensCacheAside(t *testing.T) {
+	use := []RouteUsage{{Input: 9, Output: 40, CacheRead: 3500, CacheWrite: 10}}
+	for _, c := range []struct {
+		kept, want int
+		usage      []RouteUsage
+	}{
+		{9 + 40 + 3500 + 10, 49, use}, // kept before
+		{49, 49, use},                 // kept now
+		{120, 120, nil},               // no usage to tell the cache by
+	} {
+		r := Route{Tokens: c.kept, Usage: c.usage}
+		r.tokensAgain()
+		if r.Tokens != c.want {
+			t.Fatalf("kept %d: reads %d, want %d", c.kept, r.Tokens, c.want)
+		}
+	}
+}
+
+// A magpie from before the requests folder kept its usage log and routing
+// history in the config folder itself: the server moves both in as it
+// starts, and a request's route reads its tokens from the log moved with
+// it. Moved once: a second start finds them in place.
+func TestRequestRecordsMoveIntoTheirFolder(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	now := historyNoon(t)
+	day := now.Format(daylog.Form)
+	conf := filepath.Dir(provider.Path())
+	os.MkdirAll(filepath.Join(conf, "routing"), 0o755)
+	line, _ := json.Marshal(usage.Record{RouteID: 4, Time: now, Provider: "p", Model: "m", Input: 3, Output: 2, Status: 200})
+	os.WriteFile(filepath.Join(conf, "usage.jsonl"), append(line, '\n'), 0o600)
+	os.WriteFile(filepath.Join(conf, "routing", day+".jsonl"), []byte(`{"id":4,"time":"`+now.Format(time.RFC3339Nano)+`","model":"m","done":true}`+"\n"), 0o600)
+	for range 2 {
+		if err := usage.MoveLog(); err != nil {
+			t.Fatal(err)
+		}
+		if err := MoveHistory(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(conf, "usage.jsonl")); !os.IsNotExist(err) {
+		t.Fatalf("the old log is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(conf, "routing")); !os.IsNotExist(err) {
+		t.Fatalf("the old history is still there: %v", err)
+	}
+	if _, rs, _ := History(day); len(rs) != 1 || rs[0].ID != 4 || rs[0].Tokens != 5 || len(rs[0].Usage) != 1 {
+		t.Fatalf("moved: %+v", rs)
 	}
 }

@@ -66,7 +66,8 @@ func askedWhole(to provider.Protocol, path string, body []byte) (string, []byte,
 
 // streamedWhole is res, a whole reply in to's shape to a request asked
 // streamed, as to's stream. A refusal, a reply that streams anyway and a
-// body that is no such reply go on as they came.
+// body that is no such reply go on as they came. A body it read is a
+// readWhole, whose events came at once and so tell no first token.
 func streamedWhole(to provider.Protocol, res *http.Response) *http.Response {
 	if res == nil || res.StatusCode < 200 || res.StatusCode > 299 || res.Body == nil {
 		return res
@@ -78,7 +79,7 @@ func streamedWhole(to provider.Protocol, res *http.Response) *http.Response {
 	res.Body.Close()
 	if err != nil {
 		// what was read, and the failure, as the reader would have met it
-		res.Body = io.NopCloser(io.MultiReader(bytes.NewReader(b), errReader{err}))
+		res.Body = readWhole{io.NopCloser(io.MultiReader(bytes.NewReader(b), errReader{err}))}
 		return res
 	}
 	t := bytes.TrimLeft(b, " \t\r\n")
@@ -91,18 +92,28 @@ func streamedWhole(to provider.Protocol, res *http.Response) *http.Response {
 		}
 	}
 	if events == nil {
-		res.Body = io.NopCloser(bytes.NewReader(b))
+		res.Body = readWhole{io.NopCloser(bytes.NewReader(b))}
 		return res
 	}
 	var out bytes.Buffer
 	for _, e := range events {
 		out.Write(sseio.Bytes(e.name, e.data))
 	}
-	res.Body = io.NopCloser(&out)
+	res.Body = readWhole{io.NopCloser(&out)}
 	res.Header.Set("Content-Type", "text/event-stream")
 	res.Header.Del("Content-Length")
 	res.ContentLength = -1
 	return res
+}
+
+// readWhole is a reply's body magpie read to its end before handing it
+// on (streamedWhole): whatever events it holds came at once.
+type readWhole struct{ io.ReadCloser }
+
+// cameWhole says res's body came whole, so its events time nothing.
+func cameWhole(res *http.Response) bool {
+	_, ok := res.Body.(readWhole)
+	return ok
 }
 
 // geminiWholeEvents streams a GenerateContentResponse: a Gemini stream's

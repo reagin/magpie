@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 import { edgeMask, useThumb } from "./use-thumb";
 
-export type SegmentItem<T extends string> = { value: T; label: string; icon?: ReactNode; title?: string };
+// note: a faint count after the label, as a day's requests (data-note, for
+// a narrow place to leave out)
+export type SegmentItem<T extends string> = { value: T; label: string; icon?: ReactNode; title?: string; note?: string };
 
 // Segmented picks one of a few values: magpie's grey segments, the
 // current one a white thumb that slides to it (DESIGN.md). small is the
@@ -33,6 +35,7 @@ export function Segmented<T extends string>({ items, value, onChange, label, siz
         >
           {it.icon}
           {it.label}
+          {it.note && <span data-note className="text-text-faint tabular-nums">{it.note}</span>}
         </button>
       ))}
     </div>

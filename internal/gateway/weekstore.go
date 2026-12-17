@@ -149,3 +149,22 @@ func (w *weekStore[S]) forget() {
 	w.by, w.dir, w.mine = nil, "", false
 	w.mu.Unlock()
 }
+
+// clear drops every group's turns, kept and on disk: what this process
+// keeps is ahead of the file (mine), and a change written meanwhile is
+// older than the clear (wrote), so nothing read before it comes back.
+func (w *weekStore[S]) clear() error {
+	w.mu.Lock()
+	dir := HistoryDir()
+	w.dir, w.by, w.read, w.mine = dir, map[string][]S{}, time.Time{}, true
+	w.seq++
+	seq := w.seq
+	w.mu.Unlock()
+	w.write.Lock()
+	defer w.write.Unlock()
+	w.wrote = max(w.wrote, seq)
+	if err := os.Remove(filepath.Join(dir, w.file)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}

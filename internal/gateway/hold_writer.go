@@ -233,6 +233,34 @@ func newHoldWriter(w http.ResponseWriter, hold bool) *holdWriter {
 
 func (h *holdWriter) Header() http.Header { return h.header }
 
+// timedFrom is rd, the vendor's stream of a reply the agent is written
+// whole (translate), with the try's first tokens read off it as it
+// comes: the whole reply written at its end tells none.
+func (h *holdWriter) timedFrom(rd io.Reader) io.Reader {
+	h.mu.Lock()
+	h.first.vendor = true
+	h.mu.Unlock()
+	return seenReader{rd, func(b []byte) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.first.see(b)
+	}}
+}
+
+// seenReader is r, each read shown to see as it comes.
+type seenReader struct {
+	r   io.Reader
+	see func([]byte)
+}
+
+func (s seenReader) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if n > 0 {
+		s.see(p[:n])
+	}
+	return n, err
+}
+
 // note sets a header magpie says of the try, which keepAlive may send
 // from watch's goroutine before the try has its status.
 func (h *holdWriter) note(k, v string) {
@@ -334,7 +362,9 @@ func (h *holdWriter) Write(b []byte) (int, error) {
 		}
 	}
 	h.see(b)
-	h.first.see(b)
+	if !h.first.vendor {
+		h.first.see(b)
+	}
 	h.heard = time.Now()
 	if h.wholeUnsure {
 		head := append(h.held.Bytes()[:h.held.Len():h.held.Len()], b...)

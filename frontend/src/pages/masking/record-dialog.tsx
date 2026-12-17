@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { FileX2, Waypoints } from "lucide-react";
+import { FileSearch, FileX2 } from "lucide-react";
 import { ApiError } from "@/api/client";
 import { getMaskedSent, type Count, type MaskRecord } from "@/api/masking.api";
 import { Tag } from "@/components/list";
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "cn";
 import { useSettings } from "@/hooks/use-settings";
 import { formatInt, formatSessionId } from "@/utils/format";
-import { routeHref } from "@/utils/links";
+import { requestHref } from "@/utils/links";
 import { kindName } from "@/utils/mask-kinds";
 import { byName, shapeOf, toneOf } from "./kinds";
 import { ValueMenu } from "./value-menu";
@@ -56,7 +56,7 @@ export function RecordDialog({ record: r, kinds, onOpenChange, onAllow }: { reco
           <span className="flex-1" />
           {r?.route ? (
             <Button variant="ghost" size="sm" asChild>
-              <Link to={routeHref(r.route, r.t)}><Waypoints /><span className="max-sm:hidden">查看路由</span></Link>
+              <Link to={requestHref(r.route, r.t)}><FileSearch /><span className="max-sm:hidden">请求详情</span></Link>
             </Button>
           ) : null}
         </div>

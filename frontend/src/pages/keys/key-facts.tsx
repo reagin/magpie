@@ -106,28 +106,19 @@ export function KeyEnd({ k }: { k: GatewayKey }) {
   );
 }
 
-// KeysSummary is the keys at a glance: how many are on, what they were
-// used for today and cost this month, the tokens since they were made,
-// and those near a limit or their end.
+// KeysSummary is the keys at a glance: how many are on, and those near a
+// limit or their end. What they were used for is each key's row and the
+// Usage page's ranking by gateway key, not added up again here.
 export function KeysSummary({ keys }: { keys: GatewayKey[] }) {
-  const money = useMoney();
   const on = keys.filter((k) => !k.off && !expired(k)).length;
-  const sum = (f: (k: GatewayKey) => number) => keys.reduce((a, k) => a + f(k), 0);
-  const today = sum((k) => k.spend?.today.calls ?? 0);
-  const month = sum((k) => k.spend?.month.cost ?? 0);
-  const total = sum((k) => k.spend?.total.tokens ?? 0);
   const limited = keys.filter((k) => k.used && (k.used.costLimit || k.used.tokenLimit));
   const tight = limited.filter((k) => shareOf(k.used!) >= 0.7);
   // the ended first, then those ending soonest
   const ending = [...keys.filter(expired), ...keys.filter(expiring).sort((a, b) => Date.parse(a.expires!) - Date.parse(b.expires!))];
-  const top = [...keys].sort((a, b) => (b.spend?.month.cost ?? 0) - (a.spend?.month.cost ?? 0))[0];
   return (
-    <div className="@container overflow-hidden rounded-card border bg-card">
-      <div className="grid grid-cols-2 gap-px bg-hairline *:bg-card @xl:grid-cols-3 @5xl:grid-cols-6">
+    <div className="overflow-hidden rounded-card border bg-card">
+      <div className="grid grid-cols-3 gap-px bg-hairline *:bg-card">
         <Readout value={`${formatInt(on)} / ${formatInt(keys.length)}`} label="可用密钥" sub={keys.length - on ? `${formatInt(keys.length - on)} 个已关闭或过期` : "全部可用"} />
-        <Readout value={formatInt(today)} label="今天调用" sub="经网关密钥的调用" />
-        <Readout value={money(month)} label="本月费用" sub={top?.spend?.month.cost ? `最多：${top.name || "未命名"}` : "本月还没有花费"} />
-        <Readout value={formatTokens(total)} label="累计 TOKEN" sub="创建以来" />
         <Readout value={formatInt(limited.length)} label="设了限额" tone={tight.length ? "warn" : undefined} sub={tight.length ? `${formatInt(tight.length)} 个用了七成以上` : limited.length ? "都还有余量" : "都不限额"} />
         <Readout value={formatInt(ending.length)} label="到期提醒" tone={ending.some(expired) ? "bad" : ending.length ? "warn" : undefined} sub={ending.length ? `${ending[0].name || "未命名"}${expired(ending[0]) ? " 已过期" : " 一周内到期"}` : "一周内没有到期的"} />
       </div>

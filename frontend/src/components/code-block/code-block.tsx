@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { CopyButton } from "@/components/copy-button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { highlight, type CodeLang, type Tone } from "./highlight";
+import { highlight, type CodeLang, type Piece, type Tone } from "./highlight";
 
 const tones: Record<Tone, string> = {
   keyword: "text-code-keyword",
@@ -10,6 +10,11 @@ const tones: Record<Tone, string> = {
   name: "text-code-name",
   comment: "text-muted-foreground",
 };
+
+// Tinted is code's pieces, each in its tone's colour
+export function Tinted({ pieces }: { pieces: Piece[] }) {
+  return pieces.map((p, i) => (p.tone ? <span key={i} className={tones[p.tone]}>{p.text}</span> : p.text));
+}
 
 // the most a block is tall; a longer example scrolls inside it
 const most = 320;
@@ -37,7 +42,7 @@ export function CodeBlock({ code, copyText, lang, copyLabel, muted, className }:
     <div className={cn("relative", className)}>
       <ScrollArea className="rounded-md bg-surface-2 transition-[height] duration-240 ease-(--ease-out)" style={{ height }}>
         <pre ref={pre} className={cn("px-3 py-2.5 pr-10 font-mono text-xs leading-[1.6] whitespace-pre-wrap select-text [overflow-wrap:anywhere]", muted && "text-muted-foreground")}>
-          <code>{pieces.map((p, i) => (p.tone ? <span key={i} className={tones[p.tone]}>{p.text}</span> : p.text))}</code>
+          <code><Tinted pieces={pieces} /></code>
         </pre>
       </ScrollArea>
       {/* the button's corner covers to the box's edge, so a line scrolled

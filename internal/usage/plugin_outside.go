@@ -79,7 +79,7 @@ var outsideIO = struct {
 // outsideMu holds one reading at a time.
 var outsideMu sync.Mutex
 
-func outsidePath() string { return filepath.Join(filepath.Dir(Path()), "plugin-calls.json") }
+func outsidePath() string { return filepath.Join(filepath.Dir(provider.Path()), "plugin-calls.json") }
 
 // outsideMarks are when each provider's account (provider + "\x00" + the
 // plugin's account key) was last read up to.
@@ -280,7 +280,7 @@ func settleOutside(key, pluginID string, calls []plugin.OutsideCall, now time.Ti
 // servedPath keeps the rids of the calls a plugin listed as its own, which
 // this computer's gateway served (plugins#1835), each with its time: the
 // days shared with the other computers say them (SharedDay.Served).
-func servedPath() string { return filepath.Join(filepath.Dir(Path()), "plugin-served.json") }
+func servedPath() string { return filepath.Join(filepath.Dir(provider.Path()), "plugin-served.json") }
 
 // servedMu holds plugin-served.json still while it is written.
 var servedMu sync.Mutex

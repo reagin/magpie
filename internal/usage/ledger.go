@@ -109,6 +109,14 @@ type Filter struct {
 	// card still counts each request once, by how it ended.
 	Failed  bool
 	Retried bool
+	// Session keeps the calls of one conversation: those that named it
+	// (Record.Session, or NativeSession where X-Magpie-Session overrode it),
+	// and Routes, the gateway requests of it that named none, which the
+	// gateway found by how they open (the Context page's sessions): their
+	// route ids, ascending and joined by commas, as the caller read them
+	// from the routing history. A string, so a Filter stays a key.
+	Session string
+	Routes  string
 	Query   string
 	// Computer narrows to the calls of one computer (#542): ThisComputer,
 	// OtherComputers, or another's id; "" is every computer's
@@ -206,6 +214,9 @@ func (f Filter) keepsRecord(r *Record, codexIdentity bool, subagent, parentAgent
 		return false
 	}
 	if f.RouteID != 0 && r.RouteID != f.RouteID {
+		return false
+	}
+	if f.Session != "" && r.Session != f.Session && r.NativeSession != f.Session && !routesOf(f.Routes)[r.RouteID] {
 		return false
 	}
 	if f.Model != "" && r.Model != f.Model && !sameGroupModel(r.Model, f.Model) {
@@ -1037,7 +1048,7 @@ func (t *Totals) addRow(r Row) {
 	switch {
 	case r.Priced:
 		t.Cost += r.Cost
-	case r.billable():
+	case r.Billable():
 		t.Unpriced++
 	}
 }
@@ -1298,8 +1309,8 @@ func Breakdown(rows []Row, by string) []Share {
 	}
 	slices.SortFunc(out, func(a, b *Share) int {
 		switch {
-		case a.AllTokens() != b.AllTokens():
-			return b.AllTokens() - a.AllTokens()
+		case a.Tokens() != b.Tokens():
+			return b.Tokens() - a.Tokens()
 		case a.Calls != b.Calls:
 			return b.Calls - a.Calls
 		}
@@ -1315,7 +1326,7 @@ func Breakdown(rows []Row, by string) []Share {
 // Part is what one provider, agent or model had of a point of the timeline.
 type Part struct {
 	Calls  int     `json:"calls"`
-	Tokens int     `json:"tokens"`
+	Tokens int     `json:"tokens"` // in and out, cache aside, as Totals.Tokens
 	Cost   float64 `json:"cost"`
 	// how fast its replies came, as Totals has it: a chart of speed says
 	// each one's at each point (#860)
@@ -1340,7 +1351,7 @@ func (p *Part) add(r Row) {
 	if !r.HandedOn {
 		p.Calls++
 	}
-	p.Tokens += r.Input + r.Output + r.CacheRead + r.CacheWrite
+	p.Tokens += r.Input + r.Output
 	if r.Priced {
 		p.Cost += r.Cost
 	}
@@ -1361,7 +1372,7 @@ func (p *Part) add(r Row) {
 // add counts, read from them.
 func (p *Part) plus(d *Totals) {
 	p.Calls += d.Calls
-	p.Tokens += d.AllTokens()
+	p.Tokens += d.Tokens()
 	p.Cost += d.Cost
 	p.Timed += d.Timed
 	p.TTFT += d.TTFT

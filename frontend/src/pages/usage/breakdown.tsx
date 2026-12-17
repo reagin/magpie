@@ -16,10 +16,11 @@ import { requestsHref, type RequestsLink } from "@/utils/links";
 type Metric = "tokens" | "calls" | "cost";
 const metrics: { value: Metric; label: string }[] = [
   { value: "tokens", label: "Token" },
-  { value: "calls", label: "调用" },
+  { value: "calls", label: "请求" },
   { value: "cost", label: "费用" },
 ];
-const amount = (s: Slice, m: Metric) => (m === "tokens" ? s.input + s.output + s.cache_read + s.cache_write : m === "calls" ? s.calls : s.cost);
+// tokens in and out, the cache aside, as every page counts them
+const amount = (s: Slice, m: Metric) => (m === "tokens" ? s.input + s.output : m === "calls" ? s.calls : s.cost);
 
 type Dim = "agents" | "providers" | "providerKeys" | "callerKeys" | "accounts" | "sessions";
 const dims: { value: Dim; label: string }[] = [
@@ -64,7 +65,7 @@ const when = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric"
 function labelOf(s: Slice, dim: Dim | "models", u: UsageState): { name: string; sub: string; icon?: string; mono?: boolean } {
   const provider = u.providers.find((p) => p.id === s.provider);
   const ttft = s.timed && s.ttft_ms ? `首字 ${(s.ttft_ms / s.timed / 1000).toFixed(1)} 秒` : "";
-  const calls = [`${formatInt(s.calls)} 次调用`, s.errors ? `${formatInt(s.errors)} 次失败` : "", ttft];
+  const calls = [`${formatInt(s.calls)} 个请求`, s.errors ? `${formatInt(s.errors)} 个失败` : "", ttft];
   if (dim === "providerKeys") return { name: s.providerKeyName || `${provider?.name ?? s.provider} · ${s.providerKeyId}`, sub: [provider?.name ?? s.provider, ...calls].filter(Boolean).join(" · "), icon: provider?.icon };
   if (dim === "sessions") {
     const agent = u.agents.find((a) => a.id === s.agent);

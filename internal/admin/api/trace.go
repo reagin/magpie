@@ -50,6 +50,13 @@ var titleHistory struct {
 	days map[string][]gateway.Route
 }
 
+// forgetTitleHistory drops the evidence kept, once the history is cleared.
+func forgetTitleHistory() {
+	titleHistory.Lock()
+	titleHistory.days = nil
+	titleHistory.Unlock()
+}
+
 func rememberTitleHistory(day string, rows []gateway.Route) {
 	if day == "" {
 		return

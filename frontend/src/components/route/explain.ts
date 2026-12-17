@@ -36,8 +36,9 @@ export const failWord = (fail?: string, rest?: Try["rest"]) =>
 
 export const tryOk = (t: Try) => (t.status ?? 0) < 400 && !t.fail;
 
-// the agent that asked, by the name people know it by
-export const agentOf = (r: TraceRoute) => r.callerKeyName || r.clientName || (r.agent && r.agent !== "other" ? r.agentName || r.agent : "你的 Agent");
+// the agent that asked, by the name people know it by: the client, never
+// the gateway key it came with, which is said beside it (keyOf)
+export const agentOf = (r: TraceRoute) => r.clientName || (r.agent && r.agent !== "other" ? r.agentName || r.agent : "你的 Agent");
 
 // ownOf is the account or key one the gateway weighed is, by its name,
 // "" for a provider asked as a whole

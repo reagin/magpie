@@ -323,8 +323,32 @@ func (r Record) priceID() string {
 	return r.Provider
 }
 
-// Path is the log file: ~/.config/magpie/usage.jsonl (XDG-aware).
-func Path() string { return filepath.Join(filepath.Dir(provider.Path()), "usage.jsonl") }
+// RequestsDir is the folder of what magpie records of the requests it
+// serves: ~/.config/magpie/requests (XDG-aware), the usage log in it and
+// the gateway's routing history beside it (gateway.HistoryDir), so the
+// two records of one request sit together and go together.
+func RequestsDir() string { return filepath.Join(filepath.Dir(provider.Path()), "requests") }
+
+// Path is the log file: ~/.config/magpie/requests/usage.jsonl.
+func Path() string { return filepath.Join(RequestsDir(), "usage.jsonl") }
+
+// MoveLog moves the log of a magpie from before the requests folder, kept
+// at ~/.config/magpie/usage.jsonl, into it, once, as the server starts and
+// before anything reads it. A log already in the folder stays: the old one
+// is then left where it is.
+func MoveLog() error {
+	old := filepath.Join(filepath.Dir(provider.Path()), "usage.jsonl")
+	if _, err := os.Stat(old); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(Path()); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(RequestsDir(), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(old, Path())
+}
 
 var mu sync.Mutex
 
@@ -343,6 +367,7 @@ func Append(r Record) {
 	}
 	defer codexUsedNew(r)
 	defer spentNew(r)
+	defer answeredNew(r)
 	b, err := json.Marshal(r)
 	if err != nil {
 		return
@@ -638,9 +663,10 @@ func (r Record) failedMedia() bool {
 	return isMediaOperation(r.Operation) && (r.IsRejected() || !r.Answered())
 }
 
-// billable recognizes older successful media rows by their operation. They
-// carry no quantities for reconstructing a historical unit price.
-func (r Record) billable() bool {
+// Billable is whether the ledger counts r's tokens or charge: recognizing
+// older successful media rows by their operation, which carry no
+// quantities for reconstructing a historical unit price.
+func (r Record) Billable() bool {
 	return !r.failedMedia() && (r.OwnCost != nil || r.Input+r.Output > 0 || isMediaOperation(r.Operation) && r.Status >= 200 && r.Status < 300)
 }
 
@@ -1077,7 +1103,7 @@ func (t *Totals) addFrom(row Row, price *catalog.Price) {
 	}
 	if cost, ok := r.pricedCost(price); ok {
 		t.Cost += cost
-	} else if r.billable() {
+	} else if r.Billable() {
 		t.Unpriced++
 	}
 }

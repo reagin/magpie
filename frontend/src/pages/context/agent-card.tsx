@@ -31,16 +31,16 @@ const fill = { ok: "bg-success", warn: "bg-warning", bad: "bg-destructive" } as 
 // Ring is an agent's score of 100 as an arc, its number inside; with too
 // few requests to grade, an empty ring and the missing mark
 function Ring({ score }: { score: number | null }) {
-  const r = 17;
+  const r = 14;
   const c = 2 * Math.PI * r;
   const g = score === null ? null : grade(score);
   return (
-    <span className="relative grid size-11 shrink-0 place-items-center">
-      <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden>
-        <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" className="stroke-foreground/[.08]" />
-        {g && score !== null && <circle cx="22" cy="22" r={r} fill="none" strokeWidth="4" strokeLinecap="round" className={stroke[g.tone]} strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0, Math.min(100, score)) / 100)} />}
+    <span className="relative grid size-9 shrink-0 place-items-center">
+      <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="18" cy="18" r={r} fill="none" strokeWidth="3.5" className="stroke-foreground/[.08]" />
+        {g && score !== null && <circle cx="18" cy="18" r={r} fill="none" strokeWidth="3.5" strokeLinecap="round" className={stroke[g.tone]} strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0, Math.min(100, score)) / 100)} />}
       </svg>
-      <b className={cn("text-sm font-semibold tabular-nums", !g && "text-text-faint")}>{score ?? "—"}</b>
+      <b className={cn("text-xs font-semibold tabular-nums", !g && "text-text-faint")}>{score ?? "—"}</b>
     </span>
   );
 }
@@ -55,8 +55,9 @@ export function ShareBar({ shares, className }: { shares: Record<string, number>
 }
 
 // AgentCard is how an agent uses its context windows over the range: its
-// score and what makes it, the tags its prompts earn, its readings and
-// what its prompts hold, and the models it used.
+// score and what makes it, its readings, what its prompts hold, and the
+// tags its prompts earn beside the models it used. It is a column of the
+// page's grid wide (20rem and up), so its parts sit two or three across.
 export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: Period }) {
   const few = a.requests < fewest;
   const g = grade(a.score);
@@ -74,12 +75,19 @@ export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: P
     ["窗口大小", a.window ? formatTokens(a.window) : "—", "它所用模型中最大的上下文窗口"],
   ];
   return (
-    <div className="flex min-w-0 flex-col gap-3.5 rounded-card border bg-card p-3.5">
-      <div className="flex items-center gap-3">
+    <div className="flex min-w-0 flex-col gap-3 rounded-card border bg-card p-3">
+      <div className="flex items-center gap-2.5">
         <ProviderIcon name={who.icon ?? "generic"} className="size-[18px] shrink-0" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{who.name}</div>
-          <div className="truncate text-sub text-muted-foreground" title={a.clients?.length ? `请求的 User-Agent 只写了 HTTP 库或 SDK、没有写是哪个 agent：${a.clients.join("、")}` : undefined}>{sub}</div>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-sm font-semibold">{who.name}</span>
+            {few ? (
+              <span className="shrink-0 text-2xs text-text-faint" title={`请求不到 ${fewest} 个，分数还说明不了什么`}>样本不足</span>
+            ) : (
+              <span className={cn("shrink-0 text-2xs font-medium", tone[g.tone])}>{g.word}</span>
+            )}
+          </div>
+          <div className="truncate text-2xs text-muted-foreground" title={a.clients?.length ? `请求的 User-Agent 只写了 HTTP 库或 SDK、没有写是哪个 agent：${a.clients.join("、")}` : undefined}>{sub}</div>
         </div>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -89,62 +97,45 @@ export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: P
           </TooltipTrigger>
           <TooltipContent>查看它的请求</TooltipContent>
         </Tooltip>
-        {few ? (
-          <span className="text-xs text-text-faint" title={`请求不到 ${fewest} 个，分数还说明不了什么`}>样本不足</span>
-        ) : (
-          <span className={cn("text-xs font-medium", tone[g.tone])}>{g.word}</span>
-        )}
         <Ring score={few ? null : a.score} />
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2">
         {a.scores.map((s) => {
           const r = s.most ? s.points / s.most : 0;
           const t = r >= 0.8 ? "ok" : r >= 0.5 ? "warn" : "bad";
           return (
             <Hint key={s.key} note={scoreNote[s.key] ?? s.key}>
-              <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_3rem] items-center gap-2.5 text-xs">
-                <span className="text-text-secondary">{scoreName[s.key] ?? s.key}</span>
-                <span className="h-1.5 overflow-hidden rounded-full bg-foreground/[.07]">
+              <div className="flex min-w-0 cursor-default flex-col gap-1 text-xs">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-text-secondary">{scoreName[s.key] ?? s.key}</span>
+                  <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{Math.round(s.points)}/{s.most}</span>
+                </span>
+                <span className="h-1 overflow-hidden rounded-full bg-foreground/[.07]">
                   <i className={cn("block h-full rounded-full", fill[t])} style={{ width: `${(r * 100).toFixed(1)}%` }} />
                 </span>
-                <span className="text-right text-muted-foreground tabular-nums">{Math.round(s.points)}/{s.most}</span>
               </div>
             </Hint>
           );
         })}
       </div>
 
-      {a.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {a.tags.map((t) => {
-            const { name, note } = tagOf(t);
-            return (
-              <Hint key={t.key} note={note}>
-                <span className="inline-flex h-[22px] cursor-default items-center gap-1.5 rounded-full px-2 text-2xs text-text-secondary ring-1 ring-border ring-inset">
-                  <i className={cn("size-1.5 rounded-full", t.tone === "good" ? "bg-success" : t.tone === "warn" ? "bg-warning" : "bg-text-faint")} aria-hidden />
-                  {name}
-                </span>
-              </Hint>
-            );
-          })}
-        </div>
-      )}
-
-      <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg bg-hairline *:bg-surface-2">
+      <div className="grid grid-cols-3 gap-x-3 gap-y-2 border-t border-hairline pt-2.5">
         {facts.map(([label, value, note]) => (
           <Hint key={label} note={note}>
-            <div className="flex min-w-0 cursor-default flex-col gap-0.5 px-2.5 py-2">
+            <div className="flex min-w-0 cursor-default flex-col">
               <span className="truncate text-2xs text-muted-foreground">{label}</span>
-              <b className="text-sm font-semibold tabular-nums">{value}</b>
+              <b className="truncate text-sm font-semibold tabular-nums">{value}</b>
             </div>
           </Hint>
         ))}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-2xs text-muted-foreground">提示词构成</span>
-        <ShareBar shares={a.shares} />
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 text-2xs text-muted-foreground">提示词构成</span>
+          <ShareBar shares={a.shares} className="h-1.5 flex-1" />
+        </div>
         <div className="flex flex-wrap gap-x-3 gap-y-1">
           {parts.map((k) =>
             (a.shares[k] ?? 0) >= 0.01 ? (
@@ -157,8 +148,19 @@ export function AgentCard({ a, who, period }: { a: CtxAgent; who: Who; period: P
         </div>
       </div>
 
-      {a.models.length > 0 && (
-        <div className="flex min-w-0 flex-wrap gap-1.5">
+      {(a.tags.length > 0 || a.models.length > 0) && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {a.tags.map((t) => {
+            const { name, note } = tagOf(t);
+            return (
+              <Hint key={t.key} note={note}>
+                <span className="inline-flex h-5 cursor-default items-center gap-1.5 rounded-full px-2 text-2xs text-text-secondary ring-1 ring-border ring-inset">
+                  <i className={cn("size-1.5 rounded-full", t.tone === "good" ? "bg-success" : t.tone === "warn" ? "bg-warning" : "bg-text-faint")} aria-hidden />
+                  {name}
+                </span>
+              </Hint>
+            );
+          })}
           {a.models.map((m) => (
             <code key={m} className="max-w-full truncate rounded-xs bg-surface-2 px-1.5 py-px font-mono text-2xs text-text-secondary" title={m}>{m.split("/").pop()}</code>
           ))}

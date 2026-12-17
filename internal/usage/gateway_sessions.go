@@ -547,7 +547,7 @@ func countGateway(blocks []*rowChunk, since time.Time, nativeKeys map[string]boo
 		}
 		p := priceOf(r)
 		cost, priced := r.pricedCost(p)
-		priced = priced || !r.billable()
+		priced = priced || !r.Billable()
 		tokens := sessions.Tokens{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, CacheWrite1h: r.CacheWrite1h}
 		model := r.Model // priced above by the id it was made under
 		if alias != nil {
@@ -602,7 +602,7 @@ func (m *GatewayModel) addRecord(r Record, p *catalog.Price) {
 	m.CacheWrite1h += r.CacheWrite1h
 	if cost, ok := r.pricedCost(p); ok {
 		m.Cost += cost
-	} else if r.billable() {
+	} else if r.Billable() {
 		m.Priced = false
 	}
 }

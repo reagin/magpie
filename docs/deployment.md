@@ -48,7 +48,8 @@ docker compose exec magpie bash
 
 | 位置 | 内容 |
 | --- | --- |
-| `~/.config/magpie/` | 设置、供应商、路由组、网关密钥、用量记录 |
+| `~/.config/magpie/` | 设置、供应商、路由组、网关密钥 |
+| `~/.config/magpie/requests/` | 网关记下的请求：`usage.jsonl` 是每次尝试的用量与费用，`routes/` 是每个请求的路由过程，一天一个文件；30 天以上的天只留路由经过，不删除。用量页的「清除全部用量」清空这里 |
 | `~/.config/magpie/accounts/` | 订阅的登录信息，每家一个目录、每个账号一个文件夹，`current/` 是正在用的账号 |
 | `~/.config/magpie/runtimes/` | magpie 自己下载的 Claude Code 与 Cursor CLI，见下文 |
 | `~/.cache/` | 模型目录等可重新下载的缓存 |

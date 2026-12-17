@@ -134,6 +134,9 @@ func TestLegacyCallerWithReadOnlyConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Existing logs remain appendable even if no new store can be created.
+	if err := os.MkdirAll(usage.RequestsDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(usage.Path(), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

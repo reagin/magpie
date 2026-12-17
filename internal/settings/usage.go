@@ -171,3 +171,19 @@ func ClientAgentsNow() map[string]string {
 	}
 	return m
 }
+
+// ForgetUsageClears drops every clear of the usage pages' figures, once
+// the calls they hid are gone (the Usage page's Clear all removes them):
+// a mark left would hide nothing but the calls still going as it was made.
+func ForgetUsageClears() error {
+	defer lockFile()()
+	s, err := loadChecked()
+	if err != nil {
+		return err
+	}
+	if len(s.UsageCleared) == 0 {
+		return nil
+	}
+	s.UsageCleared = nil
+	return save(s, false)
+}

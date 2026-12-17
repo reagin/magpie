@@ -232,6 +232,80 @@ func TestUsageLeavesTTFTOfAWholeReply(t *testing.T) {
 	}
 }
 
+// A reply the agent asked whole, which its vendor streamed, is timed off
+// the vendor's stream: what the agent is written is no stream, but the
+// vendor's first content came when it came. One the vendor gave whole is
+// still untimed: the events made from it came at once.
+func TestUsageTimesAWholeReplyOffTheVendorsStream(t *testing.T) {
+	gap := pacedGap.Milliseconds()
+	save := func(t *testing.T, proto provider.Protocol, url string) {
+		t.Helper()
+		p := provider.Provider{ID: "fake", Name: "Fake", Key: "k", Models: []string{"m1"}}
+		switch proto {
+		case provider.Chat:
+			p.Chat = url + "/v1"
+		case provider.Anthropic:
+			p.Anthropic = url
+		}
+		if err := provider.Save(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		proto  provider.Protocol
+		events []string
+		path   string
+		body   string
+	}{
+		{"chat from anthropic", provider.Anthropic, pacedAnthropic, "/v1/chat/completions", `{"model":"fake/m1","messages":[{"role":"user","content":"hi"}]}`},
+		{"responses from chat", provider.Chat, pacedChat, "/v1/responses", `{"model":"fake/m1","input":"hi"}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			fresh(t)
+			up := httptest.NewServer(&paced{events: c.events, gap: pacedGap})
+			t.Cleanup(up.Close)
+			save(t, c.proto, up.URL)
+			s := serverOf(t)
+			rec := httptest.NewRecorder()
+			s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", c.path, strings.NewReader(c.body)))
+			if b := rec.Body.String(); rec.Code != 200 || !strings.HasPrefix(strings.TrimSpace(b), "{") || !strings.Contains(b, "hi") {
+				t.Fatalf("want a whole reply: %d %s", rec.Code, b)
+			}
+			u := lastUsage(t)
+			if u.TTFT < gap || u.FirstText < 2*gap || u.FirstText-u.TTFT < gap/2 || u.Millis < u.FirstText+gap/2 {
+				t.Errorf("usage ttft %d, first text %d, ms %d; want the reasoning after %d ms and the text after %d", u.TTFT, u.FirstText, u.Millis, gap, 2*gap)
+			}
+			if r := lastRoute(s); len(r.Tries) != 1 || r.TTFT != u.TTFT || r.Tries[0].TTFT < gap || r.Tries[0].FirstText < 2*gap {
+				t.Errorf("route ttft %d/%d, tries %+v", r.TTFT, r.FirstText, r.Tries)
+			}
+		})
+	}
+	t.Run("given whole", func(t *testing.T) {
+		fresh(t)
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.ReadAll(r.Body)
+			time.Sleep(pacedGap)
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"id":"msg_1","type":"message","role":"assistant","model":"m1","content":[{"type":"text","text":"hi"}],"stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":20}}`)
+		}))
+		t.Cleanup(up.Close)
+		save(t, provider.Anthropic, up.URL)
+		s := serverOf(t)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"fake/m1","messages":[{"role":"user","content":"hi"}]}`)))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "hi") {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		if u := lastUsage(t); u.TTFT != 0 || u.FirstText != 0 || u.Output != 20 {
+			t.Errorf("usage %+v", u)
+		}
+		if r := lastRoute(s); r.TTFT != 0 || r.Tries[0].TTFT != 0 {
+			t.Errorf("route %+v", r)
+		}
+	})
+}
+
 // In a group that fails over, each try keeps its own time to its first
 // token, from when it was sent, and the usage the request's, from when it
 // came: the time the failed try took is in it, as it is in ms. The

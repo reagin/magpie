@@ -212,6 +212,12 @@ func (s *Server) translate(w http.ResponseWriter, r *http.Request, p provider.Pr
 		msg := p.Name + " " + didNotStream + ": " + provider.APIError(b, "unexpected reply")
 		return writeError(w, from, 502, msg), msg
 	}
+	// the agent is written the reply whole, which tells no first token:
+	// it is timed off the vendor's stream as that comes, unless the
+	// vendor gave it whole too (cameWhole)
+	if h := holdOf(w); h != nil && !cameWhole(res) {
+		rd = h.timedFrom(rd)
+	}
 	// a Gemini reply that says nothing is a failure, not a turn's end
 	// (#667)
 	empty := emptyFails(actual)

@@ -891,6 +891,14 @@ var readingDay func(day string)
 // dayStamp is what a day's files are now: their sizes and times.
 func dayStamp(day string) string {
 	var b strings.Builder
+	// a request's tokens are its usage log rows (gateway's fillUsage), and
+	// a row may be written after its route: today's are read again once
+	// the log has more
+	if day == time.Now().In(gateway.HistoryZone()).Format("2006-01-02") {
+		if fi, err := os.Stat(usage.Path()); err == nil {
+			fmt.Fprintf(&b, "log %d;", fi.Size())
+		}
+	}
 	base := filepath.Join(gateway.HistoryDir(), day+".jsonl")
 	// the day's numbered files (day.1.jsonl, past a size) are part of it
 	numbered, _ := filepath.Glob(filepath.Join(gateway.HistoryDir(), day+".*.jsonl*"))
@@ -940,18 +948,23 @@ func contextRecsLocked(r *http.Request, days int) (out []ctxRec, stamp string) {
 func daysRecsLocked(r *http.Request, list []string) (out []ctxRec, stamp string) {
 	seen := map[int64]bool{}
 	var key strings.Builder
+	var stale, stamps []string
 	for _, day := range list {
 		st := dayStamp(day)
 		fmt.Fprintf(&key, "%s=%s", day, st)
-		d, ok := ctxKept.days[day]
-		if !ok || d.key != st {
+		if d, ok := ctxKept.days[day]; !ok || d.key != st {
 			if readingDay != nil {
 				readingDay(day)
 			}
-			_, rs, _ := gateway.History(day)
-			d = ctxDay{key: st, recs: keepLatest(rs)}
-			ctxKept.days[day] = d
+			stale, stamps = append(stale, day), append(stamps, st)
 		}
+	}
+	// read together: their tokens in one pass over the usage log
+	for i, rs := range gateway.HistoryDays(stale) {
+		ctxKept.days[stale[i]] = ctxDay{key: stamps[i], recs: keepLatest(rs)}
+	}
+	for _, day := range list {
+		d := ctxKept.days[day]
 		for _, x := range d.recs {
 			if !seen[x.ID] {
 				seen[x.ID] = true
@@ -1018,6 +1031,42 @@ func contextSession(r *http.Request, agent, id string, from, to time.Time) *ctxS
 	return &out.Sessions[0]
 }
 
+// sessionRoutes is the gateway requests the tab puts under the session id
+// over the history's days that named none, found by how they open
+// (joinConvs): their route ids, ascending and joined by commas, for the
+// Requests page's session filter (usage.Filter.Routes); "" for none.
+func sessionRoutes(r *http.Request, id string) string {
+	now := time.Now().In(gateway.HistoryZone())
+	list := make([]string, 0, ctxSessionDays)
+	for i := ctxSessionDays - 1; i >= 0; i-- {
+		list = append(list, now.AddDate(0, 0, -i).Format("2006-01-02"))
+	}
+	ctxKept.Lock()
+	recs, _ := daysRecsLocked(r, list)
+	ctxKept.Unlock()
+	// those that named none, before joinConvs names them as the tab does
+	unnamed := make([]bool, len(recs))
+	for i := range recs {
+		unnamed[i] = recs[i].Session == "" && recs[i].Parent == ""
+	}
+	joinConvs(recs, sync.OnceValue(func() []sessions.Session { return sessions.List(0) }))
+	var ids []int64
+	for i := range recs {
+		if unnamed[i] && !recs[i].Unmatched && sessionOfRec(&recs[i]) == id {
+			ids = append(ids, recs[i].ID)
+		}
+	}
+	slices.Sort(ids)
+	var b strings.Builder
+	for i, n := range ids {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.FormatInt(n, 10))
+	}
+	return b.String()
+}
+
 // contextFor is the tab's answer for the days asked for: the last one
 // again when its routes are the same and it isn't ctxAgain old, or
 // ctxWhileUnmatched old when it left a route out of every session.
@@ -1061,7 +1110,8 @@ func contextRoutesAPI(mux *http.ServeMux) {
 		writeJSON(rw, namedContext(contextFor(r, days)))
 	})
 	// the text of a part of a request's prompt (masaka on Discord): the
-	// part's items, and one item's text when item is given. From the
+	// part's items, and one item's text when item is given, every item's
+	// when item is "all" (the conversation's turns, read in order). From the
 	// gateway this GUI runs, which keeps the last requests' masked bodies
 	// in memory only, else from the request archive; 404 with why when
 	// neither has it.
@@ -1072,13 +1122,14 @@ func contextRoutesAPI(mux *http.ServeMux) {
 			http.Error(rw, "invalid route id", http.StatusBadRequest)
 			return
 		}
-		item := -1
-		if v := q.Get("item"); v != "" {
+		item, all := -1, q.Get("item") == "all"
+		if v := q.Get("item"); v != "" && !all {
 			if item, err = strconv.Atoi(v); err != nil || item < 0 {
 				http.Error(rw, "invalid item", http.StatusBadRequest)
 				return
 			}
 		}
+		withText := item >= 0 || all
 		// Show request content off (llxth1 on X): none, from memory or
 		// the archive; the archive's own page still opens what it saved
 		if gateway.HidesRequestText() {
@@ -1091,12 +1142,12 @@ func contextRoutesAPI(mux *http.ServeMux) {
 		var pt gateway.PromptText
 		ok := false
 		if gw := served.Load(); gw != nil {
-			pt, ok = gw.PromptText(id, q.Get("kind"), item >= 0)
+			pt, ok = gw.PromptText(id, q.Get("kind"), withText)
 		}
 		if !ok {
 			// gone from memory: the request archive's copy, when it
 			// kept one (context_archive.go)
-			if pt, ok = archivedPromptText(rw, r, id, q.Get("kind"), item >= 0); !ok {
+			if pt, ok = archivedPromptText(rw, r, id, q.Get("kind"), withText); !ok {
 				return
 			}
 		}

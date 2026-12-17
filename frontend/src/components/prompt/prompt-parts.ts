@@ -1,4 +1,5 @@
 import type { PromptItem } from "@/api/context.api";
+import { formatPct } from "@/utils/format";
 
 // the parts a prompt is read into (gateway.Part*), in the order they are
 // drawn; upstream is what the vendor counted beyond what the agent sent
@@ -40,7 +41,8 @@ export const partColor: Record<string, string> = {
 };
 export const freeColor = "bg-foreground/[.07]";
 
-export const pct = (x: number) => `${Math.round(x * 100)}%`;
+// a share, as every page writes one (formatPct)
+export const pct = formatPct;
 
 // how full a window is, by the share used
 export function health(fill: number): { tone: "ok" | "warn" | "bad"; word: string } {

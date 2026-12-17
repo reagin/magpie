@@ -90,6 +90,12 @@ export function getPromptText(id: number, kind: string, item: number | undefined
   return get<PromptText>("context/text", { id, kind, item, day }, signal);
 }
 
+// getTurns is the conversation's every turn with its text, oldest first,
+// each tool's result after the call it answers
+export function getTurns(id: number, day: string, signal?: AbortSignal) {
+  return get<PromptText>("context/text", { id, kind: "chat", item: "all", day }, signal);
+}
+
 export function getReply(id: number, day: string, signal?: AbortSignal) {
   return get<PromptReply>("context/reply", { id, day }, signal);
 }

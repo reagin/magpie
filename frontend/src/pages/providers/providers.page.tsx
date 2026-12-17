@@ -121,7 +121,7 @@ export function ProvidersPage() {
       <Page ref={scroller} className="relative">
         {q.isSuccess && providers.length > 0 && (
           <div ref={strip}>
-            <ProvidersSummary providers={providers} usage={usage.data} allowances={allowances.data ?? []} />
+            <ProvidersSummary providers={providers} allowances={allowances.data ?? []} />
           </div>
         )}
         <StickyBar>

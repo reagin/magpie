@@ -85,20 +85,22 @@ func (s *Server) leadProvider(scope, parent string) string {
 	return id
 }
 
-// loggedAnswers are the answers the usage log has to these conversations
-// (a lead's thread, a request's own) in the last codex.SealerKeep, the latest
-// first: who could have sealed a message in them when affinity has let it
-// go — a day and more since, a restart past the conversations
-// affinity.json keeps, or the lead's last reply breaking off
-// (unanswered), after which nothing could answer the lead again to be
-// remembered (#1367). A call refused or failed answered nothing, a title
+// loggedAnswers are the answers kept of these conversations (a lead's
+// thread, a request's own) in the last codex.SealerKeep, the latest first:
+// who could have sealed a message in them when affinity has let it go — a
+// day and more since, a restart past the conversations affinity.json
+// keeps, or the lead's last reply breaking off (unanswered), after which
+// nothing could answer the lead again to be remembered (#1367). They are
+// kept apart from the usage the pages count (usage.AnsweredIn), so clearing
+// that never sends a conversation to an account that can't read it. A call
+// refused or failed answered nothing (left out as it is kept), a title
 // isn't the conversation's own turn, and Codex's own sign-in (the ChatGPT
 // backend, relayed as it came) is no provider here: a lead it answered is
-// told of as one sealed by the ChatGPT backend. That relay is a row whose
-// provider is openai (one written before it named the account, or a call
-// sent with an API key) or codex with the API host alone. A row an account
-// answered names that account in Host ("host as email", provider.Where)
-// and still counts.
+// told of as one sealed by the ChatGPT backend. That relay is an answer
+// whose provider is openai (one written before it named the account, or a
+// call sent with an API key) or codex with the API host alone. An answer
+// an account gave names that account in Host ("host as email",
+// provider.Where) and still counts.
 func loggedAnswers(convs ...string) []codex.LoggedAnswer {
 	convs = slices.DeleteFunc(slices.Clone(convs), func(c string) bool { return strings.TrimSpace(c) == "" })
 	if len(convs) == 0 {
@@ -109,28 +111,28 @@ func loggedAnswers(convs ...string) []codex.LoggedAnswer {
 	// its candidates have (cybercaius: a renamed provider was told apart
 	// from itself)
 	renamed := provider.UsageRenames()
-	usage.VisitSessions(time.Now().Add(-codex.SealerKeep), convs, func(r usage.Record) {
+	for _, r := range usage.AnsweredIn(time.Now().Add(-codex.SealerKeep), convs) {
 		// the provider that answered, not one a deleted provider's
 		// calls were merged into on the Usage page (Renames.Own)
-		r.Provider = renamed.Own(r.Provider, r.Time)
-		if r.Provider == "" || r.Provider == "magpie" || r.IsRejected() || r.IsReported() || r.Status <= 0 || r.Status >= 400 || r.Computer != "" || isTitleKind(r.Kind) {
-			return
+		r.Provider = renamed.Own(r.Provider, r.At)
+		if r.Provider == "" || r.Provider == "magpie" || isTitleKind(r.Kind) {
+			continue
 		}
 		// ponytail: host " as " is provider.Where. A relay that starts
 		// writing Host that way would be counted as a lead's answerer.
 		ownRelay := r.Provider == "openai" || (r.Provider == "codex" && !strings.Contains(r.Host, " as "))
 		if ownRelay && strings.HasPrefix(r.Endpoint, codex.Path) {
-			return // Codex's own sign-in
+			continue // Codex's own sign-in
 		}
-		a := codex.LoggedAnswer{Provider: r.Provider, At: r.Time}
+		a := codex.LoggedAnswer{Provider: r.Provider, At: r.At}
 		switch {
-		case r.ProviderAccount != "":
-			a.Who = r.Provider + "@" + strings.ToLower(r.ProviderAccount)
-		case r.ProviderKeyID != "":
-			a.Who = r.Provider + "#" + r.ProviderKeyID
+		case r.Account != "":
+			a.Who = r.Provider + "@" + strings.ToLower(r.Account)
+		case r.KeyID != "":
+			a.Who = r.Provider + "#" + r.KeyID
 		}
 		all = append(all, a)
-	})
+	}
 	slices.SortStableFunc(all, func(a, b codex.LoggedAnswer) int { return b.At.Compare(a.At) })
 	return all
 }
@@ -169,8 +171,8 @@ func (s *Server) leadFirst(scope, parent string, cands []candidate, pl planned) 
 	}
 	s.sticks.Unlock()
 	if !had || time.Since(st.at) > stickKeep {
-		// affinity let the lead go: the usage log still has which key or
-		// account answered it (#1367)
+		// affinity let the lead go: the answers kept still have which key
+		// or account answered it (#1367)
 		st = stick{}
 		for _, a := range loggedAnswers(parent) {
 			if a.Who != "" {

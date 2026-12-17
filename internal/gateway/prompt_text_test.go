@@ -80,7 +80,8 @@ func TestPromptTextIsWhatWasSent(t *testing.T) {
 				roles = append(roles, e.Name+":"+pc.Role+":"+pc.Name)
 			}
 		}
-		if got := strings.Join(roles, " "); got != "1:user: 1:assistant: 1:call:Deploy" {
+		// the tool's result goes on in its turn, after its call
+		if got := strings.Join(roles, " "); got != "1:user: 1:assistant: 1:call:Deploy 1:result:Deploy" {
 			t.Fatalf("chat %s", got)
 		}
 		// listed without text when no item is asked for
@@ -131,7 +132,9 @@ func TestPromptTextKeepsOnlyTheLastBodies(t *testing.T) {
 }
 
 // A chat completions assistant turn is its reasoning, what it said and
-// each call, a piece each; a call's arguments, a JSON string, read laid out.
+// each call, a piece each, then the call's result, so the turn reads as it
+// went; a call's arguments, a JSON string, read laid out. The result is
+// counted as the tools' only.
 func TestPromptTextChatPieces(t *testing.T) {
 	body := []byte(`{"model":"m","messages":[
 		{"role":"system","content":"be brief"},
@@ -147,7 +150,7 @@ func TestPromptTextChatPieces(t *testing.T) {
 		pc = pc.read()
 		got = append(got, pc.Role+"="+pc.Text)
 	}
-	want := "user=read it|thinking=I should read it.|assistant=Reading.|call={\n  \"path\": \"a.go\"\n}"
+	want := "user=read it|thinking=I should read it.|assistant=Reading.|call={\n  \"path\": \"a.go\"\n}|result=package a"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("got %q", strings.Join(got, "|"))
 	}

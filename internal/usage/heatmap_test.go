@@ -56,8 +56,10 @@ func TestHeatmapDays(t *testing.T) {
 			if h.From != "2025-10-06" || h.To != "2026-10-09" {
 				t.Fatalf("span: %s to %s", h.From, h.To)
 			}
+			// tokens in and out, the cache aside: the first day's 100
+			// cache read is not among them
 			want := []Day{
-				{Date: "2025-10-06", Calls: 2, Tokens: 135, Cost: 0.3},
+				{Date: "2025-10-06", Calls: 2, Tokens: 35, Cost: 0.3},
 				{Date: "2026-10-08", Calls: 1, Tokens: 30, Cost: 0.3},
 				{Date: "2026-10-09", Calls: 2, Tokens: 48, Cost: 0.4, Unpriced: 1},
 			}

@@ -5,7 +5,10 @@ package gateway
 // text, so how fast a model writes can be told from how long it thought
 // or waited. Read off the stream as it goes to the agent, in the agent's
 // protocol, whichever the vendor spoke: one place for every way a reply
-// comes, translated or not. A reply that isn't streamed isn't timed.
+// comes, translated or not. A reply the agent asked whole, which the
+// vendor streamed, is read off the vendor's stream instead (timedFrom):
+// what the agent is written is no stream. A reply the vendor gave whole
+// isn't timed.
 
 import (
 	"bytes"
@@ -80,9 +83,12 @@ type firstToken struct {
 	// end and told no speed
 	again bool
 	off   bool // not a stream, or read as far as it is
-	began bool
-	read  int
-	pend  []byte
+	// vendor: read off the vendor's stream (holdWriter.timedFrom), so
+	// the whole reply then written to the agent is not read
+	vendor bool
+	began  bool
+	read   int
+	pend   []byte
 	// flow: how many bytes of content events had come by each time, one
 	// mark a millisecond, from the first content on
 	flow []flowMark

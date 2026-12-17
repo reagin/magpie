@@ -21,10 +21,19 @@ import (
 // The Usage page's JSON is built in usageapi, which the gateway's
 // /v1/magpie/usage answers from too.
 var (
-	usageState   = usageapi.PageIn
-	periodOf     = usageapi.PeriodOf
-	ledgerFilter = usageapi.FilterIn
+	usageState = usageapi.PageIn
+	periodOf   = usageapi.PeriodOf
 )
+
+// ledgerFilter is the filter a ledger view is asked for, with a session's
+// requests that named none found in the routing history (sessionRoutes).
+func ledgerFilter(r *http.Request) usage.Filter {
+	f := usageapi.FilterIn(r)
+	if f.Session != "" {
+		f.Routes = sessionRoutes(r, f.Session)
+	}
+	return f
+}
 
 // csvStamp names the selected day, or, when no day is selected, the period
 // and the day of now, the moment its rows were read at.
@@ -159,15 +168,31 @@ func usageRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, out)
 	})
-	// a clear of usage from the Usage page (CrazyMouse_TT on X): the calls up to
-	// now of one provider's model, or of everything with both "", stop
-	// being counted on the usage pages. usage.jsonl keeps them, and a key's
-	// spending limit and the allowances still count them
-	// (settings.UsageCleared).
+	// a clear of usage from the Usage page (CrazyMouse_TT on X). With both
+	// "", every request magpie recorded is removed (gateway.ClearRequests):
+	// the calls, the routing history, the conversations recorded and the
+	// requests archived, a key's limit and a provider's budget counting
+	// from nothing again; the clears of one model before hid calls now
+	// gone. The calls up to now of one provider's model stop being counted
+	// on the usage pages, usage.jsonl keeping them, and a key's spending
+	// limit and the allowances still counting them (settings.UsageCleared).
 	mux.HandleFunc("POST /api/usage/clear", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ Provider, Model string }
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(rw, err)
+			return
+		}
+		if in.Provider == "" && in.Model == "" {
+			err := gateway.ClearRequests(served.Load())
+			forgetTitleHistory()
+			if err == nil {
+				err = settings.ForgetUsageClears()
+			}
+			if err != nil {
+				fail(rw, err)
+				return
+			}
+			writeJSON(rw, map[string]bool{"ok": true})
 			return
 		}
 		if err := settings.ClearUsage(in.Provider, in.Model, usage.Clock()); err != nil {

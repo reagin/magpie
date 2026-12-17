@@ -2,11 +2,14 @@
 // record: a day is a file of its own, going on in a file of its next number
 // past a size, and a day that is over is gzipped, the records being much
 // alike. Kept so many days, and so many bytes for the days that are over,
-// the oldest days going first. The gateway keeps its routing history in
-// one (history.go).
+// the oldest days going first: dropped, or with Slim kept for good as what
+// Slim keeps of each record. The gateway keeps its routing history in one
+// (history.go).
 package daylog
 
 import (
+	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -38,7 +41,43 @@ type Store struct {
 	FileBytes int64
 	DayBytes  int64
 
+	// Slim, when set, is what a day keeps of a record once it is older
+	// than Days or past Bytes: the day's files become one,
+	// 2026-11-13.slim.jsonl.gz, kept whatever its age and counted in
+	// neither, where without Slim the day is dropped. A record Slim
+	// returns nil for is left out.
+	Slim func(line []byte) []byte
+
 	pruned time.Time
+}
+
+// Clear removes every day the store keeps, a .gz.tmp a stopped gzip left
+// too, under its lock: a record added meanwhile starts the next day's file
+// afresh. What else is in the folder stays.
+func (s *Store) Clear() error {
+	s.Lock()
+	defer s.Unlock()
+	return s.ClearLocked()
+}
+
+// ClearLocked is Clear with the store's lock held: a caller that keeps
+// what it read of the days under the same lock forgets it in the same
+// hold.
+func (s *Store) ClearLocked() error {
+	dir := s.Dir()
+	var errs []error
+	for _, d := range Files(dir) {
+		if err := os.Remove(d.Path); err != nil && !os.IsNotExist(err) {
+			errs = append(errs, err)
+		}
+	}
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		if strings.HasSuffix(e.Name(), ".jsonl.gz.tmp") {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Day is the day t falls on in the store's zone.
@@ -109,9 +148,9 @@ func (s *Store) capDay(dir, today string) {
 
 // Prune gzips the days that are over, holds today's files to DayBytes, and
 // drops the days older than Days, then the oldest until the days that are
-// over fit Bytes. A day goes whole, as it does once its late records are
-// in its .gz: a late record's file left beside the .gz (Gzip) goes with it.
-// A file that can't be removed stays.
+// over fit Bytes — or slims them, with Slim. A day goes whole, as it does
+// once its late records are in its .gz: a late record's file left beside
+// the .gz (Gzip) goes with it. A file that can't be removed stays.
 func (s *Store) Prune(dir string, now time.Time) {
 	// a .gz.tmp left by a magpie stopped before renaming it (Gzip) goes
 	// once it is an hour old: a younger one may be another magpie's, still
@@ -141,13 +180,20 @@ func (s *Store) Prune(dir string, now time.Time) {
 	// Context tab showed only today's sessions (linkaww on Discord)
 	var total int64
 	for _, d := range days {
-		if d.Day != today {
+		if d.Day != today && !d.Slim {
 			total += d.Size
 		}
 	}
 	drop := ""               // the day being dropped, whole: Files puts its files next to each other
 	for _, d := range days { // oldest first
-		if d.Day != drop && (d.Day >= oldest && total <= s.Bytes || d.Day == today) {
+		if d.Slim || d.Day != drop && (d.Day >= oldest && total <= s.Bytes || d.Day == today) {
+			continue
+		}
+		if s.Slim != nil {
+			if d.Day != drop {
+				total -= s.slimDay(dir, d.Day, days)
+			}
+			drop = d.Day
 			continue
 		}
 		drop = d.Day
@@ -157,10 +203,65 @@ func (s *Store) Prune(dir string, now time.Time) {
 	}
 }
 
-// File is one of a kept day's files.
+// slimDay writes what Slim keeps of day's records into its .slim.jsonl.gz,
+// after what a slim file of it had (a late record's, slimmed later), and
+// removes the day's other files once it is in place: the bytes freed. A
+// file that can't be written leaves the day as it was, for a later prune.
+func (s *Store) slimDay(dir, day string, files []File) int64 {
+	out := filepath.Join(dir, day+slimTail)
+	tmp := out + ".tmp" // a .gz.tmp, which Prune clears when it is left
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 0
+	}
+	zw := gzip.NewWriter(f)
+	ok := true
+	write := func(line []byte) bool {
+		if _, err := zw.Write(line); err != nil {
+			ok = false
+		} else if _, err := zw.Write([]byte{'\n'}); err != nil {
+			ok = false
+		}
+		return ok
+	}
+	var full []File
+	for _, d := range files {
+		if d.Day != day {
+			continue
+		}
+		if d.Slim {
+			Read(d.Path, write)
+			continue
+		}
+		full = append(full, d)
+		Read(d.Path, func(line []byte) bool {
+			if b := s.Slim(line); b != nil {
+				return write(b)
+			}
+			return true
+		})
+	}
+	if zw.Close() != nil || f.Close() != nil || !ok || os.Rename(tmp, out) != nil {
+		os.Remove(tmp)
+		return 0
+	}
+	var freed int64
+	for _, d := range full {
+		if os.Remove(d.Path) == nil {
+			freed += d.Size
+		}
+	}
+	return freed
+}
+
+// slimTail ends a day's slim file: 2026-11-13.slim.jsonl.gz.
+const slimTail = ".slim.jsonl.gz"
+
+// File is one of a kept day's files. Slim: it is the day's slim file.
 type File struct {
 	Day, Path string
 	Size      int64
+	Slim      bool
 }
 
 // Files are the kept days' files in dir, oldest day first.
@@ -177,8 +278,8 @@ func Files(dir string) []File {
 		if err != nil {
 			continue
 		}
-		out = append(out, File{day, filepath.Join(dir, name), info.Size()})
+		out = append(out, File{day, filepath.Join(dir, name), info.Size(), strings.HasSuffix(name, slimTail)})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Day < out[j].Day })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Day < out[j].Day })
 	return out
 }

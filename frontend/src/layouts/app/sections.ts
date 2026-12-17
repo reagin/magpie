@@ -14,16 +14,16 @@ export const groups: { label: string; sections: Section[] }[] = [
     sections: [
       { group: "模型", to: "/providers", label: "供应商", icon: KeyRound, views: [{ to: "/providers/add", label: "添加供应商", icon: Plus }] },
       { group: "模型", to: "/groups", label: "路由组", icon: Grid2x2Plus },
-      { group: "模型", to: "/routing", label: "路由", icon: Activity },
     ],
   },
   {
     label: "观测",
     sections: [
       { group: "观测", to: "/usage", label: "用量", icon: ChartNoAxesColumn, end: true },
+      { group: "观测", to: "/routing", label: "路由", icon: Activity },
       { group: "观测", to: "/usage/requests", label: "请求", icon: ArrowLeftRight },
-      { group: "观测", to: "/masking", label: "脱敏", icon: Shield },
       { group: "观测", to: "/context", label: "上下文", icon: Layers },
+      { group: "观测", to: "/masking", label: "脱敏", icon: Shield },
     ],
   },
   {

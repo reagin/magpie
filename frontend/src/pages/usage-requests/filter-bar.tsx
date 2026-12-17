@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "cn";
-import { formatInt } from "@/utils/format";
+import { formatInt, formatSessionId } from "@/utils/format";
 import type { requestsParams } from "@/utils/links";
 import { purposeName } from "./purposes";
 
@@ -49,6 +49,7 @@ const chipLabel: Record<FilterKey, string> = {
   model: "模型",
   callerKey: "网关密钥",
   account: "账号",
+  session: "会话",
   purpose: "用途",
   q: "查找",
 };
@@ -61,6 +62,7 @@ function valueName(k: FilterKey, v: string, l: Ledger | undefined): ReactNode {
     return m && d ? `${Number(m)}月${Number(d)}日` : v;
   }
   if (k === "route") return `#${v}`;
+  if (k === "session") return formatSessionId(v);
   if (k === "purpose") return purposeName(v);
   const found = dimensions(l).find((d) => d.key === k)?.options.find((o) => o.id === v);
   return found?.name ?? v;

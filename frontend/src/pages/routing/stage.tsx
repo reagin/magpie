@@ -1,46 +1,36 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { FileCode2, FileText, ListFilter, MessageSquareText, Route } from "lucide-react";
+import { FileSearch, FileText, PinOff, Route } from "lucide-react";
 import type { TraceRoute } from "@/api/trace.api";
-import { PromptDialog, type PromptOpen } from "@/components/prompt";
 import { RegionEmpty, RegionLoading } from "@/components/region-state";
 import { NameLink, type Opener } from "@/components/name-link";
+import { hasText, RequestTextDialog, type TextOpen } from "@/components/request-text";
+import { headOf, RouteContext, RouteDiagram, RouteSteps, RouteTimes, textOpenOf } from "@/components/route";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { dayOf, requestsHref } from "@/utils/links";
-import { CallDialog } from "./call-dialog";
-import { headOf } from "./explain";
-import { readableParts, RouteContext } from "./route-context";
-import { RouteLog } from "./route-log";
-import { StageDiagram } from "./stage-diagram";
+import { requestHref } from "@/utils/links";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const dayClock = new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 // a request's time, its day too when it is not today's
 const whenOf = (t: string) => (new Date(t).toDateString() === new Date().toDateString() ? clock : dayClock).format(new Date(t));
 
-// the Requests page with the route's calls: of its day, today's within
-// today so the page keeps its usual period
-function requestsOfRoute(r: TraceRoute) {
-  const day = dayOf(r.time);
-  return day === dayOf(Date.now()) ? requestsHref({ period: "today", route: String(r.id) }) : requestsHref({ period: "all", day, route: String(r.id) });
-}
-
 // Stage is the routing of one request: the newest as it happens, or one
 // picked from the list. Its head names when it came and whom it was
-// routed among, with the ways into its prompt, its reply, its text as it
-// went and its calls; the diagram shows who was asked and how each did;
-// the steps under it say why the first went first and what each try
-// answered, once each; last is its context window among its session's.
-// empty is what it says with no request to show. The group or provider
-// it names opens its editor (openGroup, openProvider).
-export function Stage({ route: r, routes, loading, empty, openProvider, openGroup }: { route: TraceRoute | null; routes: TraceRoute[]; loading: boolean; empty?: ReactNode; openProvider?: Opener; openGroup?: Opener }) {
-  const [reading, setReading] = useState<number | null>(null);
-  const [prompt, setPrompt] = useState<PromptOpen | null>(null);
+// routed among, with its text, all of it in one window, and the way into
+// its details on the Requests page; the diagram shows who was asked and how
+// each did; under it the steps say why the first went first and what
+// each try answered, beside where each try's time went; last is its
+// context window, whose requests of the same session (among routes) pin
+// theirs on the stage (onPick). A request pinned has the way back to the
+// newest first among its head's actions (back), there even when it can't
+// be found. With no request to show, its head says idle and its body
+// empty. The group or provider it names opens its editor (openGroup,
+// openProvider).
+export function Stage({ route: r, routes, loading, idle = "等待请求", empty, back, onPick, openProvider, openGroup }: { route: TraceRoute | null; routes: TraceRoute[]; loading: boolean; idle?: string; empty?: ReactNode; back?: { label: string; go: () => void }; onPick: (id: number) => void; openProvider?: Opener; openGroup?: Opener }) {
+  const [text, setText] = useState<TextOpen | null>(null);
   const head = r ? headOf(r) : null;
-  const kinds = r ? readableParts(r) : [];
-  const largest = [...(r?.prompt?.parts ?? [])].filter((x) => kinds.includes(x.kind)).sort((a, b) => b.tokens - a.tokens)[0]?.kind;
-  const open = (kind: string) => r && setPrompt({ id: r.id, time: r.time, kinds, kind });
+  const open = (at?: string) => r && setText(textOpenOf(r, at));
   // an action's label goes on a narrow stage, its name kept
   const act = (label: string) => ({ "aria-label": label, title: label });
   return (
@@ -56,31 +46,43 @@ export function Stage({ route: r, routes, loading, empty, openProvider, openGrou
               {head.tail}
             </>
           ) : (
-            <b className="font-semibold text-foreground">{loading ? "正在读取" : "等待请求"}</b>
+            <b className="font-semibold text-foreground">{loading ? "正在读取" : idle}</b>
           )}
         </p>
-        {r && (
+        {(r || back) && (
           <div className="flex shrink-0 items-center">
-            {largest && <Button variant="ghost" size="sm" onClick={() => open(largest)} {...act("提示词")}><FileText /><span className="@max-xl:hidden">提示词</span></Button>}
-            {r.done && r.prompt && <Button variant="ghost" size="sm" onClick={() => open("reply")} {...act("回复")}><MessageSquareText /><span className="@max-xl:hidden">回复</span></Button>}
-            {r.done && <Button variant="ghost" size="sm" onClick={() => setReading(r.id)} {...act("原文")}><FileCode2 /><span className="@max-xl:hidden">原文</span></Button>}
-            <Button variant="ghost" size="sm" asChild {...act("请求")}>
-              <Link to={requestsOfRoute(r)}><ListFilter /><span className="@max-xl:hidden">请求</span></Link>
-            </Button>
+            {back && <Button variant="ghost" size="sm" onClick={back.go} {...act(back.label)}><PinOff /><span className="@max-xl:hidden">{back.label}</span></Button>}
+            {r && hasText(textOpenOf(r)) && <Button variant="ghost" size="sm" onClick={() => open()} {...act("请求内容")}><FileText /><span className="@max-xl:hidden">请求内容</span></Button>}
+            {r?.done && (
+              <Button variant="ghost" size="sm" asChild {...act("请求详情")}>
+                <Link to={requestHref(r.id, r.time)}><FileSearch /><span className="@max-2xl:hidden">请求详情</span></Link>
+              </Button>
+            )}
           </div>
         )}
       </div>
       {r ? (
-        <StageDiagram route={r} mode={head?.mode ?? ""} openProvider={openProvider} openGroup={openGroup} />
+        <>
+          <RouteDiagram route={r} mode={head?.mode ?? ""} openProvider={openProvider} openGroup={openGroup} />
+          {/* the steps beside where the time went, side by side on a wide
+              stage; keyed by the request, so another one starts at the top */}
+          <div key={r.id} className="grid max-h-[220px] content-start gap-x-8 gap-y-2.5 overflow-y-auto border-t pt-2.5 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <RouteSteps route={r} />
+            <RouteTimes route={r} className="pl-5 @4xl:pl-0" />
+          </div>
+          {r.prompt && (
+            <div className="mt-2.5 flex flex-col gap-2 border-t pt-2.5" aria-label="上下文窗口">
+              <span className="text-xs font-semibold">上下文窗口</span>
+              <RouteContext route={r} routes={routes} onPart={open} onOpen={onPick} />
+            </div>
+          )}
+        </>
       ) : loading ? (
         <RegionLoading />
       ) : (
         (empty ?? <RegionEmpty icon={Route} title="经 magpie 的请求会在这里实时显示" />)
       )}
-      {r && <RouteLog route={r} />}
-      {r && <RouteContext route={r} routes={routes} onPart={open} />}
-      {r && <CallDialog route={reading} archive={r.archive} title={`${whenOf(r.time)} 的请求 · ${r.model}`} onOpenChange={(o) => !o && setReading(null)} />}
-      <PromptDialog open={prompt} onOpenChange={(o) => !o && setPrompt(null)} />
+      <RequestTextDialog open={text} onOpenChange={(o) => !o && setText(null)} />
     </section>
   );
 }

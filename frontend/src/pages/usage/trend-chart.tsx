@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeftRight } from "lucide-react";
+import { BarChart3 } from "lucide-react";
 import { speedOf, ttftOf, type Bucket, type Ledger, type Part, type Share } from "@/api/usage.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { RegionEmpty } from "@/components/region-state";
@@ -24,8 +24,33 @@ const metrics: { value: Metric; label: string }[] = [
 // a sum over time stacks; a speed or a wait is drawn as a line per series
 const stacks = (m: Metric) => m !== "speed" && m !== "ttft";
 
-export type Dim = "model" | "modelAt" | "provider" | "agent" | "callerKey";
-const dimNames: Record<Dim, string> = { model: "模型", modelAt: "模型 · 供应商", provider: "供应商", agent: "Agent", callerKey: "网关密钥" };
+// the dimensions a trend is told apart by: what its metric is made of, or
+// the ledger's dimensions
+export type Dim = "kind" | "model" | "modelAt" | "provider" | "agent" | "callerKey";
+type Split = Exclude<Dim, "kind">;
+const dimNames: Record<Dim, string> = { kind: "类型", model: "模型", modelAt: "模型 · 供应商", provider: "供应商", agent: "Agent", callerKey: "网关密钥" };
+
+// what each metric is made of, a series a part: the tokens in and out
+// (the cache aside, as every page counts them), the requests by how they
+// went, the bytes by way; a speed and a wait are one line. Failures take
+// the fourth colour, so they stand apart from the first.
+const kinds: Record<Metric, { name: string; tone: number; of: (b: Bucket) => number | null }[]> = {
+  tokens: [
+    { name: "输入", tone: 0, of: (b) => b.input },
+    { name: "输出", tone: 1, of: (b) => b.output },
+  ],
+  cost: [{ name: "费用", tone: 0, of: (b) => b.cost }],
+  calls: [
+    { name: "成功", tone: 0, of: (b) => b.calls - b.errors },
+    { name: "失败", tone: 3, of: (b) => b.errors },
+  ],
+  traffic: [
+    { name: "上行", tone: 0, of: (b) => b.up_bytes ?? 0 },
+    { name: "下行", tone: 4, of: (b) => b.down_bytes ?? 0 },
+  ],
+  speed: [{ name: "输出速度", tone: 0, of: (b) => speedOf(b) }],
+  ttft: [{ name: "首字耗时", tone: 0, of: (b) => ttftOf(b) }],
+};
 
 const shown = 6;
 
@@ -49,43 +74,48 @@ function valueOf(s: Sums, m: Metric): number | null {
       return ttftOf(s);
   }
 }
-const sumsOf = (t: Share | Bucket): Sums => ({ ...t, tokens: t.input + t.output + t.cache_read + t.cache_write });
+const sumsOf = (t: Share | Bucket): Sums => ({ ...t, tokens: t.input + t.output });
 
 // the name a series is shown by; calls with no gateway key are said so
 const nameOf = (s: Share) => (s.id === "none" && s.name === "No gateway key" ? "无网关密钥" : s.name || s.id);
 
-// TrendChart is the period's calls over time by one metric, told apart by
-// a dimension: the six largest series and the rest, stacked where the
-// metric adds up and as lines where it does not. A bucket shows its
-// figures on hover, and a day's opens it; the rail beside ranks the
-// series over the period, and a row keeps that series' requests.
-export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim, s: Share) => void; onDay: (day: string) => void }) {
+// TrendChart is the period's requests over time by one metric, told
+// apart by what the metric is made of (the kinds of its tokens, how the
+// requests went) or by a dimension: the six largest series and the rest,
+// stacked where the metric adds up and as lines where it does not. A
+// bucket shows its figures on hover, and a day's opens its requests; by
+// a dimension, the rail beside ranks the series over the period, and a
+// row opens that series' requests. empty is what a period without
+// requests says where the bars would be.
+export function TrendChart({ l, empty, onPick, onDay }: { l: Ledger; empty: string; onPick: (dim: Split, s: Share) => void; onDay: (day: string) => void }) {
   const money = useMoney();
   const [metric, setMetric] = useState<Metric>("tokens");
-  const dims = (Object.keys(dimNames) as Dim[]).filter((d) => (l.by[d]?.length ?? 0) > 0);
-  const [dimPicked, setDim] = useState<Dim>("model");
-  const dim = dims.includes(dimPicked) ? dimPicked : dims[0];
+  const dims: Dim[] = ["kind", ...(Object.keys(dimNames) as Dim[]).filter((d) => d !== "kind" && (l.by[d as Split]?.length ?? 0) > 0)];
+  const [dimPicked, setDim] = useState<Dim>("kind");
+  const dim = dims.includes(dimPicked) ? dimPicked : "kind";
+  const split = dim === "kind" ? null : dim;
 
   const fmt = (v: number | null) => (v === null ? "—" : metric === "tokens" ? formatTokens(v) : metric === "cost" ? money(v, l.provider) : metric === "calls" ? formatInt(v) : metric === "traffic" ? formatBytes(v) : metric === "speed" ? `${Math.round(v)} tok/s` : formatMs(v));
   // the scale's figures, short: a speed without its unit, which the tab names
   const axis = (v: number) => (metric === "tokens" || metric === "calls" || metric === "speed" ? formatAxis(v) : metric === "traffic" ? formatAxis(v, "bytes") : fmt(v));
 
-  const shares = dim ? l.by[dim] ?? [] : [];
+  const shares = split ? l.by[split] ?? [] : [];
   const ranked = [...shares].sort((a, b) => (stacks(metric) ? (valueOf(sumsOf(b), metric) ?? 0) - (valueOf(sumsOf(a), metric) ?? 0) : b.calls - a.calls));
   const top = ranked.filter((s) => !stacks(metric) || (valueOf(sumsOf(s), metric) ?? 0) > 0).slice(0, shown);
   const rest = ranked.filter((s) => !top.includes(s));
-  const part = (b: Bucket, id: string): Part | undefined => (dim ? b.by?.[dim]?.[id] : undefined);
+  const part = (b: Bucket, id: string): Part | undefined => (split ? b.by?.[split]?.[id] : undefined);
   const canDay = l.bucket === "day";
   const periodTotal = valueOf(sumsOf(l as unknown as Share), metric);
 
-  // each bucket's figures: the top series', then what the rest add up to
+  // each bucket's figures: its kinds', or the top series', then what the
+  // rest add up to
   const buckets: ChartBucket[] = l.series.map((b) => {
-    const vals = top.map((s) => {
+    const vals = !split ? kinds[metric].map((k) => k.of(b)) : top.map((s) => {
       const p = part(b, s.id);
       return p ? valueOf(p, metric) : null;
     });
     const total = valueOf(sumsOf(b), metric);
-    if (stacks(metric)) vals.push(total !== null ? Math.max(0, total - vals.reduce<number>((a, v) => a + (v ?? 0), 0)) : null);
+    if (split && stacks(metric)) vals.push(total !== null ? Math.max(0, total - vals.reduce<number>((a, v) => a + (v ?? 0), 0)) : null);
     return {
       key: b.time,
       tick: bucketTick(b.time, l.bucket),
@@ -95,7 +125,10 @@ export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim,
       onPick: canDay && b.calls ? () => onDay(dayOf(b.time)) : undefined,
     };
   });
-  const series = [...top.map((s, k) => ({ name: nameOf(s), ...chartTones[k] })), ...(stacks(metric) ? [{ name: "其他", ...otherTone }] : [])];
+  const series = !split
+    ? kinds[metric].map((k) => ({ name: k.name, ...chartTones[k.tone] }))
+    : [...top.map((s, k) => ({ name: nameOf(s), ...chartTones[k] })), ...(stacks(metric) ? [{ name: "其他", ...otherTone }] : [])];
+  const chart = <StackChart buckets={buckets} series={series} lines={!stacks(metric)} fmt={fmt} axis={axis} label={`${metrics.find((m) => m.value === metric)?.label}趋势`} empty={l.total ? undefined : <RegionEmpty icon={BarChart3} title={empty} />} className="px-3.5 pt-4 pb-3" />;
 
   return (
     <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
@@ -103,20 +136,28 @@ export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim,
         <span className="mr-1 text-sm font-semibold">趋势</span>
         <Segmented label="指标" size="sm" value={metric} onChange={setMetric} items={metrics} />
         <span className="flex-1" />
-        {dims.length > 0 && dim && (
-          <Select value={dim} onValueChange={(v) => setDim(v as Dim)}>
-            <SelectTrigger size="sm" aria-label="拆分维度"><span className="text-muted-foreground">按</span><SelectValue /></SelectTrigger>
-            <SelectContent align="end">
-              {dims.map((d) => <SelectItem key={d} value={d}>{dimNames[d]}</SelectItem>)}
-            </SelectContent>
-          </Select>
+        {!split && series.length > 1 && (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-muted-foreground" aria-hidden>
+            {/* the legend names what the bars hold: a kind with nothing in
+                the period draws nothing, so it is left out */}
+            {series.filter((_, k) => buckets.some((b) => (b.vals[k] ?? 0) > 0)).map((s) => (
+              <span key={s.name} className="flex items-center gap-1.5"><i className={`size-2 rounded-[2px] ${s.fill}`} />{s.name}</span>
+            ))}
+          </span>
         )}
+        <Select value={dim} onValueChange={(v) => setDim(v as Dim)}>
+          <SelectTrigger size="sm" aria-label="拆分维度"><span className="text-muted-foreground">按</span><SelectValue /></SelectTrigger>
+          <SelectContent align="end">
+            {dims.map((d) => <SelectItem key={d} value={d}>{dimNames[d]}</SelectItem>)}
+          </SelectContent>
+        </Select>
       </div>
+      {!split ? chart : (
       <div className="grid grid-cols-1 @3xl:grid-cols-[minmax(0,1fr)_248px]">
-        <StackChart buckets={buckets} series={series} lines={!stacks(metric)} fmt={fmt} axis={axis} label={`${metrics.find((m) => m.value === metric)?.label}趋势`} empty={l.total ? undefined : <RegionEmpty icon={ArrowLeftRight} title="没有请求" />} className="px-3.5 pt-4 pb-3" />
+        {chart}
         <div className="flex min-w-0 flex-col border-hairline @max-3xl:border-t @3xl:border-l">
           <div className="flex h-9 items-center justify-between px-3.5 text-2xs font-semibold tracking-[.05em] text-muted-foreground">
-            <span>{dim ? dimNames[dim] : ""}排名</span>
+            <span>{dimNames[dim]}排名</span>
             {stacks(metric) && <span className="tabular-nums">{fmt(periodTotal)}</span>}
           </div>
           <div className="max-h-[204px] overflow-y-auto pb-1.5">
@@ -124,7 +165,7 @@ export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim,
               const v = valueOf(sumsOf(s), metric);
               const share = stacks(metric) && periodTotal ? (v ?? 0) / periodTotal : null;
               return (
-                <button key={s.id} type="button" onClick={() => dim && onPick(dim, s)} title={`只看 ${nameOf(s)} 的请求`} className="grid w-full cursor-pointer grid-cols-[8px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3.5 py-1.5 text-left outline-none hover:bg-foreground/[.035] focus-visible:bg-foreground/[.05]">
+                <button key={s.id} type="button" onClick={() => split && onPick(split, s)} title={`查看 ${nameOf(s)} 的请求`} className="grid w-full cursor-pointer grid-cols-[8px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3.5 py-1.5 text-left outline-none hover:bg-foreground/[.035] focus-visible:bg-foreground/[.05]">
                   <i className={cn("size-2 rounded-[2px]", chartTones[k].fill)} aria-hidden />
                   <span className="flex min-w-0 items-center gap-1.5 text-xs">
                     {s.icon && s.icon !== "generic" && <ProviderIcon name={s.icon} className="size-3.5 shrink-0" />}
@@ -152,6 +193,7 @@ export function TrendChart({ l, onPick, onDay }: { l: Ledger; onPick: (dim: Dim,
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

@@ -36,7 +36,7 @@ func heatmapSince(now time.Time) time.Time {
 type Day struct {
 	Date   string  `json:"date"` // YYYY-MM-DD
 	Calls  int     `json:"calls"`
-	Tokens int     `json:"tokens"` // in, out and through the cache, as the chart counts them
+	Tokens int     `json:"tokens"` // in and out, cache aside, as Totals.Tokens
 	Cost   float64 `json:"cost"`   // of the priced calls, USD
 	// Unpriced: billable calls with no known cost
 	Unpriced int `json:"unpriced,omitempty"`
@@ -110,11 +110,11 @@ func (h *heatDays) add(r *Row, since time.Time, loc *time.Location) {
 	if !r.HandedOn {
 		x.Calls++ // a request, not each try at it
 	}
-	x.Tokens += r.Input + r.Output + r.CacheRead + r.CacheWrite
+	x.Tokens += r.Input + r.Output
 	switch {
 	case r.Priced:
 		x.Cost += r.Cost
-	case r.billable():
+	case r.Billable():
 		x.Unpriced++
 	}
 }

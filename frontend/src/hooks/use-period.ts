@@ -35,11 +35,28 @@ export function periodHolding(p: Period, d: string): Period {
 
 const known = (p: string | null): p is Period => !!p && (periodItems.some((i) => i.value === p) || rangeOf(p) !== null);
 
-// usePeriod is the usage pages' period, kept in the address so the
-// overview and the requests show the same one
+// the period last picked, which a page opened without one in its
+// address shows
+const lastKey = "magpie.period";
+
+function lastPeriod(): Period {
+  const p = localStorage.getItem(lastKey);
+  return known(p) ? p : "today";
+}
+
+// usePeriod is the observing pages' period: usage, its requests and the
+// context. It is kept in the address, so a link carries it, and the last
+// picked is kept besides, so each of them opened from the sidebar shows
+// the one the others did.
 export function usePeriod(): [Period, (p: Period) => void] {
   const [params, setParams] = useSearchParams();
   const p = params.get("period");
-  const period = known(p) ? p : "today";
-  return [period, (next) => setParams((q) => { q.set("period", next); q.delete("offset"); return q; }, { replace: true })];
+  const period = known(p) ? p : lastPeriod();
+  return [
+    period,
+    (next) => {
+      localStorage.setItem(lastKey, next);
+      setParams((q) => { q.set("period", next); q.delete("offset"); return q; }, { replace: true });
+    },
+  ];
 }

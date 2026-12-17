@@ -17,6 +17,9 @@ export const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 export type LedgerFilter = {
   day?: string;
   route?: string;
+  // a session: the one the agent named, or the conversation the gateway
+  // found (the context page's sessions)
+  session?: string;
   agent?: string;
   provider?: string;
   model?: string;
@@ -40,6 +43,7 @@ function ledgerParams(period: Period, f: LedgerFilter) {
     model: f.model,
     callerKey: f.callerKey,
     account: f.account,
+    session: f.session,
     purpose: f.purpose,
     q: f.q,
     failed: f.failed ? "1" : undefined,
@@ -251,10 +255,6 @@ export type UsageState = Totals & {
   providerKeys: Slice[];
   sessions: Slice[];
   sessionCount: number;
-  // the prompt bytes sent, and of them the system prompt's and the tool
-  // definitions'
-  up_system?: number;
-  up_tools?: number;
 };
 
 export function getUsage(period: Period, signal?: AbortSignal) {

@@ -1,30 +1,32 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { ChevronRight, FileText, MessageSquareText, Waypoints } from "lucide-react";
+import { ChevronRight, FileSearch, ListFilter } from "lucide-react";
 import type { CtxSession } from "@/api/context.api";
 import { ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
-import { formatAgo, formatSessionId, formatTokens } from "@/utils/format";
-import { routeHref } from "@/utils/links";
+import { formatAgo, formatDateTime, formatSessionId, formatTokens } from "@/utils/format";
+import { requestHref, requestsHref } from "@/utils/links";
+import type { Period } from "@/api/usage.api";
 import type { Who } from "./agent-card";
-import { health, parts, pct, PromptDialog, RequestChart, Spark, toneText, WindowCard, type PromptOpen } from "@/components/prompt";
+import { health, parts, pct, RequestChart, Spark, toneText, WindowCard } from "@/components/prompt";
+import { RequestTextDialog, type TextOpen } from "@/components/request-text";
 
 // SessionRow is a session: its agent, title or the head of its id and
 // model, its prompts' line against the window, how full it got, its
 // requests and compactions, and when it was last used; open, its latest
 // request's context window, whose parts open their text, beside the
-// session's requests as rows of bars that lead to their routes.
-function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: Who; open: boolean; onToggle: () => void; onPrompt: (o: PromptOpen) => void }) {
+// session's requests as rows of bars that open their details, with the
+// way to its latest request's details and to all of its requests.
+function SessionRow({ s, who, period, open, onToggle, onPrompt }: { s: CtxSession; who: Who; period: Period; open: boolean; onToggle: () => void; onPrompt: (o: TextOpen) => void }) {
   const fill = s.window ? s.peak / s.window : 0;
   const h = health(fill);
   const last = s.points[s.points.length - 1];
   const cache = last && s.latest?.counted && last.tokens && !last.cache_unknown ? { read: last.cache ?? 0, total: last.tokens } : null;
-  // the latest request's parts that can be read, in the card's order, and
-  // the largest of them, which its text opens at
-  const kinds = parts.filter((k) => k !== "upstream" && (s.latest?.parts.find((x) => x.kind === k)?.tokens ?? 0) > 0);
-  const largest = [...(s.latest?.parts ?? [])].filter((x) => kinds.includes(x.kind as (typeof parts)[number])).sort((a, b) => b.tokens - a.tokens)[0]?.kind ?? "chat";
-  const prompt = (kind: string) => onPrompt({ id: s.latestId, time: s.last, kinds, kind });
+  // the latest request's parts that can be read, in the card's order
+  const tokensOf = (k: string) => s.latest?.parts.find((x) => x.kind === k)?.tokens ?? 0;
+  const read = parts.filter((k) => k !== "upstream" && tokensOf(k) > 0).map((kind) => ({ kind, tokens: tokensOf(kind) }));
+  const prompt = (at: string) => onPrompt({ id: s.latestId, time: s.last, parts: read, turns: s.latest?.turns, at, title: [`${formatDateTime(s.last)} 的最新请求`, s.model].filter(Boolean).join(" · ") });
   return (
     <div>
       <button
@@ -48,10 +50,11 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
         <div className="flex flex-col gap-3 bg-surface-2 px-3.5 py-3">
           <div className="flex min-h-7 items-center gap-1">
             <span className="mr-auto truncate text-2xs text-muted-foreground">最新请求 · {formatAgo(s.last)}</span>
-            <Button variant="ghost" size="sm" onClick={() => prompt(largest)}><FileText /><span className="max-sm:hidden">查看提示词</span></Button>
-            <Button variant="ghost" size="sm" onClick={() => prompt("reply")}><MessageSquareText /><span className="max-sm:hidden">查看回复</span></Button>
             <Button variant="ghost" size="sm" asChild>
-              <Link to={routeHref(s.latestId, s.last)}><Waypoints /><span className="max-sm:hidden">查看路由</span></Link>
+              <Link to={requestHref(s.latestId, s.last)} aria-label="最新请求的详情"><FileSearch /><span className="max-sm:hidden">请求详情</span></Link>
+            </Button>
+            <Button variant="ghost" size="sm" asChild>
+              <Link to={requestsHref({ period, session: s.key })} aria-label="这个会话的请求"><ListFilter /><span className="max-sm:hidden">这个会话的请求</span></Link>
             </Button>
           </div>
           <WindowCard p={s.latest} window={s.window} cache={cache} onPart={prompt}>
@@ -65,16 +68,16 @@ function SessionRow({ s, who, open, onToggle, onPrompt }: { s: CtxSession; who: 
 
 // SessionList is the range's sessions, the latest first, one open at a
 // time; a request's text opens over them.
-export function SessionList({ sessions, whoOf }: { sessions: CtxSession[]; whoOf: (agent: string) => Who }) {
+export function SessionList({ sessions, whoOf, period }: { sessions: CtxSession[]; whoOf: (agent: string) => Who; period: Period }) {
   const [open, setOpen] = useState("");
-  const [prompt, setPrompt] = useState<PromptOpen | null>(null);
+  const [prompt, setPrompt] = useState<TextOpen | null>(null);
   return (
     <div className="@container divide-y divide-hairline overflow-hidden rounded-card border bg-card">
       {sessions.map((s) => {
         const key = `${s.agent}\u0000${s.key}`;
-        return <SessionRow key={key} s={s} who={whoOf(s.agent)} open={open === key} onToggle={() => setOpen(open === key ? "" : key)} onPrompt={setPrompt} />;
+        return <SessionRow key={key} s={s} who={whoOf(s.agent)} period={period} open={open === key} onToggle={() => setOpen(open === key ? "" : key)} onPrompt={setPrompt} />;
       })}
-      <PromptDialog open={prompt} onOpenChange={(o) => !o && setPrompt(null)} />
+      <RequestTextDialog open={prompt} onOpenChange={(o) => !o && setPrompt(null)} />
     </div>
   );
 }

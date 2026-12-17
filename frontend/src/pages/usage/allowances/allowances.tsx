@@ -56,9 +56,9 @@ function Spent({ s, handle, menu }: { s: Slice; handle?: Parameters<typeof Head>
     <CardFrame>
       <div>
         <Head icon={s.icon ?? s.id} name={s.name ?? s.id} handle={handle} actions={menu} />
-        <p className="mt-1.5 truncate text-2xs text-text-secondary">{[`${formatInt(s.calls)} 次调用`, tokens > 0 && `${formatTokens(tokens)} token`].filter(Boolean).join(" · ")}</p>
+        <p className="mt-1.5 truncate text-2xs text-text-secondary">{[`${formatInt(s.calls)} 个请求`, tokens > 0 && `${formatTokens(tokens)} token`].filter(Boolean).join(" · ")}</p>
       </div>
-      <Figure label={priced ? "费用" : "调用"} value={priced ? money(s.cost, s.id) : `${formatInt(s.calls)} 次`} />
+      <Figure label={priced ? "费用" : "请求"} value={priced ? money(s.cost, s.id) : `${formatInt(s.calls)} 个`} />
     </CardFrame>
   );
 }

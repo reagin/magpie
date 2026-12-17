@@ -149,6 +149,13 @@ func (b *promptBuilder) result(callID string, tokens int, pc PromptPiece) {
 	if pc.Name == "" {
 		pc.Name = c.name
 	}
+	// read for its text, it goes on in its turn too, after the call it
+	// answers, so a turn reads as it went; counted only as the tools'
+	// (PartResults, PartFiles), not again as the conversation's
+	if b.keep && b.turn > 0 {
+		k := PartChat + "\x00" + itemKey("turn", strconv.Itoa(b.turn))
+		b.pieces[k] = append(b.pieces[k], pc)
+	}
 	if len(c.files) > 0 {
 		each := tokens / len(c.files)
 		for i, f := range c.files {

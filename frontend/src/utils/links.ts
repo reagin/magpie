@@ -11,7 +11,7 @@ export type RequestsLink = Omit<LedgerFilter, "failed" | "retried"> & { period?:
 
 // the address parameters of the Requests page's filter, in the order its
 // chips are drawn
-export const requestsParams = ["day", "route", "agent", "provider", "model", "callerKey", "account", "purpose", "q"] as const;
+export const requestsParams = ["day", "route", "agent", "provider", "model", "callerKey", "account", "session", "purpose", "q"] as const;
 
 export function requestsHref(l: RequestsLink): string {
   const u = new URLSearchParams();
@@ -28,6 +28,15 @@ export function dayOf(t: string | number | Date): string {
   const d = new Date(t);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// requestHref is one request's whole story, on the Requests page over
+// the requests of its day: by its route, and the day that finds the route
+// in the history once the gateway no longer holds it
+export function requestHref(id: number, time: string | number | Date): string {
+  const day = dayOf(time);
+  const period = day === dayOf(Date.now()) ? "today" : `${day}..${day}`;
+  return `/usage/requests?${new URLSearchParams({ period, req: String(id), at: day })}`;
 }
 
 // routeHref is the Routing page showing one route; its day finds it in

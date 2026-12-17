@@ -9,7 +9,7 @@ import "testing"
 // ~2.6 GB of allocations. e8e3a3eb2 (11-27), a610e77382 (12-06) and
 // 570cf7fa7c (12-08) each did it for a small saving, and none of their
 // bodies said so.
-const rowSourceKey = "source 65a0e506676daaa9e80ae3d8739b760ec4b5472d8ff56498b76980c2b4036d98"
+const rowSourceKey = "source b02525e0908934eabdbe898da81d1080a8a5765d822887b5d519a8059374026c"
 
 // When this is red, the change touched a file in rowSource's go:embed.
 // Move the change out of it if it can live elsewhere (log_index.go and

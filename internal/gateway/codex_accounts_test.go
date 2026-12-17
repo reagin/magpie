@@ -18,6 +18,7 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/backend/codex"
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/usage"
 )
 
 // codexSignedIn signs a test's Codex in to ChatGPT (acct-1), with the
@@ -657,7 +658,7 @@ func TestCodexPoolForwardsCodexHeaders(t *testing.T) {
 	if r := s.trace.routes[len(s.trace.routes)-1]; r.Kind != "guardian" {
 		t.Errorf("route kind %q", r.Kind)
 	}
-	b, _ := os.ReadFile(filepath.Join(filepath.Dir(provider.Path()), "usage.jsonl"))
+	b, _ := os.ReadFile(usage.Path())
 	if !strings.Contains(string(b), `"kind":"guardian"`) {
 		t.Errorf("usage log: %s", b)
 	}

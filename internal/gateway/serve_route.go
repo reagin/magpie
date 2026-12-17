@@ -243,7 +243,7 @@ func (rq *serveTurn) record() {
 		if rq.call.To != "" {
 			t.Usage = append(t.Usage, routeUsage(rq.call.Provider, rq.model, rq.providerKeyID, rq.call.Usage, rq.wentTier, rq.call.Usage.Tier)...)
 		}
-		t.Tokens = rq.call.Usage.Input + rq.call.Usage.Output + rq.call.Usage.CacheRead + rq.call.Usage.CacheWrite
+		t.Tokens = rq.call.Usage.Input + rq.call.Usage.Output
 		t.FirstReasoning, t.ReasoningHidden = rq.call.FirstReasoning, rq.call.ReasoningHidden
 		t.Output, t.Reasoning, t.TTFT, t.FirstText, t.Flow = rq.call.Usage.Output, rq.call.Usage.Reasoning, rq.call.TTFT, rq.call.FirstText, rq.call.Flow
 		t.Sent, t.Own, t.Retried, t.Queued = rq.sentMs, rq.ownMs, rq.retriedMs, rq.queuedMs

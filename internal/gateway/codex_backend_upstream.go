@@ -837,7 +837,7 @@ func (ut *upstreamTurn) record() {
 		log.Print(line)
 	}
 	ut.live.finish(call.Status >= 400, ut.uu.Output)
-	ut.end(call.Status, call.Error, ut.uu.Input+ut.uu.Output+ut.uu.CacheRead+ut.uu.CacheWrite, ut.uu.Output)
+	ut.end(call.Status, call.Error, ut.uu.Input+ut.uu.Output, ut.uu.Output)
 	call.Route = ut.tr.ID
 	call.Masked = s.trace.maskedOf(ut.tr)
 	s.record(call)

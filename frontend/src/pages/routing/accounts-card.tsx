@@ -6,12 +6,13 @@ import { toast } from "sonner";
 import { unrest, type Tally, type TraceRoute } from "@/api/trace.api";
 import { NameLink, type Opener } from "@/components/name-link";
 import { ProviderIcon } from "@/components/provider-icon";
-import { RegionEmpty } from "@/components/region-state";
+import { SectionLabel } from "@/components/list";
+import { RegionEmpty, RegionLoading } from "@/components/region-state";
 import { StatusMark, type Status } from "@/components/status-mark";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import { formatAgo, formatInt, formatPct } from "@/utils/format";
-import { failWord, seatOf, tryOk } from "./explain";
+import { failWord, seatOf, tryOk } from "@/components/route";
 
 // a row of the card: one account or key, or a provider asked as a whole
 type Row = { key: string; id: string; provider: string; name: string; own: string; icon?: string; tried: number; ok: number; fails: Record<string, number>; last?: number; rest?: Tally["rest"]; models?: string[] };
@@ -69,13 +70,15 @@ function markOf(x: Row): Status {
   return x.ok ? "ok" : "fail";
 }
 
-// AccountsCard is each account or key as today found it: how often it
-// was tried and answered, as a bar of its answered share; how it failed,
-// by kind; when it last answered; and, while it rests after a failure,
-// until when, with a way to ask it again now. Beside the requests it is
-// as tall as they are, its rows scrolling inside. A row's provider opens
-// its editor.
-export function AccountsCard({ routes, tallies, openProvider }: { routes: TraceRoute[]; tallies?: Record<string, Tally>; openProvider?: Opener }) {
+// AccountsCard is each account or key as the day looked at found it: how
+// often it was tried and answered, as a bar of its answered share; how it
+// failed, by kind; when it last answered; and, while it rests after a
+// failure, until when, with a way to ask it again now. Its rows are the
+// tallies when given, else counted from routes; note says which, faint
+// after its title, and empty what it says with none. Beside the requests
+// it is as tall as they are, its rows scrolling inside, reading in place
+// (loading). A row's provider opens its editor.
+export function AccountsCard({ routes, tallies, note, empty, loading, openProvider }: { routes: TraceRoute[]; tallies?: Record<string, Tally>; note: string; empty: string; loading?: boolean; openProvider?: Opener }) {
   const qc = useQueryClient();
   const [lifting, setLifting] = useState<string | null>(null);
   const rows = rowsOf(tallies, routes).sort((a, b) => Number(resting(b)) - Number(resting(a)) || b.tried - a.tried || a.name.localeCompare(b.name));
@@ -93,17 +96,28 @@ export function AccountsCard({ routes, tallies, openProvider }: { routes: TraceR
     }
   };
   return (
-    <section className="@container flex flex-col overflow-hidden rounded-card border bg-card @4xl/lists:h-0 @4xl/lists:min-h-full">
-      <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
-        <span className="text-sm font-semibold">账号与密钥</span>
-        <span className="text-2xs text-text-faint">{tallies ? "今天" : "最近的请求"}</span>
-        <span className="flex-1" />
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/usage">查看用量</Link>
-        </Button>
-      </div>
-      {!rows.length ? (
-        <RegionEmpty icon={KeyRound} title={tallies ? "今天还没有调用账号或密钥" : "还没有调用账号或密钥"} />
+    // its title a line over its box, as the requests'; beside them, the
+    // box grows to their box's height and scrolls inside, never taller
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <SectionLabel
+        className="min-h-7"
+        aside={
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="min-w-0 truncate text-2xs text-text-faint">{note}</span>
+            <span className="flex-1" />
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/usage">查看用量</Link>
+            </Button>
+          </div>
+        }
+      >
+        账号与密钥
+      </SectionLabel>
+      <section className="@container flex flex-col overflow-hidden rounded-card border bg-card @4xl/lists:h-0 @4xl/lists:min-h-54 @4xl/lists:flex-1" aria-label="账号与密钥">
+      {loading ? (
+        <RegionLoading />
+      ) : !rows.length ? (
+        <RegionEmpty icon={KeyRound} title={empty} />
       ) : (
         <div className="max-h-[360px] min-h-0 flex-1 divide-y divide-hairline overflow-y-auto @4xl/lists:max-h-none">
           {rows.map((x) => {
@@ -143,5 +157,6 @@ export function AccountsCard({ routes, tallies, openProvider }: { routes: TraceR
         </div>
       )}
     </section>
+    </div>
   );
 }

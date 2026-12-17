@@ -3,8 +3,10 @@ package gateway
 // The routing history: every request's route, once it is done, kept on
 // disk so the Routing view can show and replay a day long gone — the trace
 // holds only the last few, and only since the gateway started. The days
-// are kept by daylog, one route a line: historyDays days, and historyBytes
-// for the days that are over, the oldest days going first.
+// are kept by daylog, one route a line: historyDays days whole, and
+// historyBytes for the days that are over; a day older, or past the bytes,
+// keeps only the way each request went (slimRoute), for good. A route
+// keeps no tokens or cost: the usage log's rows of it do (fillUsage).
 
 import (
 	"encoding/json"
@@ -31,8 +33,27 @@ const (
 	historyMax   = 2000 // the routes of one day served at most: its latest
 )
 
-// HistoryDir is where the days are kept: ~/.config/magpie/routing.
-func HistoryDir() string { return filepath.Join(filepath.Dir(provider.Path()), "routing") }
+// HistoryDir is where the days are kept: ~/.config/magpie/requests/routes,
+// beside the usage log (usage.RequestsDir).
+func HistoryDir() string { return filepath.Join(usage.RequestsDir(), "routes") }
+
+// MoveHistory moves the history of a magpie from before the requests
+// folder, kept at ~/.config/magpie/routing, into it, once, as the server
+// starts and before a route is kept. A history already in the folder
+// stays: the old one is then left where it is.
+func MoveHistory() error {
+	old := filepath.Join(filepath.Dir(provider.Path()), "routing")
+	if _, err := os.Stat(old); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(HistoryDir()); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(usage.RequestsDir(), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(old, HistoryDir())
+}
 
 // keepRoutes is whether done routes are written to disk. Off in the
 // package's tests: a write still going when a test ends would put the
@@ -77,6 +98,7 @@ var history = &routeHistory{Store: daylog.Store{
 	Bytes:     historyBytes,
 	FileBytes: 256 << 20,
 	DayBytes:  1 << 30,
+	Slim:      slimRoute,
 }}
 
 // HistoryZone is the zone the history's days are cut in, for a reader that
@@ -105,6 +127,8 @@ var systemZone = func() *time.Location { return time.Local }
 func saveRoute(r Route) {
 	r.Seq = 0
 	r.LastConvs = nil // a live request's, named by its reply once done
+	// its tokens and cost are the usage log's rows of it (fillUsage)
+	r.Usage, r.Tokens, r.Output, r.Reasoning = nil, 0, 0, 0
 	b, err := json.Marshal(r)
 	if err != nil {
 		return
@@ -119,8 +143,35 @@ type HistoryDay struct {
 }
 
 // History is the days kept, newest first, and the routes of day, oldest
-// first — its latest historyMax, and whether there were more.
+// first — its latest historyMax, and whether there were more — with their
+// tokens and cost.
 func History(day string) (days []HistoryDay, routes []Route, cut bool) {
+	days, routes, cut = historyDay(day)
+	fillUsage(routes)
+	return days, routes, cut
+}
+
+// HistoryDays is the routes of each of days, as History has them, read
+// together: their tokens and cost in one pass over the usage log, where a
+// day at a time read it again for each.
+func HistoryDays(days []string) [][]Route {
+	out := make([][]Route, len(days))
+	var all []Route
+	for i, day := range days {
+		_, out[i], _ = historyDay(day)
+		all = append(all, out[i]...)
+	}
+	fillUsage(all)
+	n := 0
+	for i := range out {
+		n += copy(out[i], all[n:n+len(out[i])])
+	}
+	return out
+}
+
+// historyDay is History without the routes' tokens and cost, read under
+// the history's lock, which the usage log's read isn't held in.
+func historyDay(day string) (days []HistoryDay, routes []Route, cut bool) {
 	history.Lock()
 	defer history.Unlock()
 	routes = []Route{}
@@ -203,9 +254,24 @@ func appendRoute(routes []Route, line []byte) []Route {
 		return routes
 	}
 	r.routedAgain()
+	r.tokensAgain()
 	r.Prompt.skillsApart()
 	r.Canceled = usage.CanceledBy(r.Status, r.Error) // kept before Canceled was
 	return append(routes, r)
+}
+
+// tokensAgain reads a route kept when its Tokens counted the cache too:
+// what it reads now, in and out (Route.Tokens), where the figure kept is
+// its usage's all and the cache's part is plain.
+func (r *Route) tokensAgain() {
+	io, cache := 0, 0
+	for _, u := range r.Usage {
+		io += u.Input + u.Output
+		cache += u.CacheRead + u.CacheWrite
+	}
+	if cache > 0 && r.Tokens == io+cache {
+		r.Tokens = io
+	}
 }
 
 // routedAgain reads a route kept before Routed was: a try that asked
@@ -454,12 +520,15 @@ func HistoryRoute(id int64, day time.Time) (Route, bool) {
 					return true
 				}
 				found.routedAgain()
+				found.tokensAgain()
 				found.Prompt.skillsApart()
 				found.Canceled = usage.CanceledBy(found.Status, found.Error)
 				return false
 			})
 			if found.ID != 0 {
-				return found, true
+				one := []Route{found}
+				fillUsage(one)
+				return one[0], true
 			}
 		}
 	}

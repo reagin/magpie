@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
     env_file: .env
     ports:
-      - "${MAGPIE_PORT:-3000}:3000"
+      - "${MAGPIE_HOST:+${MAGPIE_HOST}:}${MAGPIE_PORT:-3000}:3000"
     volumes:
       - magpie-home:/home/magpie
     # MAGPIE_DRAIN's wait for the requests in flight, and a little more

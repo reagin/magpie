@@ -40,7 +40,7 @@ docker compose exec magpie bash
 
 管理页只用 `/admin/` 这一个前缀，网关的任何接口都不在它下面；网关的 `/api/*` 是 Ollama 接口，所以管理页的数据接口放在 `/admin/api/*`，两者不会混淆。`MAGPIE_ALLOW_IPS` 同时限制管理页和网关。
 
-经反向代理发布时，把整个站点转发到 3000 端口即可，不需要拆分路径；同时设置 `MAGPIE_PUBLIC_URL` 与 `MAGPIE_TRUST_PROXY=1`。
+经反向代理发布时，把整个站点转发到 `MAGPIE_PORT` 即可，不需要拆分路径；同时设置 `MAGPIE_PUBLIC_URL` 与 `MAGPIE_TRUST_PROXY=1`。代理与 magpie 在同一台机器上时，再设 `MAGPIE_HOST=127.0.0.1`，端口就不会绕过代理直接暴露在公网上。
 
 ## 容器内的目录
 
@@ -60,14 +60,14 @@ Claude Code 与 Cursor CLI 在登录时自动下载，也可以用 `magpie insta
 
 ## 运行配置
 
-服务的运行配置只来自环境变量（写在 `.env` 里，由 `compose.yaml` 传入容器）：监听地址只由 `MAGPIE_ADDR` 决定，`settings.json` 里桌面版留下的端口和局域网共享开关不会改变它。启动时会先校验这些变量，配错会直接报错退出。供应商、路由、密钥等其余设置都在管理页里修改。
+服务的运行配置只来自环境变量（写在 `.env` 里，由 `compose.yaml` 传入容器）：容器内固定监听 3000 端口，在宿主机上发布到哪个地址和端口由 `MAGPIE_HOST` 与 `MAGPIE_PORT` 决定，`settings.json` 里桌面版留下的端口和局域网共享开关不会改变它。启动时会先校验这些变量，配错会直接报错退出。供应商、路由、密钥等其余设置都在管理页里修改。
 
 | 变量 | 作用 | 默认 |
 | --- | --- | --- |
 | `MAGPIE_ADMIN_USER`、`MAGPIE_ADMIN_PASSWORD` | 管理页（`/admin/`）的登录账号与密码，必须设置；密码至少 12 位，且不能与用户名相同 | 无，未设置时拒绝启动 |
 | `MAGPIE_PORT` | 宿主机上映射到容器 3000 端口的端口，只由 `compose.yaml` 使用；换端口时改它 | `3000` |
+| `MAGPIE_HOST` | 宿主机上绑定的地址，只由 `compose.yaml` 使用；只经本机的反向代理访问时设为 `127.0.0.1`，IPv6 地址直接写（如 `::1`） | 所有网卡 |
 | `MAGPIE_VERSION` | 构建镜像时写入程序的版本号，只由 `compose.yaml` 使用 | 所构建提交哈希的前 12 位；直接 `go build` 或 `go run` 的本地构建为 `local` |
-| `MAGPIE_ADDR` | 容器内的监听地址；`compose.yaml` 固定映射容器的 3000 端口，在这里改端口要同时改映射，一般不需要设置 | `0.0.0.0:3000` |
 | `MAGPIE_PUBLIC_URL` | 客户端访问网关的公开地址（经反向代理或隧道时设置） | 不设置 |
 | `MAGPIE_TRUST_PROXY` | 设为 `1` 时，信任反向代理转发的来源头 | 不信任 |
 | `MAGPIE_ALLOW_IPS` | 允许访问的地址或网段（如 `192.168.1.0/24`），逗号分隔 | 全部允许 |

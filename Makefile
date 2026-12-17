@@ -40,7 +40,9 @@ deploy: env-check
 	docker image prune -f --filter $(IMAGES)
 	@$(COMPOSE) ps
 	@port=$$(sed -n 's/^MAGPIE_PORT=//p' .env | tail -n 1); \
-		echo "✅ Deployed: the admin page is at http://localhost:$${port:-3000}/admin/"
+		host=$$(sed -n 's/^MAGPIE_HOST=//p' .env | tail -n 1 | tr -d '[]'); \
+		case "$$host" in ""|0.0.0.0|::) host=localhost ;; *:*) host="[$$host]" ;; esac; \
+		echo "✅ Deployed: the admin page is at http://$$host:$${port:-3000}/admin/"
 
 # Pull this branch, then deploy it with the Makefile as pulled
 update: env-check

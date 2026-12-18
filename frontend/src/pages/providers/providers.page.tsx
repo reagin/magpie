@@ -20,17 +20,10 @@ import { useArrive } from "@/hooks/use-arrive";
 import { usePicking } from "@/hooks/use-picking";
 import { AddPanel } from "./add-panel";
 import { ProviderSheet, type Editing } from "./editor";
-import { cardOf, columnsOf } from "./provider-facts";
+import { cardOf, columnsOf, SubLine } from "./provider-facts";
 import { ProviderRow } from "./provider-row";
 import { ProvidersSummary } from "./providers-summary";
 import { useProviderChange, useProviders } from "./use-providers";
-
-// a provider's second line while picking: its account or host, and its models
-function pickSub(p: Provider) {
-  const n = p.models.filter((m) => m.on).length;
-  const draws = p.drawIds?.length ?? 0;
-  return [p.account?.user ?? p.host, n ? `${n} 个模型` : draws ? `${draws} 个图像模型` : ""].filter(Boolean).join(" · ");
-}
 
 // ProvidersPage shows either the providers added, or, at /providers/add,
 // those to add from; its toolbar follows the view shown
@@ -97,7 +90,7 @@ export function ProvidersPage() {
   if (view && !adding) return <Navigate to="/providers" replace />;
 
   const row = (p: Provider, handle?: Handle) => picked ? (
-    <PickRow icon={<ProviderIcon name={p.icon} className="size-[22px]" />} name={p.name || p.id} sub={pickSub(p)} picked={picked.has(p.id)} onPick={(range) => pickRow(p.id, range)} />
+    <PickRow icon={<ProviderIcon name={p.icon} className="size-[22px]" />} name={p.name || p.id} sub={<SubLine p={p} />} picked={picked.has(p.id)} onPick={(range) => pickRow(p.id, range)} />
   ) : (
     <ProviderRow
       provider={p}

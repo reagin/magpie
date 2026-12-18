@@ -6,6 +6,8 @@ import { copyText } from "@/utils/copy-text";
 import { cn } from "cn";
 import { asTyped, typedIds, type Draft } from "./draft";
 import { chip } from "./models-field";
+import { SeriesChips, type SeriesChip } from "./model-series";
+import { byLine, seriesIn } from "./model-series.utils";
 import { testLine, useModelTests } from "./use-model-tests";
 import { ActionButton, EdInput, TextButton } from "@/components/editor-dialog";
 
@@ -51,10 +53,17 @@ export function NewModelsField({ draft, set, onNote }: { draft: Draft; set: (d: 
   };
 
   const f = filter.trim().toLowerCase();
-  const match = (listed ?? []).filter((m) => !f || m.id.toLowerCase().includes(f) || (m.name ?? "").toLowerCase().includes(f));
+  // past a dozen models of two series or more, grouped by series, each
+  // line's newest version first, as a provider's editor has them
+  const series = seriesIn(listed ?? []);
+  const grouped = (listed?.length ?? 0) > 12 && series.length > 1;
+  const byId = new Map((listed ?? []).map((m) => [m.id, m]));
+  const ordered = grouped ? series.flatMap((s) => s.ids.flatMap((id) => byId.get(id) ?? []).sort(byLine)) : (listed ?? []);
+  const match = ordered.filter((m) => !f || m.id.toLowerCase().includes(f) || (m.name ?? "").toLowerCase().includes(f));
+  const matched = new Set(match.map((m) => m.id));
   // past 120 only the picked are drawn, till the rest are asked for
   let shown = 0, hidden = 0;
-  const chips = match.flatMap((m) => {
+  const chips = match.flatMap((m): SeriesChip[] => {
     const on = ids.includes(m.id);
     if (shown >= 120 && !f && !all && !on) {
       hidden++;
@@ -63,8 +72,9 @@ export function NewModelsField({ draft, set, onNote }: { draft: Draft; set: (d: 
     shown++;
     const t = tests[m.id];
     const lines = [m.name ? m.id : "", ...(m.id in tests ? testLine(t) : [])].filter(Boolean);
-    return [
-      <ContextMenu key={m.id}>
+    return [{
+      id: m.id,
+      node: <ContextMenu key={m.id}>
         <ContextMenuTrigger asChild>
           <button type="button" title={lines.join("\n") || undefined} aria-pressed={on} onClick={() => pick(on ? ids.filter((x) => x !== m.id) : [...ids, m.id])} className={cn(chip, on && "border-primary/45 bg-primary-soft text-primary hover:border-primary/60 hover:text-primary")}>
             <span className={cn("-mr-px text-[10px]", !on && "invisible")} aria-hidden>✓</span>
@@ -77,7 +87,7 @@ export function NewModelsField({ draft, set, onNote }: { draft: Draft; set: (d: 
           <ContextMenuItem onSelect={() => testModels([m.id])}>测试这个模型</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>,
-    ];
+    }];
   });
   const picked = ids.filter((id) => listed?.some((m) => m.id === id)).length;
 
@@ -98,10 +108,21 @@ export function NewModelsField({ draft, set, onNote }: { draft: Draft; set: (d: 
             <TextButton onClick={() => pick([...ids, ...match.map((m) => m.id).filter((id) => !ids.includes(id))])}>{f ? "选中筛选结果" : "全选"}</TextButton>
             <TextButton onClick={() => pick(ids.filter((id) => !listed.some((m) => m.id === id)))}>全不选</TextButton>
           </div>
-          <div className="flex max-h-[220px] flex-wrap gap-1.5 overflow-y-auto overscroll-contain">
-            {chips}
+          <div className={cn("flex max-h-[min(320px,45vh)] overflow-y-auto overscroll-contain p-px", grouped ? "flex-col gap-2" : "flex-wrap gap-1")}>
+            {grouped ? (
+              <SeriesChips
+                series={series}
+                chips={chips}
+                isOn={(id) => ids.includes(id)}
+                pickable={(s) => s.ids.filter((id) => matched.has(id))}
+                filtered={!!f}
+                onPick={(group, on) => pick(on ? [...ids, ...group.filter((id) => !ids.includes(id))] : ids.filter((id) => !group.includes(id)))}
+              />
+            ) : (
+              chips.map((c) => c.node)
+            )}
             {hidden > 0 && (
-              <button type="button" onClick={() => setAll(true)} className={cn(chip, "border-transparent bg-transparent pl-[9px]")}>
+              <button type="button" onClick={() => setAll(true)} className={cn(chip, "self-start border-transparent bg-transparent pl-[9px]")}>
                 显示其余 {hidden} 个
               </button>
             )}

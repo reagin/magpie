@@ -10,6 +10,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { asTyped, chosenIds, dashedIds, kindOf, listsFree, servedIds, servesMode, type Draft, type EditorProvider, type Serves } from "./draft";
 import { KindMenu, KindTag } from "./model-kind";
+import { SeriesChips, type SeriesChip } from "./model-series";
+import { byLine, seriesIn } from "./model-series.utils";
 import { testLine, useModelTests } from "./use-model-tests";
 import { ActionButton, EdInput, Hint, Tick } from "@/components/editor-dialog";
 
@@ -46,13 +48,22 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
   };
 
   const f = filter.trim().toLowerCase();
+  const matches = (id: string, name?: string) => !f || id.toLowerCase().includes(f) || (name ?? "").toLowerCase().includes(f);
   const served = new Set(dashedIds(p, draft));
   const picksOnly = draft.chosen.length > 0 && !f && !unpickedShown;
+  // the picks typed by hand, which the vendor's list doesn't have
+  const own = draft.chosen.filter((id) => !models.some((m) => m.id === id));
+  // past a dozen models of two series or more, the chips are grouped by
+  // series, each line's newest version first
+  const series = seriesIn([...models, ...own.map((id) => ({ id }))]);
+  const grouped = models.length > 12 && series.length > 1;
+  const byId = new Map(models.map((m) => [m.id, m]));
+  const listed = grouped ? series.flatMap((s) => s.ids.flatMap((id) => byId.get(id) ?? []).sort(byLine)) : models;
   let shown = 0, hidden = 0, unpicked = 0;
-  const chips = [];
-  for (const m of models) {
+  const chips: SeriesChip[] = [];
+  for (const m of listed) {
     const on = draft.chosen.includes(m.id);
-    if (f && !m.id.toLowerCase().includes(f) && !(m.name ?? "").toLowerCase().includes(f)) continue;
+    if (!matches(m.id, m.name)) continue;
     if (picksOnly && !on) { unpicked++; continue; }
     if (shown >= 80 && !f && !showAll && !on) { hidden++; continue; }
     const free = listsFree(m);
@@ -65,8 +76,9 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
     if (served.has(m.id)) lines.push(draft.unlisted ? "路由分组会用到它：没有勾选任何模型时，用的是供应商的列表" : "Agent 能看到它：没有勾选任何模型时，用的是供应商的列表", "点击只选这个模型");
     else lines.push("右键：复制 ID、单独测试或标记类型");
     if (m.id in tests) lines.push(...testLine(t));
-    chips.push(
-      chipMenu(m.id, m.id,
+    chips.push({
+      id: m.id,
+      node: chipMenu(m.id, m.id,
       <button
         type="button"
         title={lines.filter(Boolean).join("\n")}
@@ -85,20 +97,29 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
         {ctx && <span className={badge} title={holds}>{ctx}</span>}
         {m.id in tests && <span className={cn("size-1.5 shrink-0 rounded-full", !t ? "animate-pulse bg-text-faint" : t.queued ? "bg-warning" : t.ok ? "bg-success" : "bg-destructive")} />}
       </button>),
-    );
+    });
     shown++;
   }
-  for (const id of draft.chosen) {
-    if (models.some((m) => m.id === id) || (f && !id.toLowerCase().includes(f))) continue;
-    chips.push(
-      chipMenu(`own:${id}`, id,
+  for (const id of own) {
+    if (!matches(id)) continue;
+    chips.push({
+      id,
+      node: chipMenu(`own:${id}`, id,
         <button type="button" title="手动添加；右键：复制 ID、单独测试或标记类型" onClick={() => set({ chosen: draft.chosen.filter((x) => x !== id), none: true })} className={cn(chip, "border-primary/45 bg-primary-soft text-primary")}>
           <span className="-mr-px text-[10px]" aria-hidden>＋</span>
           <span className="truncate">{id}</span>
           <KindTag kind={kindOf(p, draft, id)} />
         </button>),
-    );
+    });
   }
+  // a series' title: from the vendor's list it adds to what is served, as
+  // a chip does
+  const isOn = (id: string) => (draft.chosen.length ? draft.chosen.includes(id) : served.has(id));
+  const pickSeries = (ids: string[], on: boolean) => {
+    const base = draft.chosen.length ? draft.chosen : [...served];
+    set({ chosen: on ? [...base, ...ids.filter((id) => !base.includes(id))] : base.filter((id) => !ids.includes(id)), none: true });
+    setUnpickedShown(true);
+  };
 
   // adding is always there to press: with nothing typed it marks the
   // field and goes to it, rather than sitting greyed out
@@ -200,11 +221,22 @@ export function ModelsField({ p, draft, set, copy }: { p: EditorProvider; draft:
           </div>
         )}
       </div>
-      {models.length > 12 && <EdInput className="max-w-[220px]" value={filter} placeholder="筛选模型…" onChange={(e) => setFilter(e.target.value)} aria-label="筛选模型" />}
-      <div className="flex max-h-[min(240px,40vh)] flex-wrap gap-1 overflow-y-auto p-px [scrollbar-width:none]">
-        {chips}
+      {models.length > 12 && <EdInput className="max-w-[220px]" value={filter} placeholder={`筛选 ${models.length} 个模型…`} onChange={(e) => setFilter(e.target.value)} aria-label="筛选模型" />}
+      <div className={cn("flex max-h-[min(320px,45vh)] overflow-y-auto p-px [scrollbar-width:none]", grouped ? "flex-col gap-2" : "flex-wrap gap-1")}>
+        {grouped ? (
+          <SeriesChips
+            series={series}
+            chips={chips}
+            isOn={isOn}
+            pickable={(s) => s.ids.filter((id) => matches(id, byId.get(id)?.name) && !byId.get(id)?.noAPI)}
+            filtered={!!f}
+            onPick={pickSeries}
+          />
+        ) : (
+          chips.map((c) => c.node)
+        )}
         {(hidden || unpicked) > 0 && (
-          <button type="button" onClick={() => (unpicked ? setUnpickedShown(true) : setShowAll(true))} className={cn(chip, "border-transparent bg-transparent pl-[9px]")}>
+          <button type="button" onClick={() => (unpicked ? setUnpickedShown(true) : setShowAll(true))} className={cn(chip, "self-start border-transparent bg-transparent pl-[9px]")}>
             显示其余 {hidden || unpicked} 个
           </button>
         )}

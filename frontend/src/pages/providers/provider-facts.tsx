@@ -105,15 +105,26 @@ export function ProviderTags({ p, card }: { p: Provider; card?: Allowance }) {
   );
 }
 
+// modelsOf is how many models a provider gives the agents (its picks, or
+// what of the vendor's list it serves), or, giving only image models, how
+// many of those; nothing when none, which issuesOf says
+export function modelsOf(p: Provider): string {
+  const draws = p.drawIds?.length ?? 0;
+  return p.exposed ? `${p.exposed} 个模型` : draws ? `${draws} 个图像模型` : "";
+}
+
 // SubLine is the row's second line: the account it uses, or where its
-// requests go, then the worst of its issues in that issue's colour, all
-// of them on hover when there are more; nothing more while it serves
-export function SubLine({ p, issues }: { p: Provider; issues: Issue[] }) {
+// requests go, and how many models it gives, then the worst of its issues
+// in that issue's colour, all of them on hover when there are more. The
+// account is cut short first.
+export function SubLine({ p, issues = [] }: { p: Provider; issues?: Issue[] }) {
   const where = activeLogin(p)?.user ?? p.account?.user ?? p.host;
+  const models = modelsOf(p);
   const first = issues[0];
   return (
     <span className="flex min-w-0 items-baseline gap-1">
       <span className="min-w-0 truncate">{where}</span>
+      {models && <span className="shrink-0">{where ? "· " : ""}{models}</span>}
       {p.off ? (
         <span className="shrink-0">· 已关闭</span>
       ) : first ? (

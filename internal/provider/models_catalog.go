@@ -444,6 +444,29 @@ func InputsOf(m catalog.Model) []string {
 	return catalog.InputsOf(m.ID)
 }
 
+// bridgeCarries are the kinds of input a subscription that magpie reaches
+// through a client of its own carries to the model, by the account's
+// agent, where that is fewer than its models' lists say: Cursor's Run is
+// sent text and images alone (gateway/backend/cursor), so a video sent to
+// Gemini on it was left out, and the model described a video it never saw.
+var bridgeCarries = map[string][]string{"cursor": {"text", "image"}}
+
+// inputsVia is ins, what p's model takes, as far as p carries it to the
+// model: a video p can't carry is turned away, not dropped.
+func inputsVia(p *Provider, ins []string) []string {
+	if p.Account == nil {
+		return ins
+	}
+	carries, ok := bridgeCarries[p.Account.Agent]
+	if !ok {
+		return ins
+	}
+	if ins == nil {
+		return carries
+	}
+	return slices.DeleteFunc(slices.Clone(ins), func(k string) bool { return !slices.Contains(carries, k) })
+}
+
 // imagesIn is whether p's model m takes images, and the explicit answer
 // behind it (nil when unknown): the source's word, else the catalog's,
 // with the user's own setting over both.
@@ -491,7 +514,7 @@ func sharedEntry(p *Provider, m catalog.Model, s settings.Settings) Entry {
 	name := cmp.Or(m.Name, m.ID)
 	e := Entry{ID: p.ID + "/" + m.ID, Model: m.ID, Family: p.Family, Name: name, Efforts: effortsOf(m), Provider: p,
 		Images: images, ImageInput: imageInput, Context: ctx, WindowSet: p.ContextOf(m.ID) > 0, MaxContext: m.MaxContext, Output: output, OutputSet: outputOf(s, p.ID, m.ID) > 0, Free: m.Free, Rate: m.Rate, RateWas: m.RateWas, Tag: m.Tag, Tiers: m.Tiers, Released: m.Released,
-		Inputs: InputsOf(m), Outputs: m.OutputModalities, Codex: m.Codex,
+		Inputs: inputsVia(p, InputsOf(m)), Outputs: m.OutputModalities, Codex: m.Codex,
 		AlwaysThinks: m.AlwaysThinks, DynamicTools: m.DynamicTools, DefaultEffort: m.DefaultEffort}
 	if lv, ok := catalog.CodexLevels(m.Codex); ok {
 		// the levels the vendor lists the model at in Codex's shape are

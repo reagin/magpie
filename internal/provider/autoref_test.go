@@ -45,6 +45,7 @@ func autoRefHome(t *testing.T) {
 // the same group, and a group the user made stays group/<id>.
 func TestFoundGroupListedByItsModelsID(t *testing.T) {
 	autoRefHome(t)
+	autoGroupsOn(t)
 	if err := SaveGroup(Group{Name: "Mine", Members: []string{"a/x", "b/x"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -128,6 +129,7 @@ func TestFoundGroupListedByItsModelsID(t *testing.T) {
 // its model x, and found groups are listed by their old ids.
 func TestProviderNamedAuto(t *testing.T) {
 	autoRefHome(t)
+	autoGroupsOn(t)
 	if err := Save(Provider{ID: "auto", Name: "Auto", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"y"}}); !errors.Is(err, errAutoID) {
 		t.Fatalf("a new provider named auto: %v", err)
 	}
@@ -187,6 +189,7 @@ func TestProviderNamedAuto(t *testing.T) {
 // group taken out stays out, one picked stays shown, and the order kept.
 func TestFoundGroupPicksSavedByTheOldID(t *testing.T) {
 	autoRefHome(t)
+	autoGroupsOn(t)
 	old, now := "group/auto-claude-opus-5-5", "auto/claude-opus-5.5"
 	s := settings.Load()
 	s.HiddenModels = map[string][]string{"pi": {old}}

@@ -82,6 +82,7 @@ func TestRenameFoundGroupKeepsItsPicks(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	autoGroupsOn(t)
 	for _, p := range []Provider{
 		{ID: "dss", Name: "dss", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"deepseek-v4.1-flash"}},
 		{ID: "deepseek-agents", Name: "DeepSeek-Agents", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"deepseek-v4.1-flash", "deepseek-v4-pro"}},

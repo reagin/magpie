@@ -61,6 +61,7 @@ func entry(t *testing.T, id string) Entry {
 // reset. The agents are told each time.
 func TestModelName(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	touched := 0
 	catalog.Changed = func() { touched++ }
 	t.Cleanup(func() { catalog.Changed = nil })
@@ -150,6 +151,7 @@ func TestModelName(t *testing.T) {
 // asking for one it hasn't fails, and all of them, or none, is a reset.
 func TestModelEfforts(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	if err := SetModelEfforts("a/sol", []string{"high", "low", "high"}); err != nil {
 		t.Fatal(err)
 	}

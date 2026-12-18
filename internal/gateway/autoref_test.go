@@ -16,6 +16,7 @@ import (
 // route, one name in the usage log, whichever an agent sent.
 func TestFoundGroupServedByBothIDs(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"glm-5.3"}, a)
 	serveOn(t, "b", "kb", []string{"glm-5.3"}, b)
@@ -57,6 +58,7 @@ func TestFoundGroupServedByBothIDs(t *testing.T) {
 // neither.
 func TestKeyHeldToAFoundGroupByEitherID(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	serveOn(t, "a", "ka", []string{"glm-5.3", "x"}, &keyed{})
 	serveOn(t, "b", "kb", []string{"glm-5.3", "x"}, &keyed{})
 	if err := provider.SaveGroup(provider.Group{Name: "Other", Members: []string{"a/x"}, Routing: provider.Ordered}); err != nil {

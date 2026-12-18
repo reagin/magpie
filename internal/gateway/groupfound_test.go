@@ -13,6 +13,7 @@ import (
 // model of one provider — not refused as a model magpie doesn't know.
 func TestFoundGroupOff(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"m"}, a)
 	serveOn(t, "b", "kb", []string{"m"}, b)
@@ -49,6 +50,7 @@ func TestFoundGroupOff(t *testing.T) {
 // doesn't know, and the other is asked again once it is back on.
 func TestFoundGroupWithAProviderOff(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"m"}, a)
 	serveOn(t, "b", "kb", []string{"m"}, b)

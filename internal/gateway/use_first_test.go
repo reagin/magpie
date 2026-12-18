@@ -40,6 +40,7 @@ func (k *quotaKeyed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // insufficient_quota the request goes on to the other.
 func TestUseFirstLeadsTheGroup(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	sub, api := &quotaKeyed{}, &quotaKeyed{}
 	serveOn(t, "sub", "ksub", []string{"m"}, sub)
 	serveOn(t, "api", "kapi", []string{"m"}, api)

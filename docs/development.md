@@ -16,7 +16,7 @@ cd frontend && npm ci
 MAGPIE_DEV_GATEWAY=http://127.0.0.1:3333 npm run dev
 ```
 
-管理页在 `http://localhost:5173/admin/`。
+管理页在 `http://localhost:8888/admin/`。
 
 - `MAGPIE_DEV_GATEWAY` 是开发服务器转发到的后端地址，默认 `http://127.0.0.1:3000`。
 - 后端把数据写在 `HOME` 下（`~/.config/magpie` 等），也会读写各 CLI 的登录目录。开发时最好给它一个单独的 `HOME`；这时 Go 找不到用户自己的缓存与 `GOPATH`，要同时传入 `GOCACHE="$(go env GOCACHE)"` 与 `GOPATH="$(go env GOPATH)"`。

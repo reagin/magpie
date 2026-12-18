@@ -77,16 +77,21 @@ export function finishMCPSignIn(id: string, url: string) {
   return post<MCPSignIn>(`mcp/signin/${encodeURIComponent(id)}/callback`, { url });
 }
 
-// MCPStats is a server's, a tool's or a period's MCP calls: the median
-// and 95th percentile of how long one took, in ms, and a count a bucket
-export type MCPStats = { calls: number; failed: number; p50: number; p95: number; last?: string; series: number[]; failed_series: number[] };
+// MCPStats is a server's, a tool's, an agent's or a period's MCP calls:
+// of them, those that failed and those whose input their tool turned
+// away (the agent's to mend, not a failure); the median and 95th
+// percentile of how long one took, in ms; and each a count a bucket
+export type MCPStats = { calls: number; failed: number; rejected: number; p50: number; p95: number; last?: string; series: number[]; failed_series: number[]; rejected_series: number[] };
 export type MCPToolActivity = MCPStats & { name: string; last_error?: string; last_error_at?: string };
 export type MCPServerActivity = MCPStats & { name: string; tools: MCPToolActivity[] };
-export type MCPFailure = { server: string; tool: string; error: string; count: number; t: string; calls: { t: string; agent?: string; ms: number }[] };
+export type MCPAgentActivity = MCPStats & { agent: string };
+// MCPFailure is the calls of one tool that failed with one message, or
+// had their input turned away with it (rejected)
+export type MCPFailure = { server: string; tool: string; error: string; rejected?: boolean; count: number; t: string; calls: { t: string; agent?: string; ms: number }[] };
 
 // MCPActivity is the tool calls magpie saw over a period, through the
 // router and its own servers: in all, by server and tool, by agent, and
-// the failures, the last first
+// the ones that failed or were turned away, the last first
 export type MCPActivity = MCPStats & {
   period: string;
   starts: string[];
@@ -94,7 +99,7 @@ export type MCPActivity = MCPStats & {
   prev_calls: number;
   prev_failed: number;
   servers: MCPServerActivity[];
-  agents: { agent: string; calls: number; failed: number }[];
+  agents: MCPAgentActivity[];
   failures: MCPFailure[];
 };
 

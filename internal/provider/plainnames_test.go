@@ -17,6 +17,7 @@ import (
 // switching it tells the agents.
 func TestPlainNames(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	touched := 0
 	catalog.Changed = func() { touched++ }
 	t.Cleanup(func() { catalog.Changed = nil })

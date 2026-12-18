@@ -45,6 +45,7 @@ func TestModelReasonless(t *testing.T) {
 // the group is quiet to it alone.
 func TestGroupReasonlessMemberKeepsLevels(t *testing.T) {
 	groupReasoningHome(t)
+	autoGroupsOn(t)
 	// as entryFor leaves it: no levels, no reasoning, on a provider whose
 	// list is known (not #597's unknown, which keeps the levels anyway)
 	off := quietMember()

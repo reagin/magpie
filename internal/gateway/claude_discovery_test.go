@@ -22,6 +22,7 @@ import (
 // ids as they were.
 func TestClaudeCodeDiscoveryKeepsEveryModel(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755)
 	data := `{"ds":{"models":{"deepseek-v4":{"id":"deepseek-v4","name":"DeepSeek V4"}}},"km":{"models":{"kimi-k3":{"id":"kimi-k3","name":"Kimi K3"},"claude-opus-4-8":{"id":"claude-opus-4-8","name":"Claude Opus 4.8"}}}}`
 	if err := os.WriteFile(catalog.CachePath(), []byte(data), 0o644); err != nil {

@@ -44,9 +44,15 @@ type MadeFile struct {
 	Inline bool   `json:"inline,omitempty"`
 }
 
-// WithMeta is res with v under its _meta's key k.
+// WithMeta is res with v under its _meta's key k, beside what its _meta
+// has already.
 func WithMeta(res map[string]any, k string, v any) map[string]any {
-	res["_meta"] = map[string]any{k: v}
+	m, _ := res["_meta"].(map[string]any)
+	if m == nil {
+		m = map[string]any{}
+		res["_meta"] = m
+	}
+	m[k] = v
 	return res
 }
 
@@ -115,7 +121,7 @@ const (
 	ImageJobMost = 15 * time.Minute
 )
 
-const ImageFrom = "an http(s) URL or a data URL (data:image/png;base64,...); an absolute file path only for an agent on the computer magpie runs on"
+const ImageFrom = "an http(s) URL, a data URL (data:image/png;base64,...) or a file sent with the MCP router's upload_file (magpie-upload:<id>); an absolute file path only for an agent on the computer magpie runs on"
 
 // ImageStore is what the image server keeps between calls: the jobs
 // still drawing or drawn within the hour, and the images they made.

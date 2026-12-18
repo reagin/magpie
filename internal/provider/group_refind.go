@@ -29,7 +29,7 @@ var refinding = struct {
 func FoundChanged() map[string]bool {
 	out := map[string]bool{}
 	f := storedFile()
-	if f.NoAutoGroups {
+	if !f.AutoGroups {
 		return out
 	}
 	var found []Group
@@ -71,7 +71,7 @@ func RefindGroup(id string) error {
 	if !strings.HasPrefix(id, "auto-") {
 		return fmt.Errorf("%s wasn't found by magpie", name)
 	}
-	if f.NoAutoGroups {
+	if !f.AutoGroups {
 		return fmt.Errorf("magpie finds no groups now: turn found groups on first, or %s would be gone", name)
 	}
 	found := foundGroups(providerEntries())

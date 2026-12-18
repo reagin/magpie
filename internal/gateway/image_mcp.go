@@ -186,24 +186,24 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 		Negative   string   `json:"negative_prompt"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return nil, mcpserver.ToolResult("invalid arguments: "+err.Error(), true)
+		return nil, mcpserver.Reject("invalid arguments: " + err.Error())
 	}
 	if strings.TrimSpace(a.Prompt) == "" {
-		return nil, mcpserver.ToolResult(mcpserver.GenerateImageTool+" needs a prompt", true)
+		return nil, mcpserver.Reject(mcpserver.GenerateImageTool + " needs a prompt")
 	}
 	switch a.Format = strings.ToLower(strings.TrimSpace(a.Format)); a.Format {
 	case "", "png", "jpeg", "webp":
 	case "jpg":
 		a.Format = "jpeg"
 	default:
-		return nil, mcpserver.ToolResult("output_format is png, jpeg or webp, not "+a.Format, true)
+		return nil, mcpserver.Reject("output_format is png, jpeg or webp, not " + a.Format)
 	}
 	if a.Mask = strings.TrimSpace(a.Mask); a.Mask != "" && len(a.References) == 0 {
-		return nil, mcpserver.ToolResult("a mask marks what to change in an image: give the image in reference_images", true)
+		return nil, mcpserver.Reject("a mask marks what to change in an image: give the image in reference_images")
 	}
 	tier, err := imagegen.Tier(a.Resolution, a.Size)
 	if err != nil {
-		return nil, mcpserver.ToolResult(err.Error(), true)
+		return nil, mcpserver.Reject(err.Error())
 	}
 	req := map[string]any{"prompt": a.Prompt, "n": max(1, min(a.N, maxDrawings)), "response_format": "b64_json"}
 	// a model named goes to the images API named, so a gateway key's
@@ -211,7 +211,7 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 	if strings.TrimSpace(a.Model) != "" {
 		ref, err := mediaModelFor(r, mcpserver.GenerateImageTool, a.Model)
 		if err != nil {
-			return nil, mcpserver.ToolResult(err.Error(), true)
+			return nil, mcpserver.ErrorResult(err)
 		}
 		req["model"] = ref
 	}
@@ -230,18 +230,18 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 	if edit {
 		var images []map[string]string
 		for _, ref := range a.References {
-			src, err := mcpImageSrc(r, strings.TrimSpace(ref), mcpserver.GenerateImageTool)
+			src, err := s.mcpImageSrc(r, strings.TrimSpace(ref), mcpserver.GenerateImageTool)
 			if err != nil {
-				return nil, mcpserver.ToolResult(err.Error(), true)
+				return nil, mcpserver.ErrorResult(err)
 			}
 			size += len(src)
 			images = append(images, map[string]string{"image_url": src})
 		}
 		req["images"] = images
 		if a.Mask != "" {
-			src, err := mcpImageSrc(r, a.Mask, mcpserver.GenerateImageTool)
+			src, err := s.mcpImageSrc(r, a.Mask, mcpserver.GenerateImageTool)
 			if err != nil {
-				return nil, mcpserver.ToolResult(err.Error(), true)
+				return nil, mcpserver.ErrorResult(err)
 			}
 			size += len(src)
 			req["mask"] = map[string]string{"image_url": src}
@@ -250,7 +250,7 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 	who := access.Caller(r.Context())
 	release, err := reserveFor(who, int64(size), "", limitClock())
 	if err != nil {
-		return nil, mcpserver.ToolResult(err.Error(), true)
+		return nil, mcpserver.ErrorResult(err)
 	}
 	body, _ := json.Marshal(req)
 	path := "/v1/images/generations"
@@ -282,7 +282,8 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 			Mime    string `json:"mime_type"`
 			Revised string `json:"revised_prompt"`
 		} `json:"data"`
-		Text string `json:"text"`
+		Text   string   `json:"text"`
+		Fitted []string `json:"fitted_from"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &out)
 	if rec.Code() != http.StatusOK {
@@ -350,6 +351,9 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 		fmt.Fprintf(&b, "- %s\n", u)
 	}
 	b.WriteString(imagegen.PixelsSaid(pixels, tier))
+	if len(out.Fitted) > 0 {
+		fmt.Fprintf(&b, "The model's backend didn't draw at the size asked (https://github.com/openai/codex/issues/28723) but at %s; magpie cropped it about its centre and scaled it to the size asked, so an image scaled up has the size but not the detail of one drawn at it.\n", strings.Join(out.Fitted, ", "))
+	}
 	if len(content) < len(urls) {
 		fmt.Fprintf(&b, "Images over %d MB are only at their URL.\n", mcpserver.ImageInline>>20)
 	}
@@ -385,13 +389,13 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 		Seed       *int64   `json:"seed"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return mcpserver.ToolResult("invalid arguments: "+err.Error(), true)
+		return mcpserver.Reject("invalid arguments: " + err.Error())
 	}
 	if strings.TrimSpace(a.Prompt) == "" {
-		return mcpserver.ToolResult(mcpserver.GenerateVideoTool+" needs a prompt", true)
+		return mcpserver.Reject(mcpserver.GenerateVideoTool + " needs a prompt")
 	}
 	if a.Last = strings.TrimSpace(a.Last); a.Last != "" && strings.TrimSpace(a.Image) == "" {
-		return mcpserver.ToolResult("last_frame is where the video ends: give the frame it starts from in image", true)
+		return mcpserver.Reject("last_frame is where the video ends: give the frame it starts from in image")
 	}
 	req := map[string]any{"prompt": a.Prompt}
 	// the videos API sends a seed and a negative prompt on, among the
@@ -405,7 +409,7 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 	if strings.TrimSpace(a.Model) != "" {
 		ref, err := mediaModelFor(r, mcpserver.GenerateVideoTool, a.Model)
 		if err != nil {
-			return mcpserver.ToolResult(err.Error(), true)
+			return mcpserver.ErrorResult(err)
 		}
 		req["model"] = ref
 	}
@@ -413,34 +417,34 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 	case nil:
 	case float64:
 		if v != float64(int(v)) || v < 1 || v > 15 {
-			return mcpserver.ToolResult("seconds is a whole number from 1 to 15", true)
+			return mcpserver.Reject("seconds is a whole number from 1 to 15")
 		}
 		req["seconds"] = strconv.Itoa(int(v))
 	case string:
 		n, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil || n < 1 || n > 15 {
-			return mcpserver.ToolResult("seconds is a whole number from 1 to 15", true)
+			return mcpserver.Reject("seconds is a whole number from 1 to 15")
 		}
 		req["seconds"] = strconv.Itoa(n)
 	default:
-		return mcpserver.ToolResult("seconds is a whole number from 1 to 15", true)
+		return mcpserver.Reject("seconds is a whole number from 1 to 15")
 	}
 	if a.Size != "" {
 		req["size"] = a.Size
 	}
 	size := len(a.Prompt)
 	if a.Image != "" {
-		src, err := mcpImageSrc(r, strings.TrimSpace(a.Image), mcpserver.GenerateVideoTool)
+		src, err := s.mcpImageSrc(r, strings.TrimSpace(a.Image), mcpserver.GenerateVideoTool)
 		if err != nil {
-			return mcpserver.ToolResult(err.Error(), true)
+			return mcpserver.ErrorResult(err)
 		}
 		size += len(src)
 		req["input_reference"] = map[string]string{"image_url": src}
 	}
 	if a.Last != "" {
-		src, err := mcpImageSrc(r, a.Last, mcpserver.GenerateVideoTool)
+		src, err := s.mcpImageSrc(r, a.Last, mcpserver.GenerateVideoTool)
 		if err != nil {
-			return mcpserver.ToolResult(err.Error(), true)
+			return mcpserver.ErrorResult(err)
 		}
 		size += len(src)
 		req["last_frame"] = map[string]string{"image_url": src}
@@ -448,9 +452,9 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 	if len(a.References) > 0 {
 		var refs []map[string]string
 		for _, ref := range a.References {
-			src, err := mcpImageSrc(r, strings.TrimSpace(ref), mcpserver.GenerateVideoTool)
+			src, err := s.mcpImageSrc(r, strings.TrimSpace(ref), mcpserver.GenerateVideoTool)
 			if err != nil {
-				return mcpserver.ToolResult(err.Error(), true)
+				return mcpserver.ErrorResult(err)
 			}
 			size += len(src)
 			refs = append(refs, map[string]string{"image_url": src})
@@ -459,7 +463,7 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(size), "", limitClock())
 	if err != nil {
-		return mcpserver.ToolResult(err.Error(), true)
+		return mcpserver.ErrorResult(err)
 	}
 	body, _ := json.Marshal(req)
 	rec := mcpserver.NewReplyRecorder()
@@ -547,7 +551,7 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 // own id, or a drawing's, started by the same key.
 func (s *Server) imageMCPResult(r *http.Request, id string) map[string]any {
 	if id == "" {
-		return mcpserver.ToolResult(mcpserver.GenerationResultTool+" needs the id "+mcpserver.GenerateImageTool+" or "+mcpserver.GenerateVideoTool+" answered with", true)
+		return mcpserver.Reject(mcpserver.GenerationResultTool + " needs the id " + mcpserver.GenerateImageTool + " or " + mcpserver.GenerateVideoTool + " answered with")
 	}
 	if strings.HasPrefix(id, "video_") {
 		return s.imageMCPVideo(r, id)
@@ -557,7 +561,7 @@ func (s *Server) imageMCPResult(r *http.Request, id string) map[string]any {
 	j := st.Jobs[id]
 	st.Mu.Unlock()
 	if j == nil || j.Key != access.Caller(r.Context()).KeyID {
-		return mcpserver.ToolResult(fmt.Sprintf("no image is being made as %q (magpie may have been restarted, or it was made over an hour ago): generate it again", id), true)
+		return mcpserver.Reject(fmt.Sprintf("no image is being made as %q (magpie may have been restarted, or it was made over an hour ago): generate it again", id))
 	}
 	return s.imageMCPAwait(r, j)
 }

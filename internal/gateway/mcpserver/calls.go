@@ -113,12 +113,15 @@ func (u *Use) Get() (agent, server, provider, model string) {
 
 // Failure is what a failed call said: its JSON-RPC error's message, or
 // the text of a result that is an error; "" for one that worked.
-func Failure(result any, rpcErr map[string]any) string {
+// rejected is that it was the call's input that was turned away
+// (RejectsInput, RejectedMeta), not a failure of the tool's.
+func Failure(result any, rpcErr map[string]any) (msg string, rejected bool) {
 	if rpcErr != nil {
-		if s, _ := rpcErr["message"].(string); s != "" {
-			return s
+		msg, _ = rpcErr["message"].(string)
+		if msg == "" {
+			msg = "failed"
 		}
-		return "failed"
+		return msg, RejectsInput(rpcErr)
 	}
 	var res struct {
 		IsError bool `json:"isError"`
@@ -126,23 +129,25 @@ func Failure(result any, rpcErr map[string]any) string {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
+		Meta map[string]any `json:"_meta"`
 	}
 	switch v := result.(type) {
 	case map[string]any:
 		if e, _ := v["isError"].(bool); !e {
-			return ""
+			return "", false
 		}
 	case nil:
-		return ""
+		return "", false
 	}
 	b, err := json.Marshal(result)
 	if err != nil || json.Unmarshal(b, &res) != nil || !res.IsError {
-		return ""
+		return "", false
 	}
+	rejected, _ = res.Meta[RejectedMeta].(bool)
 	for _, c := range res.Content {
 		if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
-			return c.Text
+			return c.Text, rejected
 		}
 	}
-	return "failed"
+	return "failed", rejected
 }

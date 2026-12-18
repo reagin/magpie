@@ -524,6 +524,7 @@ func TestGatewayKeyGivenAModelIsNotGivenItsGroup(t *testing.T) {
 	fresh(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	autoGroupsOn(t)
 	google := &fake{t: t, ctype: "application/json", reply: `{"id":"from-google","choices":[]}`}
 	vertex := &fake{t: t, ctype: "application/json", reply: `{"id":"from-vertex","choices":[]}`}
 	for _, x := range []struct {

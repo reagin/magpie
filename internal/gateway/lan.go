@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"crypto/subtle"
 	"errors"
@@ -165,6 +166,11 @@ func namedPublicURL() string {
 // PublicURL is MAGPIE_PUBLIC_URL, with a scheme, else a LazyCat app's
 // address; "" when neither is set.
 func PublicURL() string { return publicURL() }
+
+// ReachURL is the address agents are told to reach the gateway at:
+// PublicURL when one is set (the proxy in front of it), else its own on
+// this computer.
+func ReachURL() string { return cmp.Or(publicURL(), URL()) }
 
 // OnNetwork: MAGPIE_ADDR puts the gateway beyond loopback (0.0.0.0 in the
 // Docker image, a server's or one interface's address), so it is reached
@@ -588,6 +594,12 @@ func lanGuard(next http.Handler) http.Handler {
 		// and no key (imageTokenAsked); the handler judges the token, and
 		// refuses one that opens nothing as a request without a key
 		if remote && imageTokenAsked(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		// and a file sent to an upload URL the router handed out
+		// (uploadTokenAsked), judged by its token the same way
+		if remote && uploadTokenAsked(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

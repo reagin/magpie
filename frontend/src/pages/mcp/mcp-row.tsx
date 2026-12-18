@@ -151,7 +151,7 @@ export function MCPRow({ server: s, handle, activity: act, period, open, onOpen,
                       <span className="min-w-0 flex-1 truncate text-sub text-muted-foreground" title={t.description}>{t.description}</span>
                       {calls && calls.calls > 0 && (
                         <span className="shrink-0 text-2xs text-muted-foreground tabular-nums" title={calls.last_error ? `最近的错误：${calls.last_error}` : undefined}>
-                          {formatInt(calls.calls)} 次{calls.failed ? <span className="text-destructive"> · {formatInt(calls.failed)} 失败</span> : null}
+                          {formatInt(calls.calls)} 次{calls.failed ? <span className="text-destructive"> · {formatInt(calls.failed)} 失败</span> : null}{calls.rejected ? <span className="text-warning"> · {formatInt(calls.rejected)} 被拒</span> : null}
                         </span>
                       )}
                       <Switch

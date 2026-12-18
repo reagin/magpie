@@ -34,13 +34,14 @@ docker compose exec magpie bash
 | `/v1/*`、`/v1beta/*` | OpenAI、Anthropic、Gemini 兼容接口，`/v1/magpie/*` 是 magpie 自己的用量、额度与路由接口 | 网关密钥 |
 | `/models`、`/chat/completions`、`/responses`、`/messages`、`/embeddings`、`/rerank`、`/images/*`、`/audio/*`、`/videos/*`、`/realtime` | 不带 `/v1` 的同名接口，供把基础地址写成根路径的客户端使用 | 网关密钥 |
 | `/api/tags`、`/api/version`、`/api/chat`、`/api/generate`、`/api/show` | Ollama 兼容接口 | 网关密钥 |
-| `/mcp/*` | MCP router 与内置工具（搜索、识图、生图） | 网关密钥 |
+| `/mcp/*` | MCP router 与内置工具（搜索、识图、视频识别、语音转写、生图） | 网关密钥 |
+| `/mcp/magpie/uploads/*` | 另一台电脑上的 agent 用 router 的 `upload_file` 拿到的上传地址，用 `curl -T` 把文件发给内置工具读取；每个地址只收一个文件，最大 25 MB，一小时内有效 | 地址里的一次性令牌 |
 | `/backend-api/codex/*`、`/alpha/search`、`/magpie-ca.crt` | Codex 与搜索的兼容接口、magpie 的 CA 证书 | 网关密钥 |
 | `/` | 网关信息（JSON），容器的健康检查读这里；浏览器打开时跳转到 `/admin/` | 网关密钥（容器内的健康检查不需要） |
 
 管理页只用 `/admin/` 这一个前缀，网关的任何接口都不在它下面；网关的 `/api/*` 是 Ollama 接口，所以管理页的数据接口放在 `/admin/api/*`，两者不会混淆。`MAGPIE_ALLOW_IPS` 同时限制管理页和网关。
 
-经反向代理发布时，把整个站点转发到 `MAGPIE_PORT` 即可，不需要拆分路径；同时设置 `MAGPIE_PUBLIC_URL` 与 `MAGPIE_TRUST_PROXY=1`。代理与 magpie 在同一台机器上时，再设 `MAGPIE_HOST=127.0.0.1`，端口就不会绕过代理直接暴露在公网上。
+经反向代理发布时，把整个站点转发到 `MAGPIE_PORT` 即可，不需要拆分路径；同时设置 `MAGPIE_PUBLIC_URL` 与 `MAGPIE_TRUST_PROXY=1`。管理页显示和复制的网关、MCP 地址都取 `MAGPIE_PUBLIC_URL`；代理的请求体上限（nginx 的 `client_max_body_size`）至少设为 25m，上传的文件才能完整送到。代理与 magpie 在同一台机器上时，再设 `MAGPIE_HOST=127.0.0.1`，端口就不会绕过代理直接暴露在公网上。
 
 ## 容器内的目录
 

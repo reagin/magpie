@@ -93,21 +93,25 @@ func TestMCPToolCallIsARequestRow(t *testing.T) {
 	}
 }
 
-// A call that fails says so, and a call to a tool the server has not is
-// a row too, failed.
+// A call whose input is turned away is a row that says so and is marked
+// rejected, apart from a failure: an id no drawing has, and a tool the
+// server has not; the client is told so in the result's _meta.
 func TestMCPToolCallFailureIsKept(t *testing.T) {
 	s, _ := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	t.Cleanup(s.imageStore.Running.Wait)
 	h := lanGuard(s.Handler())
-	readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": "img_nothing"})))
-	w := imagePost(h, "127.0.0.1:5000", imageToolCall("draw_me", map[string]any{"prompt": "x"}))
+	w := imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": "img_nothing"}))
+	if !strings.Contains(w.Body.String(), `"`+mcpserver.RejectedMeta+`":true`) {
+		t.Fatalf("the result doesn't say the input was turned away: %s", w.Body)
+	}
+	w = imagePost(h, "127.0.0.1:5000", imageToolCall("draw_me", map[string]any{"prompt": "x"}))
 	if w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	rows := mcpRows(t)
-	if len(rows) != 2 || rows[0].Requested != mcpserver.GenerationResultTool || !strings.Contains(rows[0].Error, "no image is being made") ||
-		rows[1].Requested != "draw_me" || rows[1].Error == "" {
+	if len(rows) != 2 || rows[0].Requested != mcpserver.GenerationResultTool || !strings.Contains(rows[0].Error, "no image is being made") || !rows[0].Rejected ||
+		rows[1].Requested != "draw_me" || rows[1].Error == "" || !rows[1].Rejected {
 		t.Fatalf("rows %+v", rows)
 	}
 }
@@ -184,7 +188,7 @@ func TestMCPHubCallIsARequestRow(t *testing.T) {
 	if r := rows[0]; r.Requested != "github__create_issue" || r.Host != "github" || r.Agent != "claude" || r.Error != "" || r.Provider != "" {
 		t.Fatalf("hub row %+v", r)
 	}
-	if r := rows[1]; r.Host != "fs" || !strings.Contains(r.Error, "fs is down") {
+	if r := rows[1]; r.Host != "fs" || !strings.Contains(r.Error, "fs is down") || r.Rejected {
 		t.Fatalf("failed hub row %+v", r)
 	}
 	if _, text := loggedRows(t); strings.Contains(text, "secret-plum-title") {

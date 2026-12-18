@@ -19,6 +19,7 @@ import (
 // the model is gone and to pick another, not every id magpie has.
 func TestFoundGroupGoneGoesToItsModel(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"gpt-6.1-sol", "gpt-5.6-sol"}, a)
 	serveOn(t, "b", "kb", []string{"gpt-6.1-sol", "gpt-5.6-sol"}, b)

@@ -15,6 +15,7 @@ func TestAutoGroupSkip(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	autoGroupsOn(t)
 	for _, id := range []string{"a", "b", "c"} {
 		models := []string{"kimi-k3", "x"}
 		if id == "c" {

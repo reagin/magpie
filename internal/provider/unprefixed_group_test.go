@@ -77,6 +77,7 @@ func TestFoundGroupTakesAModelListedWithoutItsMaker(t *testing.T) {
 		// what it is: no group takes it on a guess
 		Provider{ID: "rl", Catalog: "relay", Models: []string{"k3.1-pro"}},
 	)
+	autoGroupsOn(t)
 	for gid, want := range map[string][]string{
 		"auto-kimi-k3-1-pro":           {"kc/k3.1-pro", "ocg/kimi-k3.1-pro", "dv/kimi-k3.1-pro"},
 		"auto-kimi-k3":                 {"kc/k3", "ocg/kimi-k3"},
@@ -117,6 +118,7 @@ func TestFoundGroupOfUnprefixedIDsAloneIsTheModels(t *testing.T) {
 		Provider{ID: "kc", Catalog: "kimi-code-plan-global", Models: []string{"k3.1-pro"}},
 		Provider{ID: "kccn", Catalog: "kimi-code-plan-cn", Models: []string{"k3.1-pro"}},
 	)
+	autoGroupsOn(t)
 	g := foundGroup(t, "auto-kimi-k3-1-pro")
 	if g.Ref() != "auto/kimi-k3.1-pro" {
 		t.Errorf("the group is %q", g.Ref())
@@ -145,6 +147,7 @@ func TestFoundGroupTakesKimiCodesPreset(t *testing.T) {
 			}
 			kc.Models = []string{"k3.1-pro", "k3"}
 			unprefixedHome(t, kc, Provider{ID: "ocg", Models: []string{"kimi-k3.1-pro", "kimi-k3.1"}})
+			autoGroupsOn(t)
 			got := membersOf(t, "auto-kimi-k3-1-pro")
 			if want := []string{preset + "/k3.1-pro", "ocg/kimi-k3.1-pro"}; !slices.Equal(got, want) {
 				t.Errorf("members %v, want %v", got, want)

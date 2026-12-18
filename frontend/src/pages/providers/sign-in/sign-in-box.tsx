@@ -188,7 +188,7 @@ export function SignInBox({ signing: s, begin, cancel, ask, addToken }: {
       <>登录 {sub.name}</>,
       <>
         {close}
-        <Way onClick={() => begin(sub, { user: s.user, linkAsked: true })}>在另一台电脑上登录…</Way>
+        <Way onClick={() => begin(sub, { user: s.user, linkAsked: true })}>在另一台设备上登录…</Way>
         <Button type="button" className="px-2.5" onClick={() => begin(sub, { user: s.user })}>在这台电脑上登录</Button>
       </>,
     );
@@ -254,8 +254,8 @@ export function SignInBox({ signing: s, begin, cancel, ask, addToken }: {
   const say = !st ? "正在开始登录…"
     : st.instructions ? st.instructions
     : s.blocked ? "浏览器拦下了登录页面，没让它打开。请点「打开」，或把链接复制到浏览器里打开。"
-    : two ? (linkOnly ? "在另一台电脑的浏览器里完成这两步。" : "完成后账号会出现在这里。")
-    : linkOnly ? (st.code ? "在另一台电脑的浏览器里打开下面的页面，输入验证码。" : "把下面的链接复制到另一台电脑的浏览器里打开并登录。")
+    : two ? (linkOnly ? "在另一台设备的浏览器里完成这两步。" : "完成后账号会出现在这里。")
+    : linkOnly ? (st.code ? "在另一台设备的浏览器里打开下面的页面，输入验证码。" : "把下面的链接复制到另一台设备的浏览器里打开并登录。")
     : st.pasteCode ? "已打开登录页，请将页面显示的代码粘贴到下方。"
     : st.code && sub.agent === "codex" ? "已打开 ChatGPT 设备登录页，请在其中输入下方验证码；完成后账号会出现在这里。"
     : st.code ? "已打开 GitHub 设备登录页，请在其中输入下方验证码；完成后账号会出现在这里。"

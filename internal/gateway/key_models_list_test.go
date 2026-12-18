@@ -52,6 +52,7 @@ func listedNow(who access.Identity, es []provider.Entry) []string {
 // a found group, the key's accounts and an account's own models (#474).
 func TestKeyListShowsWhatItDid(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	var planMs, spareMs []string
 	for i := range 40 {
 		planMs = append(planMs, fmt.Sprintf("m%03d", i))

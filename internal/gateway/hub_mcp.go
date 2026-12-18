@@ -287,6 +287,9 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpserver.Message) 
 		if mcpserver.HubCodeOn(len(ts)) {
 			list = append(list, mcpserver.HubCodeSpec(where, onDemand, mcpserver.HubSkillsOf(agent), mcpserver.HubCodeBudget(ts)))
 		}
+		if hubUploads(r, ts) {
+			list = append(list, mcpserver.UploadSpec(where))
+		}
 		return map[string]any{"tools": list}, nil
 	case "tools/call":
 		var p struct {
@@ -314,6 +317,10 @@ func (s *Server) hubMCPCall(r *http.Request, agent string, m mcpserver.Message) 
 				r, end := withHubRelay(r, agent, p.Meta.ProgressToken, false)
 				defer end()
 				return s.hubCodeRun(r, agent, ts, p.Arguments, p.Meta), nil
+			}
+		case mcpserver.UploadTool:
+			if hubUploads(r, ts) {
+				return s.uploadMCPCall(r, p.Arguments), nil
 			}
 		}
 		// the server's progress and log lines on this call's stream, for
@@ -408,11 +415,11 @@ func (s *Server) hubMCPRun(r *http.Request, agent string, t mcpserver.NamedTool,
 	// every hub call comes here: a tool the gateway key may not use is
 	// refused whichever way it was found
 	if who := access.Caller(r.Context()); !who.MCPAllows(t.Server, t.Tool) {
-		return mcpserver.ToolResult(mcpserver.KeyToolRefused(who, t.Server, t.Tool), true)
+		return mcpserver.Reject(mcpserver.KeyToolRefused(who, t.Server, t.Tool))
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(args)), "", limitClock())
 	if err != nil {
-		return mcpserver.ToolResult(err.Error(), true)
+		return mcpserver.ErrorResult(err)
 	}
 	defer release()
 	if len(args) == 0 || string(args) == "null" {
@@ -535,4 +542,18 @@ func hubRoots(r *http.Request, meta mcpserver.HubCallMeta) []string {
 		}
 	}
 	return roots
+}
+
+// hubUploads is whether the router gives r's agent upload_file: an agent
+// on another computer, given a tool of magpie's own that reads a file,
+// which can't read that agent's files by their path.
+func hubUploads(r *http.Request, ts []mcpserver.NamedTool) bool {
+	if local(r) {
+		return false
+	}
+	names := make([]string, len(ts))
+	for i, t := range ts {
+		names[i] = t.Name
+	}
+	return mcpserver.UploadsFor(names)
 }

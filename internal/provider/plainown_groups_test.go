@@ -13,6 +13,7 @@ import (
 // twice keeps its suffix, so a picker never shows one name twice.
 func TestPlainOwnNamesGroups(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	if err := SetModelName("a/sol", "My Sol"); err != nil {
 		t.Fatal(err)
 	}

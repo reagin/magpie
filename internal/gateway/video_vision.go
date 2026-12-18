@@ -88,7 +88,7 @@ func VideoSeerMissingOf(v string) string {
 func (s *Server) videoMCPRun(r *http.Request, video, prompt, asked, effort string) (string, error) {
 	tool := mcpserver.VideoVisionTool
 	if video == "" {
-		return "", mcpserver.SearchError(tool + " needs a video: a file path, an http(s) URL or a data URL")
+		return "", mcpserver.Rejected(tool + " needs a video: a file path, an http(s) URL or a data URL")
 	}
 	model, ok := videoSeer()
 	if asked != "" {
@@ -104,7 +104,7 @@ func (s *Server) videoMCPRun(r *http.Request, video, prompt, asked, effort strin
 		}
 		return "", mcpserver.SearchError("magpie has no model that watches videos: add a provider with one that takes video (Gemini, Qwen-VL, GLM-V, Doubao Seed), or pick one in Extensions → MCP → Built-in tools → Video recognition")
 	}
-	src, err := mcpVideoSrc(r, video)
+	src, err := s.mcpVideoSrc(r, video)
 	if err != nil {
 		return "", err
 	}
@@ -202,14 +202,15 @@ func chatReplyText(code int, b []byte) (string, string) {
 // mcpVideoSrc is the video analyze_video was given, as a video_url part
 // takes it: a URL as it is, for the model's vendor to fetch; a data URL of
 // a video as it is; a file read into a data URL, only for an agent on this
-// computer, as mcpImageSrc reads an image.
-func mcpVideoSrc(r *http.Request, video string) (string, error) {
+// computer, as mcpImageSrc reads an image, or one sent to the router's
+// upload URL (uploaded).
+func (s *Server) mcpVideoSrc(r *http.Request, video string) (string, error) {
 	tool := mcpserver.VideoVisionTool
 	low := strings.ToLower(video)
 	switch {
 	case strings.HasPrefix(low, "data:"):
 		if !strings.HasPrefix(low, "data:video/") || !strings.Contains(low[:min(len(low), 64)], ";base64,") {
-			return "", mcpserver.SearchError(tool + " takes a data URL of a video in base64 (data:video/mp4;base64,...)")
+			return "", mcpserver.Rejected(tool + " takes a data URL of a video in base64 (data:video/mp4;base64,...)")
 		}
 		if _, data, _ := strings.Cut(video, ","); base64.StdEncoding.DecodedLen(len(data)) > mcpserver.VideoFileMax+2 {
 			return "", videoTooLarge("the data URL")
@@ -217,6 +218,12 @@ func mcpVideoSrc(r *http.Request, video string) (string, error) {
 		return video, nil
 	case strings.HasPrefix(low, "http://"), strings.HasPrefix(low, "https://"):
 		return video, nil
+	}
+	if b, name, ctype, ok, err := s.uploaded(r, video, tool, mcpserver.VideoFileMax); ok {
+		if err != nil {
+			return "", err
+		}
+		return videoDataURL(b, name, ctype, video)
 	}
 	p := video
 	if strings.HasPrefix(low, "file://") {
@@ -228,37 +235,47 @@ func mcpVideoSrc(r *http.Request, video string) (string, error) {
 		}
 	}
 	if !filepath.IsAbs(p) {
-		return "", mcpserver.SearchError(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + video + " is none of them")
+		return "", mcpserver.Rejected(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + video + " is none of them")
 	}
 	if !local(r) {
-		return "", mcpserver.SearchError(tool + " reads a file only for an agent on the computer magpie runs on: from another computer, send the video as a data URL (data:video/mp4;base64,...) or an http(s) URL")
+		return "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " (a tool of magpie's MCP router) and give its magpie-upload: reference, or give the video as an http(s) URL or a data URL (data:video/mp4;base64,...)")
 	}
 	f, err := os.Open(p)
 	if err != nil {
-		return "", mcpserver.SearchError(tool + " couldn't read " + p + ": " + err.Error())
+		return "", mcpserver.Rejected(tool + " couldn't read " + p + ": " + err.Error())
 	}
 	defer f.Close()
 	if st, err := f.Stat(); err == nil && st.IsDir() {
-		return "", mcpserver.SearchError(p + " is a folder, not a video")
+		return "", mcpserver.Rejected(p + " is a folder, not a video")
 	} else if err == nil && st.Size() > mcpserver.VideoFileMax {
 		return "", videoTooLarge(p)
 	}
 	b, err := io.ReadAll(io.LimitReader(f, mcpserver.VideoFileMax+1))
 	if err != nil {
-		return "", mcpserver.SearchError(tool + " couldn't read " + p + ": " + err.Error())
+		return "", mcpserver.Rejected(tool + " couldn't read " + p + ": " + err.Error())
 	}
 	if len(b) > mcpserver.VideoFileMax {
 		return "", videoTooLarge(p)
 	}
-	mt, ok := mcpserver.VideoTypes[strings.ToLower(path.Ext(p))]
+	return videoDataURL(b, p, "", p)
+}
+
+// videoDataURL is video b as a data URL: of the type its name's extension
+// says, else the one it was sent as, else the one its bytes read as;
+// where names it in what is said.
+func videoDataURL(b []byte, name, ctype, where string) (string, error) {
+	mt, ok := mcpserver.VideoTypes[strings.ToLower(path.Ext(name))]
+	if !ok && strings.HasPrefix(ctype, "video/") {
+		mt, ok = ctype, true
+	}
 	if !ok {
 		if mt, _, _ = strings.Cut(http.DetectContentType(b), ";"); !strings.HasPrefix(mt, "video/") {
-			return "", mcpserver.SearchError(p + " isn't a video " + tool + " can watch (mp4, mov, webm, mpeg, avi, mkv…): it reads as " + mt)
+			return "", mcpserver.Rejected(where + " isn't a video " + mcpserver.VideoVisionTool + " can watch (mp4, mov, webm, mpeg, avi, mkv…): it reads as " + mt)
 		}
 	}
 	return "data:" + mt + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 }
 
 func videoTooLarge(where string) error {
-	return mcpserver.SearchError(fmt.Sprintf("%s is over %d MB: %s sends a video up to %d MB itself; give a larger one as an http(s) URL", where, mcpserver.VideoFileMax>>20, mcpserver.VideoVisionTool, mcpserver.VideoFileMax>>20))
+	return mcpserver.Rejected(fmt.Sprintf("%s is over %d MB: %s sends a video up to %d MB itself; give a larger one as an http(s) URL", where, mcpserver.VideoFileMax>>20, mcpserver.VideoVisionTool, mcpserver.VideoFileMax>>20))
 }

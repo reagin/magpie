@@ -129,12 +129,16 @@ func (s *Server) hubOwnRun(r *http.Request, t mcpserver.NamedTool, args json.Raw
 	}
 	params, err := json.Marshal(map[string]any{"name": t.Tool, "arguments": args})
 	if err != nil {
-		return mcpserver.ToolResult(err.Error(), true)
+		return mcpserver.ErrorResult(err)
 	}
 	res, rpcErr := call(r, mcpserver.Message{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
 	if rpcErr != nil {
 		msg, _ := rpcErr["message"].(string)
-		return mcpserver.ToolResult("The MCP server "+t.Server+" couldn't run "+t.Tool+": "+msg, true)
+		msg = "The MCP server " + t.Server + " couldn't run " + t.Tool + ": " + msg
+		if mcpserver.RejectsInput(rpcErr) {
+			return mcpserver.Reject(msg)
+		}
+		return mcpserver.ToolResult(msg, true)
 	}
 	return res
 }

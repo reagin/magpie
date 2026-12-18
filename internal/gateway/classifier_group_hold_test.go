@@ -22,6 +22,7 @@ func TestClassifierModelHeldToItsGroupsAccount(t *testing.T) {
 	for _, held := range []bool{true, false} {
 		t.Run(fmt.Sprint("held=", held), func(t *testing.T) {
 			codexSignedIn(t, "spare@example.com")
+			autoGroupsOn(t)
 			asked := lunaBackend(t)
 			user := provider.LoginID("codex", "spare@example.com")
 			relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

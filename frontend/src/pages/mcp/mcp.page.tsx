@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plug, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { arrangeMCP, changeMCP, getMCPActivity, mcpKey, saveMCP, type MCPPeriod, type MCPServer } from "@/api/mcp.api";
@@ -15,10 +15,11 @@ import { Input } from "@/components/ui/input";
 import { useArrive } from "@/hooks/use-arrive";
 import { usePicking } from "@/hooks/use-picking";
 import { useSettings } from "@/hooks/use-settings";
+import { gatewayURL } from "@/utils/gateway-url";
 import { runEach } from "@/utils/run-each";
 import { cn } from "cn";
 import { BuiltinTools } from "./builtin-tools";
-import { MCPActivityCard, MCPFailures, mcpPeriods } from "./mcp-activity";
+import { MCPActivityCard, mcpPeriods } from "./mcp-activity";
 import { MCPEditor } from "./mcp-editor";
 import { MCPRow, ServerIcon, serverSub } from "./mcp-row";
 import { useMCP, useMCPChange } from "./use-mcp";
@@ -26,7 +27,8 @@ import { useMCP, useMCPChange } from "./use-mcp";
 // the router's own address, the one agents are given
 function RouterCard({ path }: { path: string }) {
   const s = useSettings();
-  const url = s.data ? `${s.data.gateway}${path}` : "";
+  const base = gatewayURL(s.data?.gateway);
+  const url = base ? `${base}${path}` : "";
   return (
     <List>
       <div className="flex min-h-14 items-center gap-3 py-2.5 pr-3 pl-3.5">
@@ -48,15 +50,17 @@ function RouterCard({ path }: { path: string }) {
 }
 
 // MCPPage is the MCP router: its address, magpie's own tools it gives
-// with the model each runs on, how its tool calls went over a period and
-// which failed, then its servers under their own bar (adding one, its
-// editor in the list's place; picking some to delete; finding one), each with
-// its calls, put in order, checked, signed in to, edited and its tools
-// turned on or off.
+// with the model each runs on, its servers under their own bar (adding
+// one, its editor in the list's place; picking some to delete; finding
+// one), each with its calls, put in order, checked, signed in to, edited
+// and its tools turned on or off, and last how its tool calls went over
+// a period, so the card's height, whatever the period holds, moves
+// nothing above it.
 export function MCPPage() {
   const q = useMCP();
   const [period, setPeriod] = useState<MCPPeriod>("7d");
-  const act = useQuery({ queryKey: ["mcp", "activity", period], queryFn: ({ signal }) => getMCPActivity(period, signal), refetchInterval: 15_000 });
+  // a period switched to keeps the last one's figures until its own come
+  const act = useQuery({ queryKey: ["mcp", "activity", period], queryFn: ({ signal }) => getMCPActivity(period, signal), refetchInterval: 15_000, placeholderData: keepPreviousData });
   const periodName = mcpPeriods.find((p) => p.value === period)?.label ?? "";
   const [openName, setOpenName] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -135,12 +139,6 @@ export function MCPPage() {
           <>
             <RouterCard path={q.data.path} />
             <BuiltinTools own={q.data.own ?? {}} />
-            {act.data && act.data.calls + act.data.prev_calls > 0 && (
-              <>
-                <MCPActivityCard a={act.data} period={period} onPeriod={setPeriod} />
-                <MCPFailures failures={act.data.failures} />
-              </>
-            )}
             {/* the servers: their heading and bar, then their list */}
             <section className="flex flex-col gap-1.5">
               {/* the servers' own bar, on their heading: adding, Select
@@ -196,6 +194,7 @@ export function MCPPage() {
                 />
               )}
             </section>
+            {act.data && <MCPActivityCard a={act.data} period={period} onPeriod={setPeriod} />}
           </>
         )}
       </Page>

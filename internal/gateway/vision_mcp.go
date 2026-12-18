@@ -101,7 +101,7 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 			said, err = s.videoMCPRun(r, strings.TrimSpace(a.Video), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
 		}
 		if err != nil {
-			return mcpserver.ToolResult(err.Error(), true), nil
+			return mcpserver.ErrorResult(err), nil
 		}
 		return mcpserver.ToolResult(said, false), nil
 	}
@@ -117,9 +117,9 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 // its own.
 func (s *Server) visionMCPRun(r *http.Request, image, prompt, asked, effort string) (string, error) {
 	if image == "" {
-		return "", mcpserver.SearchError("analyze_image needs an image: a file path, an http(s) URL or a data URL")
+		return "", mcpserver.Rejected("analyze_image needs an image: a file path, an http(s) URL or a data URL")
 	}
-	src, err := mcpImageSrc(r, image, mcpserver.VisionTool)
+	src, err := s.mcpImageSrc(r, image, mcpserver.VisionTool)
 	if err != nil {
 		return "", err
 	}
@@ -162,20 +162,31 @@ func (s *Server) visionMCPRun(r *http.Request, image, prompt, asked, effort stri
 
 // mcpImageSrc is an image an MCP tool (tool, which names it in what it says)
 // was given, as the gateway's own APIs take it: a URL or data URL as it
-// is, a file read into a data URL. A file is read only for an agent on
+// is, a file read into a data URL, a file sent to the router's upload URL
+// (uploaded) too. A file is read only for an agent on
 // this computer: another machine's path names none of its own here, and a
 // shared magpie's files aren't its callers'. analyze_image and the image
 // server's tools (image_mcp.go) read their images through it.
-func mcpImageSrc(r *http.Request, image, tool string) (string, error) {
+func (s *Server) mcpImageSrc(r *http.Request, image, tool string) (string, error) {
 	low := strings.ToLower(image)
 	switch {
 	case strings.HasPrefix(low, "data:"):
 		if !strings.HasPrefix(low, "data:image/") || !strings.Contains(low[:min(len(low), 64)], ";base64,") {
-			return "", mcpserver.SearchError(tool + " takes a data URL of an image in base64 (data:image/png;base64,...)")
+			return "", mcpserver.Rejected(tool + " takes a data URL of an image in base64 (data:image/png;base64,...)")
 		}
 		return image, nil
 	case strings.HasPrefix(low, "http://"), strings.HasPrefix(low, "https://"):
 		return image, nil
+	}
+	if b, _, _, ok, err := s.uploaded(r, image, tool, mcpserver.VisionFileMax); ok {
+		if err != nil {
+			return "", err
+		}
+		mime := http.DetectContentType(b)
+		if !strings.HasPrefix(mime, "image/") {
+			return "", mcpserver.Rejected(image + " isn't an image " + tool + " can read (PNG, JPEG, GIF or WebP): it reads as " + mime)
+		}
+		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 	}
 	path := image
 	if strings.HasPrefix(low, "file://") {
@@ -187,31 +198,31 @@ func mcpImageSrc(r *http.Request, image, tool string) (string, error) {
 		}
 	}
 	if !filepath.IsAbs(path) {
-		return "", mcpserver.SearchError(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + image + " is none of them")
+		return "", mcpserver.Rejected(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + image + " is none of them")
 	}
 	if !local(r) {
-		return "", mcpserver.SearchError(tool + " reads a file only for an agent on the computer magpie runs on: from another computer, send the image as a data URL (data:image/png;base64,...) or an http(s) URL")
+		return "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " (a tool of magpie's MCP router) and give its magpie-upload: reference, or give the image as an http(s) URL or a data URL (data:image/png;base64,...)")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return "", mcpserver.SearchError(tool + " couldn't read " + path + ": " + err.Error())
+		return "", mcpserver.Rejected(tool + " couldn't read " + path + ": " + err.Error())
 	}
 	defer f.Close()
 	if st, err := f.Stat(); err == nil && st.IsDir() {
-		return "", mcpserver.SearchError(path + " is a folder, not an image")
+		return "", mcpserver.Rejected(path + " is a folder, not an image")
 	} else if err == nil && st.Size() > mcpserver.VisionFileMax {
-		return "", mcpserver.SearchError(fmt.Sprintf("%s is %d MB: %s reads images up to %d MB", path, st.Size()>>20, tool, mcpserver.VisionFileMax>>20))
+		return "", mcpserver.Rejected(fmt.Sprintf("%s is %d MB: %s reads images up to %d MB", path, st.Size()>>20, tool, mcpserver.VisionFileMax>>20))
 	}
 	b, err := io.ReadAll(io.LimitReader(f, mcpserver.VisionFileMax+1))
 	if err != nil {
-		return "", mcpserver.SearchError(tool + " couldn't read " + path + ": " + err.Error())
+		return "", mcpserver.Rejected(tool + " couldn't read " + path + ": " + err.Error())
 	}
 	if len(b) > mcpserver.VisionFileMax {
-		return "", mcpserver.SearchError(fmt.Sprintf("%s is over %d MB: %s reads images up to %d MB", path, mcpserver.VisionFileMax>>20, tool, mcpserver.VisionFileMax>>20))
+		return "", mcpserver.Rejected(fmt.Sprintf("%s is over %d MB: %s reads images up to %d MB", path, mcpserver.VisionFileMax>>20, tool, mcpserver.VisionFileMax>>20))
 	}
 	mime := http.DetectContentType(b)
 	if !strings.HasPrefix(mime, "image/") {
-		return "", mcpserver.SearchError(path + " isn't an image " + tool + " can read (PNG, JPEG, GIF or WebP): it reads as " + mime)
+		return "", mcpserver.Rejected(path + " isn't an image " + tool + " can read (PNG, JPEG, GIF or WebP): it reads as " + mime)
 	}
 	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b), nil
 }

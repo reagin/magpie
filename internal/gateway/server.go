@@ -72,7 +72,9 @@ type Server struct {
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
 	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore   mcpserver.ImageStore
+	imageStore mcpserver.ImageStore
+	// uploads are the router's upload URLs and their files (upload_mcp.go)
+	uploads      uploadStore
 	debug        bool
 	trace        trace // what routing did with each request, for the Gateway view
 	titlePrompts titlePrompts
@@ -696,6 +698,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc(mcpserver.SpeechPath, s.speechMCP)
 	mux.HandleFunc(mcpserver.ImagePath, s.imageMCP)
 	mux.HandleFunc(mcpserver.ImageFiles+"{name}", s.imageMCPFile)
+	mux.HandleFunc(mcpserver.UploadPath+"{id}", s.uploadMCPFile)
 	mux.HandleFunc(mcpserver.ToolsPath, s.toolsMCP)
 	mux.HandleFunc(mcpserver.ToolsOne+"{plugin}", s.toolsMCPOne)
 	mux.HandleFunc(mcpserver.HubPath+"{agent}", s.hubMCP)

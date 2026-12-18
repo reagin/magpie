@@ -77,9 +77,9 @@ func seerFor(r *http.Request, tool, asked string, video bool) (string, error) {
 		what = "video"
 	}
 	if len(shown) == 0 {
-		return "", mcpserver.SearchError(fmt.Sprintf("%s can't look with %s: no model that takes %s may be used with this key; leave model out to use the one set in magpie", tool, asked, what))
+		return "", mcpserver.Rejected(fmt.Sprintf("%s can't look with %s: no model that takes %s may be used with this key; leave model out to use the one set in magpie", tool, asked, what))
 	}
-	return "", mcpserver.SearchError(fmt.Sprintf("%s can't look with %s: it takes a model that takes %s, one of %s; or leave model out to use the one set in magpie", tool, asked, what, strings.Join(shown, ", ")))
+	return "", mcpserver.Rejected(fmt.Sprintf("%s can't look with %s: it takes a model that takes %s, one of %s; or leave model out to use the one set in magpie", tool, asked, what, strings.Join(shown, ", ")))
 }
 
 // effortArg is a vision tool's effort argument as asked ("" when it is
@@ -89,5 +89,5 @@ func effortArg(asked string) (string, error) {
 	if asked == "" || slices.Contains(mcpserver.Efforts, asked) {
 		return asked, nil
 	}
-	return "", mcpserver.SearchError(fmt.Sprintf("effort is one of %s, not %q", strings.Join(mcpserver.Efforts, ", "), asked))
+	return "", mcpserver.Rejected(fmt.Sprintf("effort is one of %s, not %q", strings.Join(mcpserver.Efforts, ", "), asked))
 }

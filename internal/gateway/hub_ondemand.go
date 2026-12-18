@@ -56,10 +56,10 @@ func hubCallNamed(ctx context.Context, ts []mcpserver.NamedTool, agent, name str
 func (s *Server) hubCallByName(r *http.Request, agent string, ts []mcpserver.NamedTool, args json.RawMessage, meta mcpserver.HubCallMeta) any {
 	name, inner, err := mcpserver.HubCallArgs(args)
 	if err != nil {
-		return mcpserver.ToolResult(mcpserver.HubCallTool+" takes {\"name\": \"<server>__<tool>\", \"arguments\": {…}}: "+err.Error(), true)
+		return mcpserver.Reject(mcpserver.HubCallTool + " takes {\"name\": \"<server>__<tool>\", \"arguments\": {…}}: " + err.Error())
 	}
 	if name == "" {
-		return mcpserver.ToolResult(mcpserver.HubCallTool+" needs the name of the tool to run; "+mcpserver.HubFindTool+" gives the tools' names.", true)
+		return mcpserver.Reject(mcpserver.HubCallTool + " needs the name of the tool to run; " + mcpserver.HubFindTool + " gives the tools' names.")
 	}
 	t, ok := hubCallNamed(r.Context(), ts, agent, name)
 	if !ok {
@@ -69,7 +69,7 @@ func (s *Server) hubCallByName(r *http.Request, agent string, ts []mcpserver.Nam
 		} else {
 			why += " " + mcpserver.HubFindTool + " gives the tools' names."
 		}
-		return mcpserver.ToolResult(why, true)
+		return mcpserver.Reject(why)
 	}
 	return s.hubCall(r, agent, t, inner, meta)
 }

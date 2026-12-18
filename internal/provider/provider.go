@@ -958,9 +958,10 @@ type file struct {
 	// when asked that magpie had put on the list itself were taken off,
 	// once (dropQuietSearches); one the user adds after stays.
 	QuietSearchesDropped bool `json:"quietSearchesDropped,omitempty"`
-	// NoAutoGroups: the user turned off the groups magpie finds on its
-	// own (SetAutoGroups); the groups they made or changed stay.
-	NoAutoGroups bool `json:"noAutoGroups,omitempty"`
+	// AutoGroups: the user turned on the groups magpie finds on its own
+	// (SetAutoGroups). Off, as it is unless set, only the groups they made
+	// or changed are there.
+	AutoGroups bool `json:"autoGroups,omitempty"`
 	// AutoGroupSkip are the providers, by id, the user keeps out of the
 	// groups magpie finds (SetAutoGroupSkip; chenxiang0010 on Discord):
 	// their models are in none, so a model only one other provider serves

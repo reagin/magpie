@@ -18,6 +18,7 @@ import { useLookSave, useSettings } from "@/hooks/use-settings";
 import { useSettingsDialog } from "@/hooks/use-settings-dialog";
 import { queryClient, sessionKey } from "@/lib/query-client";
 import { useAppearance } from "@/providers/appearance";
+import { gatewayURL } from "@/utils/gateway-url";
 import { cn } from "cn";
 
 const themes: { value: Theme; label: string }[] = [
@@ -33,9 +34,10 @@ export const settingsKeys = /Mac|iPhone|iPad/.test(navigator.userAgent) ? ["⌘"
 // page can reach it
 function GatewayLine() {
   const q = useSettings();
-  const addr = q.data?.gateway.replace(/^https?:\/\//, "") ?? "";
+  const url = gatewayURL(q.data?.gateway);
+  const addr = url.replace(/^https?:\/\//, "");
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-sub text-muted-foreground" title={q.data?.gateway}>
+    <span className="flex min-w-0 items-center gap-1.5 text-sub text-muted-foreground" title={url || undefined}>
       <span className={cn("size-1.5 shrink-0 rounded-full", q.isError ? "bg-destructive" : q.data ? "bg-success" : "bg-text-faint")} aria-hidden />
       <span className="truncate">网关地址 {addr || "—"}</span>
     </span>

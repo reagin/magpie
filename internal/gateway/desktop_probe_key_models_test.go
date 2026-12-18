@@ -17,6 +17,7 @@ import (
 // (#4175).
 func TestClaudeDesktopProbeRefusalNamesTheModelChecked(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a := &fake{t: t, reply: deepseekReply}
 	b := &fake{t: t, reply: deepseekReply}
 	pa := httptest.NewServer(a)

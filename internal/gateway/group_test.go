@@ -285,6 +285,7 @@ func TestOpenRouterFreeAccountRateLimitKeepsProviderRest(t *testing.T) {
 // taking a request the one before can't.
 func TestRoutingGroups(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{fail: map[string]int{"kb": 429}}
 	serveOn(t, "a", "ka", []string{"m", "only-a"}, a)
 	serveOn(t, "b", "kb", []string{"vendor/m"}, b)

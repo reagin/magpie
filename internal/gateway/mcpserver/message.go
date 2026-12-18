@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -39,6 +40,51 @@ func Version(m Message) string {
 
 func ToolResult(text string, isError bool) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": isError}
+}
+
+// Rejected is a call's input its tool turns away: an argument missing or
+// out of range, a file or URL it can't take, a model it may not use, a
+// tool or an upload that isn't there. The agent mends it by changing its
+// call; nothing of magpie's, its settings' or an upstream's failed, so
+// the request log counts it apart from a failure (Failure). A tool's
+// other errors (SearchError) are failures: a model that is off or not
+// set up, a key's limit, an upstream that didn't answer.
+type Rejected string
+
+func (e Rejected) Error() string { return string(e) }
+
+// RejectedMeta is the key of a tool result's _meta that marks the call's
+// input as turned away (Rejected), for the request log and the client.
+const RejectedMeta = "usemagpie.ai/rejected"
+
+// ErrorResult is the result of a call that ended in err, marked
+// RejectedMeta when err is Rejected.
+func ErrorResult(err error) map[string]any {
+	res := ToolResult(err.Error(), true)
+	if errors.As(err, new(Rejected)) {
+		WithMeta(res, RejectedMeta, true)
+	}
+	return res
+}
+
+// Reject is the result of a call whose input is turned away for why.
+func Reject(why string) map[string]any { return ErrorResult(Rejected(why)) }
+
+// RejectsInput is whether a JSON-RPC error is of the call's input: params
+// that don't parse or name no tool there is (-32602), a method there is
+// not (-32601).
+func RejectsInput(rpcErr map[string]any) bool {
+	var code int
+	switch c := rpcErr["code"].(type) {
+	case int:
+		code = c
+	case float64:
+		code = int(c)
+	case json.Number:
+		n, _ := c.Int64()
+		code = int(n)
+	}
+	return code == -32602 || code == -32601
 }
 
 // ReadBody reads a request body of at most limit bytes, answering 413

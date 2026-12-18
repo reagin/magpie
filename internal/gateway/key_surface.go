@@ -63,7 +63,8 @@ var keyModelRoutes = map[string]bool{
 var keyMCPRoutes = map[string]bool{
 	"/mcp/{name}":        true,
 	mcpserver.SearchPath: true, mcpserver.VisionPath: true, mcpserver.SpeechPath: true, mcpserver.ImagePath: true, mcpserver.ImageFiles + "{name}": true,
-	mcpserver.ToolsPath: true, mcpserver.ToolsOne + "{plugin}": true,
+	mcpserver.UploadPath + "{id}": true,
+	mcpserver.ToolsPath:           true, mcpserver.ToolsOne + "{plugin}": true,
 	mcpserver.HubPath + "{agent}": true, mcpserver.HubAll: true,
 	"GET " + mcpserver.OwnPath: true,
 }

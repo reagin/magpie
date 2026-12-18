@@ -16,6 +16,7 @@ func TestLedgerFoundGroupNames(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	autoGroupsOn(t)
 	for _, id := range []string{"ds-a", "ds-b"} {
 		if err := provider.Save(provider.Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"deepseek-flash"}}); err != nil {
 			t.Fatal(err)

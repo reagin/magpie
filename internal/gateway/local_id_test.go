@@ -50,6 +50,7 @@ func listing(t *testing.T, a *asked, ids ...string) *httptest.Server {
 // is asked for it by its own id, which the usage record keeps as served.
 func TestLocalModelIDOnEveryRoute(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	var seenA, seenB asked
 	a := listing(t, &seenA, "deepseek-v4.1-flash-1017", "grok-4.6", "grok-4.6@500k")
 	b := listing(t, &seenB, "deepseek-v4.1-flash")

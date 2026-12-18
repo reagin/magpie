@@ -125,9 +125,9 @@ func seenIn(id string, was, own []string, entries []Entry) []string {
 
 // AutoGroupsOn reports whether magpie finds groups on its own: a model
 // more than one provider serves is a group of them (autoGroups), and one
-// provider alone too while AutoGroupsOfOneOn. It is on until the user
-// turns it off.
-func AutoGroupsOn() bool { return !storedFile().NoAutoGroups }
+// provider alone too while AutoGroupsOfOneOn. It is off until the user
+// turns it on.
+func AutoGroupsOn() bool { return storedFile().AutoGroups }
 
 // SetAutoGroups turns the groups magpie finds on its own on or off, all of
 // them at once (蓝猫 on Discord: they could only be removed one by one).
@@ -142,7 +142,7 @@ func SetAutoGroups(on bool) error {
 	if err != nil {
 		return err
 	}
-	if f.NoAutoGroups == !on {
+	if f.AutoGroups == on {
 		return nil
 	}
 	if !on {
@@ -150,7 +150,7 @@ func SetAutoGroups(on bool) error {
 			return err
 		}
 	}
-	f.NoAutoGroups = !on
+	f.AutoGroups = on
 	return store(f)
 }
 
@@ -388,7 +388,7 @@ func AutoStandInFor(agent, id string) (string, bool) {
 	if _, ok := groupOf(groupsIn(entries), gid); ok {
 		return "", false
 	}
-	if !f.NoAutoGroups && slices.ContainsFunc(f.Groups, func(g Group) bool { return g.ID == gid }) {
+	if f.AutoGroups && slices.ContainsFunc(f.Groups, func(g Group) bool { return g.ID == gid }) {
 		return "", false // removed, or the user's
 	}
 	var first, kept string

@@ -94,7 +94,7 @@ func (s *Server) toolsMCPServe(r *http.Request, m mcpserver.Message, one string,
 			if t.Served == p.Name {
 				said, err := s.toolsMCPRun(r, t, p.Arguments)
 				if err != nil {
-					return mcpserver.ToolResult(err.Error(), true), nil
+					return mcpserver.ErrorResult(err), nil
 				}
 				return mcpserver.ToolResult(said, false), nil
 			}

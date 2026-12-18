@@ -54,6 +54,7 @@ func TestGroupImages(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
+	autoGroupsOn(t)
 	no, yes := false, true
 	e := func(p, m string, images bool, in *bool) Entry {
 		return Entry{ID: p + "/" + m, Model: m, Name: m, Provider: &Provider{ID: p}, Images: images, ImageInput: in}
@@ -81,6 +82,7 @@ func TestGroupImagesFromAMemberThatSees(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
+	autoGroupsOn(t)
 	yes := true
 	entries := []Entry{
 		{ID: "a/m", Model: "m", Provider: &Provider{ID: "a"}, Images: true, ImageInput: &yes},
@@ -98,6 +100,7 @@ func TestGroupInputsAreItsMembers(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
+	autoGroupsOn(t)
 	entries := []Entry{
 		{ID: "a/m", Model: "m", Provider: &Provider{ID: "a"}, Images: true, Inputs: []string{"text", "image"}, Outputs: []string{"text"}},
 		{ID: "b/m", Model: "m", Provider: &Provider{ID: "b"}, Images: true, Inputs: []string{"text", "image", "video"}, Outputs: []string{"text"}},
@@ -149,6 +152,7 @@ func TestGroupSharesKimiFacts(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
+	autoGroupsOn(t)
 	e := func(p, m string, always, dynamic bool, def string) Entry {
 		return Entry{ID: p + "/" + m, Model: m, Name: m, Provider: &Provider{ID: p}, Reasoning: true,
 			Efforts: []string{"low", "medium", "high"}, AlwaysThinks: always, DynamicTools: dynamic, DefaultEffort: def}

@@ -107,6 +107,7 @@ func restByRefusal(t *testing.T, id string, resets time.Time) {
 // was tried first in its group and refused again every few minutes, all
 // of them saying the same reset, with nothing gained by one.
 func TestReadingKeepsARefusalsRest(t *testing.T) {
+	autoGroupsOn(t)
 	codexSignedIn(t)
 	p, err := provider.Find("codex")
 	if err != nil {

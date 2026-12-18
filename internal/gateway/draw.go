@@ -272,6 +272,9 @@ func (s *Server) images(edit bool) http.HandlerFunc {
 		if out.Text != "" {
 			res["text"] = out.Text
 		}
+		if len(out.FittedFrom) > 0 {
+			res["fitted_from"] = out.FittedFrom
+		}
 		writeJSON(w, 200, res)
 	}
 }

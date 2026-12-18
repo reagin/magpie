@@ -252,9 +252,9 @@ function Head({ icon, name, count, handle, actions }: { icon: string; name: stri
   );
 }
 
-// CardFrame is a card of the grid
+// CardFrame is a card of the grid, as tall as the row it stands in
 export function CardFrame({ children }: { children: ReactNode }) {
-  return <div className="@container flex min-w-0 flex-col gap-2.5 rounded-card border bg-card px-3 pt-2.5 pb-3">{children}</div>;
+  return <div className="@container flex h-full min-w-0 flex-col gap-2.5 rounded-card border bg-card px-3 pt-2.5 pb-3">{children}</div>;
 }
 
 // foldable is whether a card holds more than its meters to fold away

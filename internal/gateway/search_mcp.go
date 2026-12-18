@@ -94,7 +94,7 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.SearchTool + " and " + fetchMCPTool}
 		}
 		if err != nil {
-			return mcpserver.ToolResult(err.Error(), true), nil
+			return mcpserver.ErrorResult(err), nil
 		}
 		return mcpserver.ToolResult(said, false), nil
 	}
@@ -107,7 +107,7 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 // through searchHitsMost), else the count the user set (searchCount).
 func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *websearch.Scope) (string, error) {
 	if query == "" {
-		return "", mcpserver.SearchError("web_search needs a query")
+		return "", mcpserver.Rejected("web_search needs a query")
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(query)), "", limitClock())
 	if err != nil {

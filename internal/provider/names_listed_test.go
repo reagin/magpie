@@ -14,6 +14,7 @@ import (
 // (Unlists) drops it.
 func TestNamesListedFoundGroupKeepsItsSuffix(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	if err := SetSuffixMode(SuffixOff); err != nil {
 		t.Fatal(err)
 	}

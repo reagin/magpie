@@ -6,15 +6,19 @@ import (
 	"testing"
 )
 
-// The groups magpie finds can be turned off all at once (蓝猫 on Discord),
-// not only removed one by one: off, none is listed, served or picked for a
-// bare model id; the user's own groups, a found one they changed among
-// them, and the records of those removed stay; on again, every found group
-// is back as it was.
+// The groups magpie finds are off until the user turns them on, and can be
+// turned off all at once (蓝猫 on Discord), not only removed one by one:
+// off, none is listed, served or picked for a bare model id; the user's own
+// groups, a found one they changed among them, and the records of those
+// removed stay; on again, every found group is back as it was.
 func TestAutoGroupsOff(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if AutoGroupsOn() {
+		t.Fatal("found groups are on before anyone turned them on")
+	}
+	autoGroupsOn(t)
 	for _, id := range []string{"a", "b"} {
 		if err := Save(Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"kimi-k3", "glm-5.3", "x", "y"}}); err != nil {
 			t.Fatal(err)
@@ -47,9 +51,6 @@ func TestAutoGroupsOff(t *testing.T) {
 		}
 		slices.Sort(out)
 		return out
-	}
-	if !AutoGroupsOn() {
-		t.Fatal("found groups are off before anyone turned them off")
 	}
 	on := []string{"auto-glm-5-3", "auto-kimi-k3", "auto-x", "mine"}
 	if got := ids(); !slices.Equal(got, on) {
@@ -101,6 +102,7 @@ func TestAutoStandIn(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	autoGroupsOn(t)
 	for _, p := range []struct {
 		id     string
 		models []string
@@ -143,6 +145,7 @@ func TestAutoGroupsOffHeld(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	autoGroupsOn(t)
 	for _, id := range []string{"a", "b"} {
 		if err := Save(Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"m", "n"}}); err != nil {
 			t.Fatal(err)

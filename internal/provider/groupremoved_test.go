@@ -14,6 +14,7 @@ func TestFoundGroupFollowsItsProviders(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	autoGroupsOn(t)
 	add := func(id string) {
 		t.Helper()
 		if err := Save(Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"x", "y"}}); err != nil {

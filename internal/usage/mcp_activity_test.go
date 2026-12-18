@@ -137,6 +137,37 @@ func TestMCPFailuresByMessage(t *testing.T) {
 	}
 }
 
+// A call whose input its tool turned away (Record.Rejected) is the
+// agent's to mend, not a failure: counted apart from the failed calls in
+// the period, the one before, each bucket, tool and agent, and listed as
+// a line of its own.
+func TestMCPRejectedApartFromFailed(t *testing.T) {
+	reportedHome(t)
+	now := time.Date(2026, 11, 3, 15, 30, 0, 0, time.UTC)
+	call := func(ago time.Duration, msg string, rejected bool) {
+		Append(Record{Time: now.Add(-ago), Agent: "claude", Operation: "execute_tool", Requested: "analyze_video", Host: "magpie-vision",
+			Millis: 10, Error: msg, Rejected: rejected, Kind: KindMCP, Source: SourceMCP})
+	}
+	call(time.Minute, "", false)
+	call(2*time.Minute, "analyze_video needs a video", true)
+	call(3*time.Minute, "analyze_video needs a video", true)
+	call(4*time.Minute, "the model didn't answer", false)
+	call(8*24*time.Hour, "analyze_video needs a video", true) // the week before
+	a := MCPActivityOf("7d", now)
+	if a.Calls != 4 || a.Failed != 1 || a.Rejected != 2 || a.FailedSeries[6] != 1 || a.RejectedSeries[6] != 2 || a.PrevCalls != 1 || a.PrevFailed != 0 {
+		t.Fatalf("%+v", a)
+	}
+	if tl := a.Servers[0].Tools[0]; tl.Failed != 1 || tl.Rejected != 2 {
+		t.Fatalf("tool %+v", tl)
+	}
+	if len(a.Agents) != 1 || a.Agents[0].Failed != 1 || a.Agents[0].Rejected != 2 || a.Agents[0].P50 != 10 {
+		t.Fatalf("agents %+v", a.Agents)
+	}
+	if f := a.Failures; len(f) != 2 || !f[0].Rejected || f[0].Count != 2 || f[1].Rejected || f[1].Error != "the model didn't answer" {
+		t.Fatalf("failures %+v", f)
+	}
+}
+
 func TestMCPToolName(t *testing.T) {
 	for _, c := range [][3]string{
 		{"github", "github__create_issue", "create_issue"},

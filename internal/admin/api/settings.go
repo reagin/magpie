@@ -259,7 +259,7 @@ type settingsJSON struct {
 }
 
 func settingsState() settingsJSON {
-	s := settingsJSON{Settings: settings.Load(), Version: gateway.Version, Gateway: gateway.URL()}
+	s := settingsJSON{Settings: settings.Load(), Version: gateway.Version, Gateway: gateway.ReachURL()}
 	s.Settings = withoutSecrets(s.Settings)
 	s.FX = costFX(s.Settings)
 	s.ProxyNow, s.ProxySource = netproxy.Describe()

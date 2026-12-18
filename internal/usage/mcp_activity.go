@@ -27,23 +27,30 @@ type MCPActivity struct {
 	PrevCalls  int                 `json:"prev_calls"`
 	PrevFailed int                 `json:"prev_failed"`
 	Servers    []MCPServerActivity `json:"servers"`
-	Agents     []MCPAgentCalls     `json:"agents"`
-	// Failures are the period's failed calls, one entry a server, tool
-	// and message, the one failed last first: a tool that fails the same
-	// way all week is one line with its count, not a page of copies.
+	Agents     []MCPAgentActivity  `json:"agents"`
+	// Failures are the period's calls that failed or had their input
+	// turned away, one entry a server, tool and message, the one met last
+	// first: a tool that fails the same way all week is one line with its
+	// count, not a page of copies.
 	Failures []MCPFailure `json:"failures"`
 }
 
-// MCPStats is a server's, a tool's or the period's calls.
+// MCPStats is a server's, a tool's, an agent's or the period's calls.
+// Of them, Failed are the calls that failed, and Rejected those whose
+// input their tool turned away (an argument, a file, a tool there is
+// not: Record.Rejected), the agent's to mend rather than a failure; a
+// call is one or the other, or neither.
 type MCPStats struct {
-	Calls  int       `json:"calls"`
-	Failed int       `json:"failed"`
-	P50    int64     `json:"p50"` // milliseconds a call took, the median
-	P95    int64     `json:"p95"`
-	Last   time.Time `json:"last,omitzero"`
-	Series []int     `json:"series"`
-	// FailedSeries is the failed calls a bucket.
-	FailedSeries []int `json:"failed_series"`
+	Calls    int       `json:"calls"`
+	Failed   int       `json:"failed"`
+	Rejected int       `json:"rejected"`
+	P50      int64     `json:"p50"` // milliseconds a call took, the median
+	P95      int64     `json:"p95"`
+	Last     time.Time `json:"last,omitzero"`
+	Series   []int     `json:"series"`
+	// FailedSeries and RejectedSeries are those calls a bucket.
+	FailedSeries   []int `json:"failed_series"`
+	RejectedSeries []int `json:"rejected_series"`
 }
 
 // MCPServerActivity is one server's calls, and its tools'.
@@ -54,7 +61,8 @@ type MCPServerActivity struct {
 }
 
 // MCPToolActivity is one tool's calls, under the name the server gives
-// it (the router's server__tool without its server's part).
+// it (the router's server__tool without its server's part), and what its
+// last call that failed or was turned away said.
 type MCPToolActivity struct {
 	Name string `json:"name"`
 	MCPStats
@@ -62,20 +70,21 @@ type MCPToolActivity struct {
 	LastErrorAt time.Time `json:"last_error_at,omitzero"`
 }
 
-// MCPAgentCalls is how many calls one agent made.
-type MCPAgentCalls struct {
-	Agent  string `json:"agent"`
-	Calls  int    `json:"calls"`
-	Failed int    `json:"failed"`
+// MCPAgentActivity is one agent's calls.
+type MCPAgentActivity struct {
+	Agent string `json:"agent"`
+	MCPStats
 }
 
-// MCPFailure is the calls of one tool that failed with one message.
+// MCPFailure is the calls of one tool that failed with one message, or
+// had their input turned away with it (Rejected).
 type MCPFailure struct {
-	Server string    `json:"server"`
-	Tool   string    `json:"tool"`
-	Error  string    `json:"error"`
-	Count  int       `json:"count"`
-	Last   time.Time `json:"t"`
+	Server   string    `json:"server"`
+	Tool     string    `json:"tool"`
+	Error    string    `json:"error"`
+	Rejected bool      `json:"rejected,omitempty"`
+	Count    int       `json:"count"`
+	Last     time.Time `json:"t"`
 	// Calls are the last of them, the newest first (mcpFailedCallsKept).
 	Calls []MCPCall `json:"calls"`
 }
@@ -144,13 +153,20 @@ type mcpAcc struct {
 }
 
 func newMCPAcc(n int) *mcpAcc {
-	return &mcpAcc{MCPStats: MCPStats{Series: make([]int, n), FailedSeries: make([]int, n)}}
+	return &mcpAcc{MCPStats: MCPStats{Series: make([]int, n), FailedSeries: make([]int, n), RejectedSeries: make([]int, n)}}
 }
+
+// mcpFailed is whether r is a call that failed, its input not turned away.
+func mcpFailed(r *Record) bool { return r.Error != "" && !r.Rejected }
 
 func (a *mcpAcc) add(r *Record, at int) {
 	a.Calls++
 	a.Series[at]++
-	if r.Error != "" {
+	switch {
+	case r.Rejected:
+		a.Rejected++
+		a.RejectedSeries[at]++
+	case mcpFailed(r):
 		a.Failed++
 		a.FailedSeries[at]++
 	}
@@ -203,8 +219,12 @@ func MCPActivityOf(period string, now time.Time) MCPActivity {
 		errs  map[string]lastErr
 	}
 	servers := map[string]*server{}
-	agents := map[string]*MCPAgentCalls{}
-	failures := map[[3]string]*MCPFailure{}
+	agents := map[string]*mcpAcc{}
+	type failureKey struct {
+		server, tool, msg string
+		rejected          bool
+	}
+	failures := map[failureKey]*MCPFailure{}
 	eachProbe(readLogSnapshot().probes, prevSince, func(r Record, _ int64) {
 		// up to now: a call stamped later (another clock) is not yet
 		if r.Source != SourceMCP || r.Time.Before(prevSince) || r.Time.After(now) {
@@ -212,7 +232,7 @@ func MCPActivityOf(period string, now time.Time) MCPActivity {
 		}
 		if r.Time.Before(since) {
 			out.PrevCalls++
-			if r.Error != "" {
+			if mcpFailed(&r) {
 				out.PrevFailed++
 			}
 			return
@@ -235,24 +255,22 @@ func MCPActivityOf(period string, now time.Time) MCPActivity {
 			tl = newMCPAcc(n)
 			s.tools[tool] = tl
 		}
-		total.add(&r, at)
-		s.acc.add(&r, at)
-		tl.add(&r, at)
 		ag := agents[r.Agent]
 		if ag == nil {
-			ag = &MCPAgentCalls{Agent: r.Agent}
+			ag = newMCPAcc(n)
 			agents[r.Agent] = ag
 		}
-		ag.Calls++
+		for _, a := range []*mcpAcc{total, s.acc, tl, ag} {
+			a.add(&r, at)
+		}
 		if r.Error != "" {
-			ag.Failed++
 			if e, ok := s.errs[tool]; !ok || !r.Time.Before(e.at) {
 				s.errs[tool] = lastErr{r.Time, r.Error}
 			}
-			k := [3]string{name, tool, r.Error}
+			k := failureKey{name, tool, r.Error, r.Rejected}
 			f := failures[k]
 			if f == nil {
-				f = &MCPFailure{Server: name, Tool: tool, Error: r.Error}
+				f = &MCPFailure{Server: name, Tool: tool, Error: r.Error, Rejected: r.Rejected}
 				failures[k] = f
 			}
 			f.Count++
@@ -276,12 +294,10 @@ func MCPActivityOf(period string, now time.Time) MCPActivity {
 		out.Servers = append(out.Servers, sa)
 	}
 	slices.SortFunc(out.Servers, func(a, b MCPServerActivity) int { return byCalls(a.MCPStats, b.MCPStats, a.Name, b.Name) })
-	for _, a := range agents {
-		out.Agents = append(out.Agents, *a)
+	for name, a := range agents {
+		out.Agents = append(out.Agents, MCPAgentActivity{Agent: name, MCPStats: a.done()})
 	}
-	slices.SortFunc(out.Agents, func(a, b MCPAgentCalls) int {
-		return cmp.Or(cmp.Compare(b.Calls, a.Calls), cmp.Compare(a.Agent, b.Agent))
-	})
+	slices.SortFunc(out.Agents, func(a, b MCPAgentActivity) int { return byCalls(a.MCPStats, b.MCPStats, a.Agent, b.Agent) })
 	out.Failures = []MCPFailure{}
 	for _, f := range failures {
 		slices.SortStableFunc(f.Calls, func(a, b MCPCall) int { return b.Time.Compare(a.Time) })
@@ -298,7 +314,7 @@ func MCPActivityOf(period string, now time.Time) MCPActivity {
 		out.Servers = []MCPServerActivity{}
 	}
 	if out.Agents == nil {
-		out.Agents = []MCPAgentCalls{}
+		out.Agents = []MCPAgentActivity{}
 	}
 	return out
 }

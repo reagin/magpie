@@ -18,6 +18,7 @@ func TestGatewayKeyNamesAFoundGroupLikeItsVendor(t *testing.T) {
 	for _, target := range []string{"group/auto-glm-5-3", "auto/glm-5.3"} {
 		t.Run(target, func(t *testing.T) {
 			fresh(t)
+			autoGroupsOn(t)
 			serveOn(t, "a", "ka", []string{"glm-5.3", "x"}, &keyed{})
 			serveOn(t, "b", "kb", []string{"glm-5.3"}, &keyed{})
 			keys, secrets := newCaller(t, "Named", "Plain")

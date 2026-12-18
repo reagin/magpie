@@ -18,6 +18,7 @@ import (
 // they hold the id.
 func TestFlatModelIDsReachTheirProvider(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	reply := func(id string) *fake {
 		return &fake{t: t, ctype: "application/json", reply: `{"id":"` + id + `","choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}]}`}
 	}

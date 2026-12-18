@@ -89,6 +89,7 @@ func TestClassifierGroupKeepsItsMembersAccount(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			codexSignedIn(t, "spare@example.com")
+			autoGroupsOn(t)
 			asked := lunaBackend(t)
 			// as the Routing editor names it: the account's id, not its email
 			tc.user = provider.LoginID("codex", tc.user)
@@ -241,6 +242,7 @@ func TestClassifierGroupManualPickedAccount(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			codexSignedIn(t, "spare@example.com")
+			autoGroupsOn(t)
 			asked := lunaBackend(t)
 			pin, other := "codex/gpt-6-luna#"+provider.LoginID("codex", tc.user), "codex/gpt-6-luna#"+provider.LoginID("codex", tc.other)
 			ref := "group/luna"
@@ -289,6 +291,7 @@ func TestClassifierGroupPinnedEveryRouting(t *testing.T) {
 		for _, held := range []bool{false, true} {
 			t.Run(fmt.Sprint(routing, held), func(t *testing.T) {
 				codexSignedIn(t, "spare@example.com")
+				autoGroupsOn(t)
 				asked := lunaBackend(t)
 				user := provider.LoginID("codex", "spare@example.com")
 				up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Errorf("relay asked"); w.WriteHeader(500) }))

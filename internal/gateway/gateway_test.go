@@ -1168,6 +1168,7 @@ func TestModelsListContextCap(t *testing.T) {
 
 func TestModelsListReasoning(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	if err := os.MkdirAll(filepath.Dir(catalog.CachePath()), 0o755); err != nil {
 		t.Fatal(err)
 	}

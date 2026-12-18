@@ -69,6 +69,7 @@ func TestServedSharedWhileHeld(t *testing.T) {
 // a request holds the catalog they are built once.
 func TestGroupEntriesBuiltOnceWhileHeld(t *testing.T) {
 	groupHeldFixture(t)
+	autoGroupsOn(t)
 	release := Hold()
 	defer release()
 	entries := providerEntries()

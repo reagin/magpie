@@ -93,6 +93,9 @@ type Drawn struct {
 	Resolution string
 	// SentModel is the model ID named by the successful attempt.
 	SentModel string
+	// FittedFrom are the sizes images were drawn at that magpie cropped
+	// and scaled to the size asked (CodexFit)
+	FittedFrom []string
 }
 
 // Transport is Transport with several images drawn at once.

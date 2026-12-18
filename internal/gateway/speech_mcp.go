@@ -80,7 +80,7 @@ func (s *Server) speechMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 			}
 			said, err := s.speechMCPRun(r, a)
 			if err != nil {
-				return mcpserver.ToolResult(err.Error(), true), nil
+				return mcpserver.ErrorResult(err), nil
 			}
 			return mcpserver.ToolResult(said, false), nil
 		case mcpserver.TextToSpeechTool:
@@ -90,7 +90,7 @@ func (s *Server) speechMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 			}
 			res, err := s.speakMCPRun(r, a)
 			if err != nil {
-				return mcpserver.ToolResult(err.Error(), true), nil
+				return mcpserver.ErrorResult(err), nil
 			}
 			return res, nil
 		}
@@ -137,7 +137,7 @@ type transcribing struct {
 func (s *Server) speechMCPRun(r *http.Request, a transcribing) (string, error) {
 	src := strings.TrimSpace(a.Audio)
 	if src == "" {
-		return "", mcpserver.SearchError(mcpserver.SpeechToTextTool + " needs audio: a file path, an http(s) URL or a data URL")
+		return "", mcpserver.Rejected(mcpserver.SpeechToTextTool + " needs audio: a file path, an http(s) URL or a data URL")
 	}
 	if AudioModel(catalog.ServesTranscription) == "" {
 		if AudioOff(catalog.ServesTranscription) {
@@ -145,7 +145,7 @@ func (s *Server) speechMCPRun(r *http.Request, a transcribing) (string, error) {
 		}
 		return "", mcpserver.SearchError("magpie has no model that turns speech into text: add a provider with one, or pick one in Extensions → MCP → Built-in tools → Speech to text")
 	}
-	audio, name, ctype, err := mcpAudio(r, src)
+	audio, name, ctype, err := s.mcpAudio(r, src)
 	if err != nil {
 		return "", err
 	}
@@ -216,8 +216,9 @@ func transcribeForm(audio []byte, name, ctype, language, prompt string) ([]byte,
 // mcpAudio is the audio speech_to_text was given: its bytes, a file name
 // and its type. A data URL is decoded, a URL downloaded from the open
 // internet alone (publicClient), and a file read only for an agent on this
-// computer, as mcpImageSrc reads an image.
-func mcpAudio(r *http.Request, src string) (audio []byte, name, ctype string, err error) {
+// computer, as mcpImageSrc reads an image, or sent to the router's upload
+// URL (uploaded).
+func (s *Server) mcpAudio(r *http.Request, src string) (audio []byte, name, ctype string, err error) {
 	tool := mcpserver.SpeechToTextTool
 	low := strings.ToLower(src)
 	switch {
@@ -226,18 +227,27 @@ func mcpAudio(r *http.Request, src string) (audio []byte, name, ctype string, er
 		mt, _, _ := strings.Cut(meta, ";")
 		mt = strings.ToLower(strings.TrimSpace(mt))
 		if !ok || !strings.HasSuffix(strings.ToLower(meta), ";base64") || !strings.HasPrefix(mt, "audio/") && !strings.HasPrefix(mt, "video/") {
-			return nil, "", "", mcpserver.SearchError(tool + " takes a data URL of audio in base64 (data:audio/mpeg;base64,...)")
+			return nil, "", "", mcpserver.Rejected(tool + " takes a data URL of audio in base64 (data:audio/mpeg;base64,...)")
 		}
 		if base64.StdEncoding.DecodedLen(len(data)) > mcpserver.AudioFileMax+2 {
 			return nil, "", "", audioTooLarge("the data URL")
 		}
 		audio, err = base64.StdEncoding.DecodeString(data)
 		if err != nil {
-			return nil, "", "", mcpserver.SearchError(tool + " couldn't decode the data URL: " + err.Error())
+			return nil, "", "", mcpserver.Rejected(tool + " couldn't decode the data URL: " + err.Error())
 		}
 		return audioOf(audio, "", mt, "the data URL")
 	case strings.HasPrefix(low, "http://"), strings.HasPrefix(low, "https://"):
 		return fetchAudio(r.Context(), src)
+	}
+	if b, name, ctype, ok, err := s.uploaded(r, src, tool, mcpserver.AudioFileMax); ok {
+		if err != nil {
+			return nil, "", "", err
+		}
+		if !strings.HasPrefix(ctype, "audio/") && !strings.HasPrefix(ctype, "video/") {
+			ctype = ""
+		}
+		return audioOf(b, name, ctype, src)
 	}
 	p := src
 	if strings.HasPrefix(low, "file://") {
@@ -249,24 +259,24 @@ func mcpAudio(r *http.Request, src string) (audio []byte, name, ctype string, er
 		}
 	}
 	if !filepath.IsAbs(p) {
-		return nil, "", "", mcpserver.SearchError(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + src + " is none of them")
+		return nil, "", "", mcpserver.Rejected(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + src + " is none of them")
 	}
 	if !local(r) {
-		return nil, "", "", mcpserver.SearchError(tool + " reads a file only for an agent on the computer magpie runs on: from another computer, send the audio as a data URL (data:audio/mpeg;base64,...) or an http(s) URL")
+		return nil, "", "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " (a tool of magpie's MCP router) and give its magpie-upload: reference, or give the audio as an http(s) URL or a data URL (data:audio/mpeg;base64,...)")
 	}
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, "", "", mcpserver.SearchError(tool + " couldn't read " + p + ": " + err.Error())
+		return nil, "", "", mcpserver.Rejected(tool + " couldn't read " + p + ": " + err.Error())
 	}
 	defer f.Close()
 	if st, err := f.Stat(); err == nil && st.IsDir() {
-		return nil, "", "", mcpserver.SearchError(p + " is a folder, not audio")
+		return nil, "", "", mcpserver.Rejected(p + " is a folder, not audio")
 	} else if err == nil && st.Size() > mcpserver.AudioFileMax {
 		return nil, "", "", audioTooLarge(p)
 	}
 	audio, err = io.ReadAll(io.LimitReader(f, mcpserver.AudioFileMax+1))
 	if err != nil {
-		return nil, "", "", mcpserver.SearchError(tool + " couldn't read " + p + ": " + err.Error())
+		return nil, "", "", mcpserver.Rejected(tool + " couldn't read " + p + ": " + err.Error())
 	}
 	return audioOf(audio, filepath.Base(p), "", p)
 }
@@ -278,7 +288,7 @@ func fetchAudio(ctx context.Context, u string) ([]byte, string, string, error) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, "", "", mcpserver.SearchError(tool + " couldn't read the URL " + u + ": " + err.Error())
+		return nil, "", "", mcpserver.Rejected(tool + " couldn't read the URL " + u + ": " + err.Error())
 	}
 	res, err := publicClient.Do(req)
 	if err != nil {
@@ -322,7 +332,7 @@ func audioOf(audio []byte, name, mt, where string) ([]byte, string, string, erro
 		return nil, "", "", audioTooLarge(where)
 	}
 	if len(audio) == 0 {
-		return nil, "", "", mcpserver.SearchError(where + " is empty")
+		return nil, "", "", mcpserver.Rejected(where + " is empty")
 	}
 	if t, ok := mcpserver.AudioTypes[strings.ToLower(path.Ext(name))]; ok {
 		return audio, name, t, nil
@@ -333,11 +343,11 @@ func audioOf(audio []byte, name, mt, where string) ([]byte, string, string, erro
 	if as, ok := audioAs[mt]; ok {
 		return audio, "audio" + as[1], as[0], nil
 	}
-	return nil, "", "", mcpserver.SearchError(where + " isn't audio " + mcpserver.SpeechToTextTool + " can transcribe (flac, m4a, mp3, mp4, mpeg, ogg, wav or webm): it reads as " + mt)
+	return nil, "", "", mcpserver.Rejected(where + " isn't audio " + mcpserver.SpeechToTextTool + " can transcribe (flac, m4a, mp3, mp4, mpeg, ogg, wav or webm): it reads as " + mt)
 }
 
 func audioTooLarge(where string) error {
-	return mcpserver.SearchError(fmt.Sprintf("%s is over %d MB: %s takes audio up to %d MB", where, mcpserver.AudioFileMax>>20, mcpserver.SpeechToTextTool, mcpserver.AudioFileMax>>20))
+	return mcpserver.Rejected(fmt.Sprintf("%s is over %d MB: %s takes audio up to %d MB", where, mcpserver.AudioFileMax>>20, mcpserver.SpeechToTextTool, mcpserver.AudioFileMax>>20))
 }
 
 // speaking is text_to_speech's arguments.
@@ -361,10 +371,10 @@ func (s *Server) speakMCPRun(r *http.Request, a speaking) (map[string]any, error
 	tool := mcpserver.TextToSpeechTool
 	text := strings.TrimSpace(a.Text)
 	if text == "" {
-		return nil, mcpserver.SearchError(tool + " needs text to read aloud")
+		return nil, mcpserver.Rejected(tool + " needs text to read aloud")
 	}
 	if n := len([]rune(text)); n > mcpserver.SpeakTextMost {
-		return nil, mcpserver.SearchError(fmt.Sprintf("%s reads up to %d characters at a time, not %d: split the text and call it for each part", tool, mcpserver.SpeakTextMost, n))
+		return nil, mcpserver.Rejected(fmt.Sprintf("%s reads up to %d characters at a time, not %d: split the text and call it for each part", tool, mcpserver.SpeakTextMost, n))
 	}
 	model := AudioModel(catalog.ServesSpeech)
 	if model == "" {
@@ -376,12 +386,12 @@ func (s *Server) speakMCPRun(r *http.Request, a speaking) (map[string]any, error
 	set := settings.Shared()
 	format := strings.ToLower(cmp.Or(strings.TrimSpace(a.Format), set.SpeechFormat, mcpserver.SpeakFormats[0]))
 	if !slices.Contains(mcpserver.SpeakFormats, format) {
-		return nil, mcpserver.SearchError(fmt.Sprintf("%s reads into %s, not %q", tool, strings.Join(mcpserver.SpeakFormats, ", "), format))
+		return nil, mcpserver.Rejected(fmt.Sprintf("%s reads into %s, not %q", tool, strings.Join(mcpserver.SpeakFormats, ", "), format))
 	}
 	req := map[string]any{"input": text, "voice": cmp.Or(strings.TrimSpace(a.Voice), set.SpeechVoice, "alloy"), "response_format": format}
 	if a.Speed != nil {
 		if *a.Speed < 0.25 || *a.Speed > 4 {
-			return nil, mcpserver.SearchError(fmt.Sprintf("%s reads at a speed from 0.25 to 4, not %g", tool, *a.Speed))
+			return nil, mcpserver.Rejected(fmt.Sprintf("%s reads at a speed from 0.25 to 4, not %g", tool, *a.Speed))
 		}
 		req["speed"] = *a.Speed
 	}

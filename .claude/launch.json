@@ -24,7 +24,7 @@
         "--",
         "--strictPort"
       ],
-      "port": 5173
+      "port": 8888
     }
   ],
   "autoVerify": false

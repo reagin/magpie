@@ -43,6 +43,7 @@ func saveKeyProvider(t *testing.T, id string, models ...string) {
 // provider's model the user took out doesn't come back by its new id.
 func TestChangedFoundGroupTakesInANewProvider(t *testing.T) {
 	claudeHome(t)
+	autoGroupsOn(t)
 	saveKeyProvider(t, "a", "deepseek-v4.1-flash")
 	saveKeyProvider(t, "b", "deepseek-v4-1-flash")
 	saveKeyProvider(t, "c", "deepseek-v4.1-flash")
@@ -120,6 +121,7 @@ func TestChangedFoundGroupTakesInANewProvider(t *testing.T) {
 // sees what is found then, and from that on a new provider joins.
 func TestChangedFoundGroupFromBeforeKeepsItsMembers(t *testing.T) {
 	claudeHome(t)
+	autoGroupsOn(t)
 	saveKeyProvider(t, "a", "glm-5.3")
 	saveKeyProvider(t, "b", "glm-5.3")
 	saveKeyProvider(t, "c", "glm-5.3")

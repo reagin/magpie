@@ -42,6 +42,15 @@ func (s *Server) drawOpenAIImages(ctx context.Context, p provider.Provider, mode
 	// the id a rename kept); what is chosen above and below reads the
 	// model's own id
 	sent := provider.UpstreamName(p, model)
+	codex := imagegen.DrawsCodex(p)
+	if codex {
+		// sent the size and quality asked like any other, its backend
+		// draws by the prompt all the same
+		// (https://github.com/openai/codex/issues/28723), so the ratio is
+		// said there too, and what it draws otherwise is fitted below
+		// (codex_fit.go)
+		d.Prompt = imagegen.CodexPrompt(d)
+	}
 	if len(d.Images) == 0 {
 		req := map[string]any{"model": sent, "prompt": d.Prompt, "n": d.N}
 		fields := map[string]string{"size": size, "quality": d.Quality, "background": d.Background, "output_format": d.Format}
@@ -148,6 +157,11 @@ func (s *Server) drawOpenAIImages(ctx context.Context, p provider.Provider, mode
 	}
 	out, code, err := imagegen.ReadAnswer(s.media(), p, url, b, code)
 	out.SentModel = sent
+	if codex && err == nil {
+		// the fallback: only an image drawn at another size or in another
+		// format than asked is changed
+		out = imagegen.CodexFit(d, out)
+	}
 	return out, code, err
 }
 

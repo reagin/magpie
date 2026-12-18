@@ -273,6 +273,7 @@ func advisorTurnAt(model, advisor, effort string) string {
 // at every effort.
 func TestAdvisorNamedByAGroup(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	u, url := newBillingUpstream(t)
 	for _, p := range []provider.Provider{
 		{ID: "relay", Name: "Relay", Key: "k", Anthropic: url, Models: []string{"claude-opus-5-5", "claude-sonnet-5-5"}},

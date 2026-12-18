@@ -19,6 +19,7 @@ func TestAutoGroupsOfOne(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	autoGroupsOn(t)
 	for _, p := range []struct {
 		id     string
 		models []string

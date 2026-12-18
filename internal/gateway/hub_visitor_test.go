@@ -389,8 +389,9 @@ func TestHubGivesAKeyMagpiesOwnServersAtTheirRoutes(t *testing.T) {
 		return names, byName
 	}
 	// only what a model can do now: no video model and nothing that
-	// searches here, so neither generate_video nor web_search
-	away := []string{"docs__do", "magpie-image__" + mcpserver.GenerateImageTool, "magpie-image__" + mcpserver.GenerationResultTool}
+	// searches here, so neither generate_video nor web_search; and from
+	// another computer, upload_file for generate_image's images
+	away := []string{"docs__do", "magpie-image__" + mcpserver.GenerateImageTool, "magpie-image__" + mcpserver.GenerationResultTool, mcpserver.UploadTool}
 	slices.Sort(away)
 	if got, _ := list(there, full...); !slices.Equal(got, away) {
 		t.Errorf("a full key from there is given %v, want %v", got, away)

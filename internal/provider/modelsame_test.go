@@ -68,6 +68,7 @@ func TestSameModelVendorSpellings(t *testing.T) {
 // settings' ModelSameAs, and taken by the groups magpie finds.
 func TestModelSameAsMergesFoundGroup(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	touched := 0
 	catalog.Changed = func() { touched++ }
 	t.Cleanup(func() { catalog.Changed = nil })
@@ -166,6 +167,7 @@ func TestSameModelDisplayNameAsID(t *testing.T) {
 	}
 
 	prefsHome(t)
+	autoGroupsOn(t)
 	if err := Save(Provider{ID: "x", Name: "X", Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"gpt-6-sol", "gpt-6-mini"}}); err != nil {
 		t.Fatal(err)
 	}

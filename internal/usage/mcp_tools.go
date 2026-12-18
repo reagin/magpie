@@ -7,15 +7,17 @@ import (
 )
 
 // ToolCalls is one MCP tool's calls among the rows a page's filter keeps:
-// how many, how many failed, and how often (tomtanir and lyl50478600 on
-// X: the request log listed each call, but not how many times, or how
-// often, each tool was called).
+// how many, how many failed and how many had their input turned away
+// (Record.Rejected), and how often (tomtanir and lyl50478600 on X: the
+// request log listed each call, but not how many times, or how often,
+// each tool was called).
 type ToolCalls struct {
-	Server string    `json:"server"`
-	Tool   string    `json:"tool"`
-	Calls  int       `json:"calls"`
-	Failed int       `json:"failed,omitempty"`
-	Last   time.Time `json:"last"`
+	Server   string    `json:"server"`
+	Tool     string    `json:"tool"`
+	Calls    int       `json:"calls"`
+	Failed   int       `json:"failed,omitempty"`
+	Rejected int       `json:"rejected,omitempty"`
+	Last     time.Time `json:"last"`
 	// PerDay is Calls over the days from the tool's first call in the
 	// period to the period's end (now for one that hasn't ended), one at
 	// least; over the one day a page of a day is of
@@ -34,7 +36,10 @@ func (m mcpTally) add(r *Row) {
 		m[k] = c
 	}
 	c.Calls++
-	if r.Error != "" {
+	switch {
+	case r.Rejected:
+		c.Rejected++
+	case mcpFailed(&r.Record):
 		c.Failed++
 	}
 	if r.Time.Before(c.first) {

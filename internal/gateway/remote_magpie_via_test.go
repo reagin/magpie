@@ -40,6 +40,7 @@ func TestRemoteMagpieListLoopsNoMore(t *testing.T) {
 	t.Cleanup(peer.Close)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	autoGroupsOn(t)
 	if err := provider.Save(provider.Provider{ID: "own", Name: "Own", Key: "k", Models: []string{"m1"}, Chat: up.URL + "/v1"}); err != nil {
 		t.Fatal(err)
 	}

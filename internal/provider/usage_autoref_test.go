@@ -10,6 +10,7 @@ import (
 // another vendor spelling into a session. Ordinary models remain distinct.
 func TestUsageFoundGroupNames(t *testing.T) {
 	autoRefHome(t)
+	autoGroupsOn(t)
 	alias := UsageAlias()
 	if alias == nil {
 		t.Fatal("found group has no usage name mapper")

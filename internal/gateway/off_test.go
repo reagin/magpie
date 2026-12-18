@@ -14,6 +14,7 @@ import (
 // magpie found with it stays, served by the providers still on.
 func TestProviderOff(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{}
 	serveOn(t, "a", "ka", []string{"m", "only-a"}, a)
 	serveOn(t, "b", "kb", []string{"vendor/m", "only-b"}, b)

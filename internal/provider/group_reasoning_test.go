@@ -23,6 +23,7 @@ import (
 // doesn't reason) with a DeepSeek that does lost reasoning for both.
 func TestGroupReasoningFromAMemberThatThinks(t *testing.T) {
 	groupReasoningHome(t)
+	autoGroupsOn(t)
 	for name, in := range map[string][]Entry{
 		// the one that doesn't think is the group's own model (its first
 		// member's), so the group's own entry says nothing of reasoning
@@ -42,6 +43,7 @@ func TestGroupReasoningFromAMemberThatThinks(t *testing.T) {
 // A group of members that don't think reasons for none of them.
 func TestGroupReasoningFromNoMember(t *testing.T) {
 	groupReasoningHome(t)
+	autoGroupsOn(t)
 	g := groupEntries([]Entry{quiet("q"), quiet("r")})
 	if len(g) != 1 {
 		t.Fatalf("groups: %+v", g)
@@ -59,6 +61,7 @@ func TestGroupReasoningFromNoMember(t *testing.T) {
 // that think share theirs.
 func TestGroupReasoningLevels(t *testing.T) {
 	groupReasoningHome(t)
+	autoGroupsOn(t)
 	for name, c := range map[string]struct {
 		in   []Entry
 		want []string
@@ -106,6 +109,7 @@ func TestGroupReasoningNamedLevels(t *testing.T) {
 // window or reply limit either: those aggregate as they did (#756, #700).
 func TestGroupReasoningQuietMemberKeepsTheRest(t *testing.T) {
 	groupReasoningHome(t)
+	autoGroupsOn(t)
 	yes := true
 	quiet := quietMember()
 	quiet.Context, quiet.Output = 200000, 8000

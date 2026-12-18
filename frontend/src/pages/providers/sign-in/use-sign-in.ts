@@ -80,10 +80,12 @@ export function useSignIn(onSignedIn: (id?: string) => void) {
   const begin = async (sub: Sub, o: BeginOptions = {}) => {
     drop();
     const mine = seq.current;
-    // every subscription asks where first: each one's link, code or pasted
-    // address finishes it from another computer's browser too
-    // the account signed in to again (Sign in again) is kept through the question
-    if (o.where && !o.site && !remotePage) return setSigning({ sub, step: "where", user: o.user });
+    // every subscription asks where first, a page opened from another
+    // computer than magpie's too: this computer is the browser the page is
+    // in, and each one's link, code or pasted address finishes it from yet
+    // another device's browser. The account signed in to again (Sign in
+    // again) is kept through the question
+    if (o.where && !o.site) return setSigning({ sub, step: "where", user: o.user });
     // a page on another computer can't take ChatGPT's browser sign-in back: a code instead
     const site = o.site ?? (sub.agent === "codex" && remotePage ? "device" : undefined);
     const keep = { sub, site, linkAsked: o.linkAsked, user: o.user };

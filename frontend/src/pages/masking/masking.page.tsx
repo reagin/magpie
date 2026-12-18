@@ -70,7 +70,8 @@ function OffCard() {
 // then each request it masked, or each value, by kind, finder, agent and
 // provider, searchable by what a value was, a request opening what it
 // masked and what went out; a text can be tried on it, and the way to
-// turn it on shows while it is off.
+// turn it on shows while it is off. Off with nothing ever masked, that
+// way is all there is.
 export function MaskingPage() {
   const s = useSettings();
   const settings = useSettingsDialog();
@@ -116,6 +117,9 @@ export function MaskingPage() {
   const on = !!(st?.redact || st?.redactPersonal || st?.redactWords?.length || st?.redactRules?.length);
   const scope = [st?.redact && "密钥与凭证", st?.redactPersonal && "个人信息", (st?.redactWords?.length ?? 0) > 0 && "自定义词", (st?.redactRules?.length ?? 0) > 0 && "自定义规则"].filter(Boolean);
   const data = sum.data;
+  // off and with no record (or none read yet): nothing below the way to
+  // turn it on would show anything
+  const bare = !!st && !on && (data ? data.requests === 0 && !data.blocked : sum.isPending);
   const kinds = data?.kinds ?? [];
   const shownFacets = data ? facets.filter((f) => f.value === "" || f.count(data) > 0) : facets.slice(0, 1);
   const values = (data?.values ?? []).filter((v) =>
@@ -167,59 +171,61 @@ export function MaskingPage() {
           <MaskingTrend s={data} agent={agent} provider={provider} onAgent={(a) => { setAgent(a); setMode("records"); }} onProvider={(p) => { setProvider(p); setMode("records"); }} />
         </>
       )}
-      <section className="flex flex-col gap-2">
-        {/* with nothing masked yet there is nothing to list another way or
-            look up, so the bar waits for the first record */}
-        {(!data || data.requests > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented label="列出方式" value={mode} onChange={setMode} items={[{ value: "records", label: "按请求" }, { value: "values", label: "按值" }]} />
-          {shownFacets.length > 1 && (
-            <Segmented<Facet> label="筛选" size="sm" value={facet} onChange={setFacet} items={shownFacets.map((f) => ({ value: f.value, label: data ? `${f.label} ${formatInt(f.count(data))}` : f.label }))} />
-          )}
-          {mode === "records" && (data?.agents.length ?? 0) > 1 && <NamePick label="Agent" value={agent} names={data!.agents.map((a) => a.name)} onChange={setAgent} />}
-          {mode === "records" && (data?.providers.length ?? 0) > 1 && <NamePick label="供应商" value={provider} names={data!.providers.map((a) => a.name)} onChange={setProvider} />}
-          <span className="flex-1" />
-          {mode === "records" && (
-            <div className="relative w-[220px] max-sm:w-full">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
-              <Input className="h-[27px] pl-8" placeholder="查找脱敏过的词" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setTyped("")} aria-label="查找脱敏过的词" title="按原值查找：网关重启前遮过的值查不到" />
-            </div>
-          )}
-        </div>
-        )}
-        <List>
-          {mode === "records" ? (
-            recs.isPending ? (
-              <RegionLoading />
-            ) : recs.isError && !recs.data ? (
-              <RegionError title="读取脱敏记录失败" error={recs.error} />
-            ) : !records.length ? (
-              <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : agent || provider || facet ? "没有符合筛选的请求" : "还没有脱敏过任何内容"} />
-            ) : (
-              <div className="max-h-[560px] overflow-y-auto">
-                <RecordRows records={records} kinds={kinds} onOpen={setOpened} />
-                {recs.hasNextPage && (
-                  <div className="flex justify-center border-t border-hairline py-1.5">
-                    <Button variant="ghost" onClick={() => void recs.fetchNextPage()}>{recs.isFetchingNextPage ? "正在读取…" : "加载更多"}</Button>
-                  </div>
-                )}
+      {!bare && (
+        <section className="flex flex-col gap-2">
+          {/* with nothing masked yet there is nothing to list another way or
+              look up, so the bar waits for the first record */}
+          {(!data || data.requests > 0) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented label="列出方式" value={mode} onChange={setMode} items={[{ value: "records", label: "按请求" }, { value: "values", label: "按值" }]} />
+            {shownFacets.length > 1 && (
+              <Segmented<Facet> label="筛选" size="sm" value={facet} onChange={setFacet} items={shownFacets.map((f) => ({ value: f.value, label: data ? `${f.label} ${formatInt(f.count(data))}` : f.label }))} />
+            )}
+            {mode === "records" && (data?.agents.length ?? 0) > 1 && <NamePick label="Agent" value={agent} names={data!.agents.map((a) => a.name)} onChange={setAgent} />}
+            {mode === "records" && (data?.providers.length ?? 0) > 1 && <NamePick label="供应商" value={provider} names={data!.providers.map((a) => a.name)} onChange={setProvider} />}
+            <span className="flex-1" />
+            {mode === "records" && (
+              <div className="relative w-[220px] max-sm:w-full">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-faint" />
+                <Input className="h-[27px] pl-8" placeholder="查找脱敏过的词" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setTyped("")} aria-label="查找脱敏过的词" title="按原值查找：网关重启前遮过的值查不到" />
               </div>
-            )
-          ) : sum.isPending ? (
-            <RegionLoading />
-          ) : sum.isError && !sum.data ? (
-            <RegionError title="读取脱敏记录失败" error={sum.error} />
-          ) : !values.length ? (
-            <RegionEmpty icon={Shield} title="还没有脱敏过任何内容" />
-          ) : (
-            <div className="max-h-[560px] overflow-y-auto"><ValueRows values={values} kinds={kinds} onAllow={setAllowing} /></div>
+            )}
+          </div>
           )}
-        </List>
-        <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
-          <span className="flex-1">记录只存在网关上，保留 30 天，不含原值</span>
-          {(data?.requests ?? 0) > 0 && <Button variant="destructive" onClick={() => setClearing(true)}>清除记录…</Button>}
-        </div>
-      </section>
+          <List>
+            {mode === "records" ? (
+              recs.isPending ? (
+                <RegionLoading />
+              ) : recs.isError && !recs.data ? (
+                <RegionError title="读取脱敏记录失败" error={recs.error} />
+              ) : !records.length ? (
+                <RegionEmpty icon={q ? Search : Shield} title={q ? `没有遮过“${q}”的请求` : agent || provider || facet ? "没有符合筛选的请求" : "还没有脱敏过任何内容"} />
+              ) : (
+                <div className="max-h-[560px] overflow-y-auto">
+                  <RecordRows records={records} kinds={kinds} onOpen={setOpened} />
+                  {recs.hasNextPage && (
+                    <div className="flex justify-center border-t border-hairline py-1.5">
+                      <Button variant="ghost" onClick={() => void recs.fetchNextPage()}>{recs.isFetchingNextPage ? "正在读取…" : "加载更多"}</Button>
+                    </div>
+                  )}
+                </div>
+              )
+            ) : sum.isPending ? (
+              <RegionLoading />
+            ) : sum.isError && !sum.data ? (
+              <RegionError title="读取脱敏记录失败" error={sum.error} />
+            ) : !values.length ? (
+              <RegionEmpty icon={Shield} title="还没有脱敏过任何内容" />
+            ) : (
+              <div className="max-h-[560px] overflow-y-auto"><ValueRows values={values} kinds={kinds} onAllow={setAllowing} /></div>
+            )}
+          </List>
+          <div className="flex flex-wrap items-center gap-2 px-0.5 text-sub text-text-faint">
+            <span className="flex-1">记录只存在网关上，保留 30 天，不含原值</span>
+            {(data?.requests ?? 0) > 0 && <Button variant="destructive" onClick={() => setClearing(true)}>清除记录…</Button>}
+          </div>
+        </section>
+      )}
       <ConfirmDialog
         open={clearing}
         onOpenChange={setClearing}

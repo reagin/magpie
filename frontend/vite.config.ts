@@ -42,6 +42,7 @@ export default defineConfig({
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
+    port: 8888,
     proxy: { "/admin/api": { target: gateway, changeOrigin: true } },
   },
   build: {

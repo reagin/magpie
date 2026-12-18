@@ -160,7 +160,8 @@ function Card({ title, slices, dim, u, period, aside, onPrice, onClear }: { titl
 // Breakdown is the period's calls by agent, provider, provider key,
 // gateway key, account or session beside its calls by model, each ranked
 // by tokens, calls or cost; a model's menu sets its price or forgets its
-// calls. A period without calls keeps both cards, each saying so.
+// calls. Side by side the two are as tall as the taller. A period without
+// calls keeps both cards, each saying so.
 export function Breakdown({ u, period, onPrice, onClear }: { u: UsageState; period: Period; onPrice: (s: Slice) => void; onClear: (s: Slice) => void }) {
   const have = dims.filter((d) => (u[d.value] ?? []).length > 0);
   const [dim, setDim] = useState<Dim>("agents");
@@ -180,7 +181,7 @@ export function Breakdown({ u, period, onPrice, onClear }: { u: UsageState; peri
   const aside = shown === "sessions" && u.sessionCount > u.sessions.length ? `前 ${formatInt(u.sessions.length)} 个，共 ${formatInt(u.sessionCount)} 个` : undefined;
   return (
     <div className="@container">
-      <div className="grid grid-cols-1 items-start gap-3 @5xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @5xl:grid-cols-2">
         <Card title={title} slices={shown ? u[shown] : []} dim={shown ?? dims[0].value} u={u} period={period} aside={aside} />
         <Card title="按模型" slices={u.models} dim="models" u={u} period={period} onPrice={onPrice} onClear={onClear} />
       </div>

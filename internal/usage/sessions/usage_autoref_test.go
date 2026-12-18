@@ -13,6 +13,7 @@ import (
 func TestSessionsFoundGroupNames(t *testing.T) {
 	inZone(t, 0)
 	claude, _ := setup(t)
+	autoGroupsOn(t)
 	PriceOf = priceOf
 	for _, id := range []string{"ds-a", "ds-b"} {
 		if err := provider.Save(provider.Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"deepseek-flash"}}); err != nil {

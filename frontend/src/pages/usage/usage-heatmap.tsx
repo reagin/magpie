@@ -26,7 +26,6 @@ const parse = (s: string) => {
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const longDay = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 const shortDay = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
-const weekdayNames = ["一", "二", "三", "四", "五", "六", "日"];
 
 // the runs of days with calls in cells, oldest first: the one reaching
 // today (or yesterday, today not begun) and the longest
@@ -44,72 +43,53 @@ function streaks(cells: { day?: Day; future: boolean }[]) {
   return { now, longest };
 }
 
-// Highlights are the year at a glance beside its days, where the card
-// has room for both: its busiest day, the mean of a day with calls, the
-// runs of days in a row, and the weekdays' shares
+// Highlights are the year at a glance on the legend's line under the days:
+// its busiest day (opening it), the mean of a day with calls, and the run
+// of days in a row to today beside the longest. A year without calls says
+// none of them; a narrow card gives up the runs, then the mean, then the
+// busiest day's date (its value keeps it on hover).
 function Highlights({ days, cells, valueOf, fmt, onDay }: { days: Day[]; cells: { day?: Day; future: boolean }[]; valueOf: (d: Day) => number; fmt: (v: number) => string; onDay: (day: string) => void }) {
   const active = days.filter((d) => d.calls > 0);
-  const best = active.reduce<Day | null>((a, d) => (!a || valueOf(d) > valueOf(a) ? d : a), null);
-  const mean = active.length ? active.reduce((a, d) => a + valueOf(d), 0) / active.length : 0;
+  if (!active.length) return null;
+  const best = active.reduce((a, d) => (valueOf(d) > valueOf(a) ? d : a));
+  const mean = active.reduce((a, d) => a + valueOf(d), 0) / active.length;
   const { now, longest } = streaks(cells);
-  const byWeekday = Array.from({ length: 7 }, () => 0);
-  for (const d of active) byWeekday[(parse(d.date).getDay() + 6) % 7] += valueOf(d);
-  const top = Math.max(...byWeekday);
-  const item = "flex min-w-0 flex-col gap-0.5";
-  const label = "text-2xs text-text-faint";
-  const value = "truncate text-sm font-semibold tabular-nums";
+  const label = "text-text-faint";
+  const value = "font-medium text-foreground tabular-nums";
   return (
-    <div className="hidden min-w-[13rem] flex-1 flex-col justify-between gap-3 border-l border-hairline pl-6 @[78rem]:flex">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <div className={item}>
-          <span className={label}>最多的一天</span>
-          {best ? (
-            <button type="button" onClick={() => onDay(best.date)} className={cn(value, "w-fit max-w-full cursor-pointer text-left outline-none hover:text-primary focus-visible:text-primary")} title={`查看 ${longDay.format(parse(best.date))} 的请求`}>
-              {fmt(valueOf(best))}
-            </button>
-          ) : <span className={value}>—</span>}
-          <span className="truncate text-2xs text-muted-foreground">{best ? shortDay.format(parse(best.date)) : "还没有请求"}</span>
-        </div>
-        <div className={item}>
-          <span className={label}>日均</span>
-          <span className={value}>{active.length ? fmt(mean) : "—"}</span>
-          <span className="truncate text-2xs text-muted-foreground">按有请求的 {formatInt(active.length)} 天</span>
-        </div>
-        <div className={item}>
-          <span className={label}>连续使用</span>
-          <span className={value}>{formatInt(now)} 天</span>
-          <span className="truncate text-2xs text-muted-foreground">截至今天</span>
-        </div>
-        <div className={item}>
-          <span className={label}>最长连续</span>
-          <span className={value}>{formatInt(longest)} 天</span>
-          <span className="truncate text-2xs text-muted-foreground">最近 53 周</span>
-        </div>
-      </div>
-      <div className="flex flex-col gap-1">
-        <span className={label}>按星期</span>
-        <div className="grid h-9 grid-cols-7 items-end gap-1" role="img" aria-label={`按星期：${byWeekday.map((v, i) => `周${weekdayNames[i]} ${fmt(v)}`).join("，")}`}>
-          {byWeekday.map((v, i) => (
-            <span key={i} title={`周${weekdayNames[i]} · ${fmt(v)}`} className={cn("rounded-[2px]", !v ? "bg-foreground/[.06]" : v === top ? "bg-chart-1" : "bg-chart-1/45")} style={{ height: top ? `${Math.max(8, (v / top) * 100)}%` : "8%" }} />
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-2xs text-text-faint" aria-hidden>
-          {weekdayNames.map((w) => <span key={w}>{w}</span>)}
-        </div>
-      </div>
-    </div>
+    <>
+      <span className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+        <span className={label}>最多的一天</span>
+        <button type="button" onClick={() => onDay(best.date)} className={cn(value, "cursor-pointer outline-none hover:text-primary focus-visible:text-primary")} title={`查看 ${longDay.format(parse(best.date))} 的请求`}>
+          {fmt(valueOf(best))}
+        </button>
+        <span className="hidden text-muted-foreground @md:inline">{shortDay.format(parse(best.date))}</span>
+      </span>
+      <span className="hidden items-baseline gap-1.5 whitespace-nowrap @lg:flex" title={`按有请求的 ${formatInt(active.length)} 天`}>
+        <span className={label}>日均</span>
+        <span className={value}>{fmt(mean)}</span>
+      </span>
+      <span className="hidden items-baseline gap-1.5 whitespace-nowrap @2xl:flex">
+        <span className={label}>连续使用</span>
+        <span className={value}>{formatInt(now)} 天</span>
+        <span className="text-muted-foreground">最长 {formatInt(longest)} 天</span>
+      </span>
+    </>
   );
 }
 
-// a week's column at its least, 11px and the gap after it, and the
-// weekday names' column with its gap
+// a week's column at its least, 11px and the gap after it, a day at its
+// largest, and the weekday names' column with its gap
 const weekMin = 14;
+const dayMax = 28;
 const names = 34;
 
 // UsageHeatmap is every call of the last 53 weeks a day each, a week to
 // a column from Monday; each day is shaded by its quarter among the days
-// with calls. A day opens its requests. A card too narrow for the year
-// shows its latest weeks, as many as fit, never scrolling sideways.
+// with calls. A day opens its requests. Its days, square, fill the card's
+// width up to dayMax, then stand centred; a card too narrow for the year
+// at 11px shows its latest weeks, as many as fit, never scrolling
+// sideways. Under them, on the legend's line, the year's highlights.
 export function UsageHeatmap({ onDay }: { onDay: (day: string) => void }) {
   const money = useMoney();
   const [metric, setMetric] = useState<Metric>("tokens");
@@ -118,7 +98,8 @@ export function UsageHeatmap({ onDay }: { onDay: (day: string) => void }) {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => setWeeks(Math.max(8, Math.min(53, Math.floor((el.clientWidth - names + 3) / weekMin))));
+    // its padding (px-3.5) is no room for the days
+    const fit = () => setWeeks(Math.max(8, Math.min(53, Math.floor((el.clientWidth - 28 - names + 3) / weekMin))));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -163,45 +144,46 @@ export function UsageHeatmap({ onDay }: { onDay: (day: string) => void }) {
         <span className="flex-1" />
         <Segmented label="热力图指标" size="sm" value={metric} onChange={setMetric} items={metricItems} />
       </div>
-      {/* the days at their full size, centred; beside them, where the
-          card has room for both, the year's highlights */}
-      <div className="flex justify-center gap-6 px-3.5 pt-3 pb-3">
-        {/* its full width first (15px days); narrower only where nothing
-            sits beside it, down to 11px days, then fewer weeks */}
-        <div ref={box} className="flex min-w-0 flex-[0_1_985px] flex-col">
-        <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-1.5">
-          <span />
-          <div className="grid gap-[3px] text-2xs text-text-faint" style={{ gridTemplateColumns: `repeat(${weeks},minmax(11px,15px))` }} aria-hidden>
-            {months.map((m, i) => <span key={i} className="overflow-visible whitespace-nowrap">{m}</span>)}
+      {/* the days across the card's width, as large as that makes them up
+          to dayMax, centred past it; under them one line of the year's
+          highlights and the legend */}
+      <div ref={box} className="px-3.5 pt-3 pb-2.5">
+        <div className="mx-auto flex min-w-0 flex-col" style={{ maxWidth: names - 3 + weeks * (dayMax + 3) }}>
+          <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-1.5">
+            <span />
+            <div className="grid gap-[3px] text-2xs text-text-faint" style={{ gridTemplateColumns: `repeat(${weeks},minmax(11px,1fr))` }} aria-hidden>
+              {months.map((m, i) => <span key={i} className="overflow-visible whitespace-nowrap">{m}</span>)}
+            </div>
+            <div className="grid grid-rows-7 gap-[3px] text-2xs text-text-faint" aria-hidden>
+              {weekdays.map((d, i) => <span key={i} className="flex items-center leading-none">{d}</span>)}
+            </div>
+            <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${weeks},minmax(11px,1fr))` }} role="img" aria-label={`最近 ${weeks} 周每天的用量`}>
+              {shown.map((c) => {
+                const v = c.day ? valueOf(c.day) : 0;
+                return (
+                  <button
+                    key={c.date}
+                    type="button"
+                    tabIndex={-1}
+                    disabled={c.future}
+                    onClick={v > 0 ? () => onDay(c.date) : undefined}
+                    title={c.future ? undefined : `${longDay.format(parse(c.date))}\n${c.day ? `${fmt(v)} · ${formatInt(c.day.calls)} 个请求` : "没有请求"}`}
+                    className={cn("aspect-square rounded-[3px]", c.future ? "invisible" : v > 0 ? cn(levels[level(v)], "cursor-pointer hover:ring-1 hover:ring-foreground/40") : "bg-foreground/[.06]")}
+                  />
+                );
+              })}
+            </div>
           </div>
-          <div className="grid grid-rows-7 gap-[3px] text-2xs text-text-faint" aria-hidden>
-            {weekdays.map((d, i) => <span key={i} className="flex items-center leading-none">{d}</span>)}
-          </div>
-          <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{ gridTemplateColumns: `repeat(${weeks},minmax(11px,15px))` }} role="img" aria-label={`最近 ${weeks} 周每天的用量`}>
-            {shown.map((c) => {
-              const v = c.day ? valueOf(c.day) : 0;
-              return (
-                <button
-                  key={c.date}
-                  type="button"
-                  tabIndex={-1}
-                  disabled={c.future}
-                  onClick={v > 0 ? () => onDay(c.date) : undefined}
-                  title={c.future ? undefined : `${longDay.format(parse(c.date))}\n${c.day ? `${fmt(v)} · ${formatInt(c.day.calls)} 个请求` : "没有请求"}`}
-                  className={cn("aspect-square rounded-[3px]", c.future ? "invisible" : v > 0 ? cn(levels[level(v)], "cursor-pointer hover:ring-1 hover:ring-foreground/40") : "bg-foreground/[.06]")}
-                />
-              );
-            })}
+          <div className="mt-2.5 ml-[34px] flex min-h-5 items-center gap-x-5 border-t border-hairline pt-2.5 text-sub">
+            <Highlights days={h?.days ?? []} cells={cells} valueOf={valueOf} fmt={fmt} onDay={onDay} />
+            <span className="ml-auto flex shrink-0 items-center gap-1 text-2xs text-text-faint" aria-hidden>
+              少
+              <i className="size-2.5 rounded-[2px] bg-foreground/[.06]" />
+              {levels.map((l) => <i key={l} className={cn("size-2.5 rounded-[2px]", l)} />)}
+              多
+            </span>
           </div>
         </div>
-        <div className="mt-2 flex items-center justify-end gap-1 text-2xs text-text-faint" aria-hidden>
-          少
-          <i className="size-2.5 rounded-[2px] bg-foreground/[.06]" />
-          {levels.map((l) => <i key={l} className={cn("size-2.5 rounded-[2px]", l)} />)}
-          多
-        </div>
-        </div>
-        <Highlights days={h?.days ?? []} cells={cells} valueOf={valueOf} fmt={fmt} onDay={onDay} />
       </div>
     </section>
   );

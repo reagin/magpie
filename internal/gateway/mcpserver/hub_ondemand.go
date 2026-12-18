@@ -592,7 +592,7 @@ func HubFind(ts []NamedTool, args json.RawMessage, where string) any {
 	ts = hubOfServer(ts, p.Server)
 	if len(ts) == 0 {
 		if p.Server != "" {
-			return ToolResult("No server called "+p.Server+" is behind this one. Call "+HubFindTool+" without server for every tool.", true)
+			return Reject("No server called " + p.Server + " is behind this one. Call " + HubFindTool + " without server for every tool.")
 		}
 		return ToolResult("No MCP server behind this one has a tool now.", true)
 	}

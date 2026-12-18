@@ -38,10 +38,10 @@ func (s *Server) hubCodeRun(r *http.Request, agent string, ts []mcpserver.NamedT
 		} `json:"save_as"`
 	}
 	if err := json.Unmarshal(args, &p); err != nil {
-		return mcpserver.ToolResult(mcpserver.HubCodeTool+" takes {\"code\": \"<JavaScript>\"}: "+err.Error(), true)
+		return mcpserver.Reject(mcpserver.HubCodeTool + " takes {\"code\": \"<JavaScript>\"}: " + err.Error())
 	}
 	if strings.TrimSpace(p.Code) == "" {
-		return mcpserver.ToolResult(mcpserver.HubCodeTool+" needs code: the body of an async function that calls tools[\"<server>__<tool>\"](args) and returns what you need.", true)
+		return mcpserver.Reject(mcpserver.HubCodeTool + " needs code: the body of an async function that calls tools[\"<server>__<tool>\"](args) and returns what you need.")
 	}
 	call := func(ctx context.Context, name string, inner json.RawMessage) (any, error) {
 		t, ok := hubCallNamed(ctx, ts, agent, name)
@@ -63,7 +63,8 @@ func (s *Server) hubCodeRun(r *http.Request, agent string, ts []mcpserver.NamedT
 		cr := r.WithContext(context.WithValue(ctx, mcpserver.UseKey{}, use))
 		res := s.hubCall(cr, agent, t, inner, meta)
 		ua, server, prov, model := use.Get()
-		logMCPCall(r, ua, server, r.URL.Path, t.Name, prov, model, start, time.Since(start), mcpserver.Failure(res, nil))
+		failure, rejected := mcpserver.Failure(res, nil)
+		logMCPCall(r, ua, server, r.URL.Path, t.Name, prov, model, start, time.Since(start), failure, rejected)
 		return res, nil
 	}
 	mcpserver.UseOf(r.Context()).As(mcpserver.HubAgentOf(agent))

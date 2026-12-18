@@ -15,6 +15,7 @@ import (
 // provider's as before, and "provider/model" is always that provider's.
 func TestBareIDIsTheGroups(t *testing.T) {
 	fresh(t)
+	autoGroupsOn(t)
 	a, b := &keyed{}, &keyed{fail: map[string]int{"kb": 429}}
 	serveOn(t, "a", "ka", []string{"gpt-6-sol", "grok-4.7", "only-a"}, a)
 	serveOn(t, "b", "kb", []string{"gpt-6-sol", "grok-4.7"}, b)

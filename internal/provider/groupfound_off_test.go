@@ -14,6 +14,7 @@ func TestFoundGroupStaysWithAProviderOff(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	autoGroupsOn(t)
 	// c serves y alone, so no group is found for it
 	for _, id := range []string{"a", "b", "c"} {
 		models := []string{"x"}
@@ -112,6 +113,7 @@ func TestFoundGroupRemovedWithAProviderOff(t *testing.T) {
 	t.Setenv("USERPROFILE", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	autoGroupsOn(t)
 	for _, id := range []string{"a", "b"} {
 		if err := Save(Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"x"}}); err != nil {
 			t.Fatal(err)

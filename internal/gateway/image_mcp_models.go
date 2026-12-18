@@ -168,7 +168,7 @@ func pickMediaModel(tool, asked string, video bool, all, shown []string, def str
 			return same[0], nil
 		case 0:
 		default:
-			return "", fmt.Errorf("%s: more than one provider has %q; name it with its provider: %s", tool, asked, strings.Join(same, ", "))
+			return "", mcpserver.Rejected(fmt.Sprintf("%s: more than one provider has %q; name it with its provider: %s", tool, asked, strings.Join(same, ", ")))
 		}
 	}
 	if p, id, ok := provider.Resolve(asked); ok && strings.Contains(asked, "/") && p.On() && !p.DecideOnly() {
@@ -184,14 +184,14 @@ func pickMediaModel(tool, asked string, video bool, all, shown []string, def str
 		return "", fmt.Errorf("%s: no %s model is set up in Magpie", tool, what)
 	}
 	if len(shown) == 0 {
-		return "", fmt.Errorf("%s: %q isn't %s model that can be used here; leave model out to use the default", tool, asked, a)
+		return "", mcpserver.Rejected(fmt.Sprintf("%s: %q isn't %s model that can be used here; leave model out to use the default", tool, asked, a))
 	}
 	list := shown
 	more := ""
 	if len(list) > 100 {
 		list, more = list[:100], ", and "+strconv.Itoa(len(shown)-100)+" more"
 	}
-	return "", fmt.Errorf("%s: %q isn't %s model that can be used here. Pick one of: %s%s; or leave model out to use the default (%s)", tool, asked, a, strings.Join(list, ", "), more, def)
+	return "", mcpserver.Rejected(fmt.Sprintf("%s: %q isn't %s model that can be used here. Pick one of: %s%s; or leave model out to use the default (%s)", tool, asked, a, strings.Join(list, ", "), more, def))
 }
 
 // mediaModelFor is the model r's call of tool asked for (pickMediaModel),

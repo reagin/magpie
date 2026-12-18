@@ -668,7 +668,7 @@ func buildGroupsIn(entries []Entry) []Group {
 	hidden := map[string]bool{}
 	var have map[string]bool // the providers magpie has, switched off or not
 	var found []Group        // the groups magpie finds, for a changed one to follow
-	if !f.NoAutoGroups {
+	if f.AutoGroups {
 		found = foundGroups(entries)
 	}
 	// the models a template weighs, rated once and only when a group
@@ -697,7 +697,7 @@ func buildGroupsIn(entries []Entry) []Group {
 		}
 		out = append(out, withMatches(entries, g.own()))
 	}
-	if !f.NoAutoGroups {
+	if f.AutoGroups {
 		for _, g := range found {
 			if slices.ContainsFunc(out, func(o Group) bool { return o.ID == g.ID }) {
 				continue // the user changed it: theirs now

@@ -17,6 +17,9 @@ var OwnServers = []struct{ Name, Path string }{
 
 const SearchTool = "web_search"
 
+// SearchError is a tool's failure, in words for the agent: named for
+// web search, the first tool that had one, and any tool's since. Input
+// the tool turns away is Rejected instead.
 type SearchError string
 
 func (e SearchError) Error() string { return string(e) }

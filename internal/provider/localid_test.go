@@ -71,6 +71,7 @@ func setID(t *testing.T, ref, id string) string {
 // other relay's model of that id, and asked for by its own id.
 func TestModelIDListedAndAskedForByOwn(t *testing.T) {
 	localIDHome(t)
+	autoGroupsOn(t)
 	setID(t, "relay-a/deepseek-v4.1-flash-1017", "deepseek-v4.1-flash")
 	setID(t, "relay-a/grok-4.6@500k", "grok-4.6")
 

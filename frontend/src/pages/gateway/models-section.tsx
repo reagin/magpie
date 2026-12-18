@@ -14,7 +14,8 @@ const badge = "inline-flex h-[18px] shrink-0 items-center rounded-xs bg-surface-
 // sends: its reasoning levels, whether it takes images, its window, and
 // the decision models System One asks. A row puts its model in Connect's
 // example (a decision model in System One's), and the one the example
-// shown uses is marked; past a screenful the list is searched.
+// shown uses is marked; past a screenful the list is searched. The list
+// takes the rows' own height, the page scrolling past it.
 export function ModelsSection({ models, picked, onPick }: { models: GatewayModel[]; picked: string; onPick: (m: GatewayModel) => void }) {
   const [query, setQuery] = useState("");
   const searchable = models.length >= 5;
@@ -52,7 +53,7 @@ export function ModelsSection({ models, picked, onPick }: { models: GatewayModel
         ) : !shown.length ? (
           <RegionEmpty icon={Search} title={`没有和“${query.trim()}”匹配的模型`} />
         ) : (
-          <div className="max-h-[560px] overflow-y-auto">
+          <div>
             {shown.map((m) => {
               const sub = [m.decides && "决策模型", m.name && m.name !== m.id.split("/")[1] && m.name, m.providerName].filter(Boolean).join(" · ");
               const on = m.id === picked;

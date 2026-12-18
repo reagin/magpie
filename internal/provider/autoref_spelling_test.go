@@ -84,6 +84,7 @@ func TestFoundGroupIDAndNameAreOneSpelling(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			models := tc.models
 			spellingHome(t, tc.cat, models...)
+			autoGroupsOn(t)
 			g := foundGroup(t, "auto-glm-5-3-flash")
 			if g.Ref() != "auto/glm-5.3-flash" || g.Name != "GLM-5.3-Flash" {
 				t.Fatalf("the group is %q named %q, want auto/glm-5.3-flash named GLM-5.3-Flash", g.Ref(), g.Name)
@@ -115,6 +116,7 @@ func TestFoundGroupIDAndNameAreOneSpelling(t *testing.T) {
 
 	t.Run("the user's name", func(t *testing.T) {
 		spellingHome(t, glmCatalog, "glm-5-3-flash", "glm-5.3-flash")
+		autoGroupsOn(t)
 		g := foundGroup(t, "auto-glm-5-3-flash")
 		g.Name = "Flash"
 		if err := SaveGroup(g); err != nil {
@@ -131,6 +133,7 @@ func TestFoundGroupIDAndNameAreOneSpelling(t *testing.T) {
 // and its name is that id, not another provider's spelling of it.
 func TestFoundGroupUnknownToModelsDevNamedByItsID(t *testing.T) {
 	spellingHome(t, glmCatalog, "acme-9-1", "acme-9.1")
+	autoGroupsOn(t)
 	g := foundGroup(t, "auto-acme-9-1")
 	if g.Ref() != "auto/acme-9-1" || g.Name != "acme-9-1" {
 		t.Errorf("the group is %q named %q", g.Ref(), g.Name)

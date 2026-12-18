@@ -13,6 +13,7 @@ import (
 // since is seen, and DisabledGroup's caller still gets a group of its own.
 func TestPublicRefCopiesNoGroups(t *testing.T) {
 	autoRefHome(t)
+	autoGroupsOn(t)
 	if err := SaveGroup(Group{Name: "Mine", Members: []string{"a/x", "b/x"}}); err != nil {
 		t.Fatal(err)
 	}

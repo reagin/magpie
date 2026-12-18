@@ -11,6 +11,7 @@ import (
 
 func TestUsageFoundGroupNames(t *testing.T) {
 	resetUsageTest(t)
+	autoGroupsOn(t)
 	for _, id := range []string{"ds-a", "ds-b"} {
 		if err := provider.Save(provider.Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"deepseek-flash"}}); err != nil {
 			t.Fatal(err)
@@ -68,6 +69,7 @@ func TestUsageFoundGroupNames(t *testing.T) {
 // They use the same names and keep the cost of both original ids.
 func TestCodexEffortFoundGroupNames(t *testing.T) {
 	resetUsageTest(t)
+	autoGroupsOn(t)
 	for _, id := range []string{"ds-a", "ds-b"} {
 		if err := provider.Save(provider.Provider{ID: id, Name: id, Key: "k", Chat: "http://127.0.0.1:1/v1", Models: []string{"deepseek-flash"}}); err != nil {
 			t.Fatal(err)

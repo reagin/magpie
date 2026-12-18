@@ -104,8 +104,9 @@ type Item = { id: string; g?: CardGroup; s?: Slice };
 // provider's card; or drawn as a table. The section's row picks used or
 // left, cards or table, and how far back the curves go. The cards stand in
 // as many equal columns as fit at 20rem, each card one column wide however
-// few there are, so every provider's card is the same width; each is as
-// tall as what it holds. None while there is nothing of either.
+// few there are, so every provider's card is the same width; the cards of
+// a row are as tall as its tallest, folded or open. None while there is
+// nothing of either.
 export function Allowances({ providers = [], accounts = [], period }: { providers?: Slice[]; accounts?: Slice[]; period: Period }) {
   const q = useAllowances(true);
   const settings = useSettings().data;
@@ -204,7 +205,7 @@ export function Allowances({ providers = [], accounts = [], period }: { provider
     const s = it.s!;
     return <Spent s={s} handle={handle} menu={<SpentMenu name={s.name ?? s.id} onHide={() => act.hideCards([spendKey(s.id)])} />} />;
   };
-  const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-2";
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-2";
 
   return (
     <section className="flex flex-col gap-1">

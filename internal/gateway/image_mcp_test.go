@@ -211,7 +211,7 @@ func TestImageMCPGuarded(t *testing.T) {
 	for _, tool := range []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool} {
 		args := map[string]any{"prompt": "a magpie", "reference_images": []string{file}}
 		m := readImageReply(t, imagePost(h, there, imageToolCall(tool, args), "Authorization", "Bearer "+secrets[0]))
-		if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, tool+" reads a file only for an agent on the computer magpie runs on") {
+		if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, tool+" reads a file by its path only for an agent on the computer magpie runs on") || !strings.Contains(m.Result.Content[0].Text, mcpserver.UploadTool) {
 			t.Fatalf("%s, another computer's file path: %+v", tool, m)
 		}
 	}

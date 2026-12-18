@@ -16,6 +16,7 @@ import (
 // the way already set doesn't, and a way of no such name is refused.
 func TestSuffixMode(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	touched := 0
 	catalog.Changed = func() { touched++ }
 	t.Cleanup(func() { catalog.Changed = nil })
@@ -138,6 +139,7 @@ func TestAgentSuffix(t *testing.T) {
 // another model's id is that model's id too.
 func TestSuffixModeID(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	touched := 0
 	catalog.Changed = func() { touched++ }
 	t.Cleanup(func() { catalog.Changed = nil })
@@ -213,6 +215,7 @@ func TestSuffixModeID(t *testing.T) {
 // other off, and one agent can have it alone.
 func TestSuffixModeFirst(t *testing.T) {
 	prefsHome(t)
+	autoGroupsOn(t)
 	touched := 0
 	catalog.Changed = func() { touched++ }
 	t.Cleanup(func() { catalog.Changed = nil })

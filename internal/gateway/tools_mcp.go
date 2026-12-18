@@ -22,7 +22,7 @@ import (
 // request is.
 
 func (s *Server) toolsMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsBody, s.toolsMCPCall)
+	s.serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsBody, s.toolsMCPCall)
 }
 
 func (s *Server) toolsMCPCall(r *http.Request, m mcpserver.Message) (any, map[string]any) {
@@ -31,7 +31,7 @@ func (s *Server) toolsMCPCall(r *http.Request, m mcpserver.Message) (any, map[st
 
 func (s *Server) toolsMCPOne(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("plugin")
-	serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsBody, func(r *http.Request, m mcpserver.Message) (any, map[string]any) {
+	s.serveMCP(w, r, "magpie's plugin tools", "magpie-tools", mcpserver.ToolsBody, func(r *http.Request, m mcpserver.Message) (any, map[string]any) {
 		return s.toolsMCPServe(r, m, name, func(ctx context.Context) ([]mcpserver.Tool, error) {
 			spec, ts, err := mcpserver.PluginToolsBy(ctx, func(spec string) bool { return mcpserver.ToolPrefix(spec) == name })
 			out := make([]mcpserver.Tool, 0, len(ts))
@@ -79,20 +79,17 @@ func (s *Server) toolsMCPServe(r *http.Request, m mcpserver.Message, one string,
 		}
 		return map[string]any{"tools": list}, nil
 	case "tools/call":
-		var p struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		}
-		if err := json.Unmarshal(m.Params, &p); err != nil {
-			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		name, args, rpcErr := mcpserver.CallParams(m.Params)
+		if rpcErr != nil {
+			return nil, rpcErr
 		}
 		ts, err := servedTools(r.Context())
 		if err != nil {
 			return mcpserver.ToolResult("magpie couldn't load its plugins: "+err.Error(), true), nil
 		}
 		for _, t := range ts {
-			if t.Served == p.Name {
-				said, err := s.toolsMCPRun(r, t, p.Arguments)
+			if t.Served == name {
+				said, err := s.toolsMCPRun(r, t, args)
 				if err != nil {
 					return mcpserver.ErrorResult(err), nil
 				}
@@ -100,9 +97,9 @@ func (s *Server) toolsMCPServe(r *http.Request, m mcpserver.Message, one string,
 			}
 		}
 		if one != "" {
-			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": the plugin " + one + " isn't on in magpie, or gives no such tool"}
+			return nil, map[string]any{"code": -32602, "message": "unknown tool " + name + ": the plugin " + one + " isn't on in magpie, or gives no such tool"}
 		}
-		return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": no plugin that is on gives it"}
+		return nil, map[string]any{"code": -32602, "message": "unknown tool " + name + ": no plugin that is on gives it"}
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + m.Method}
 }

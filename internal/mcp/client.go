@@ -113,6 +113,15 @@ func Check(ctx context.Context, s Server) ServerHealth {
 		h = checkHTTP(ctx, live)
 	}
 	h.At = time.Now().UnixMilli()
+	if h.State == "ok" {
+		// the router tries a server it was leaving alone again at once
+		hubPool.Lock()
+		b := hubPool.m[s.Name]
+		hubPool.Unlock()
+		if b != nil && b.key == hubKey(&s) {
+			b.tryNow()
+		}
+	}
 	if s.Transport == "http" {
 		// only a server magpie is signed in to has one to report
 		if st := mcpauth.StatusOf(s.Name, s.URL); st.SignedIn || st.Dead {
@@ -809,6 +818,9 @@ type httpSession struct {
 	// as headers too, by tool (x-mcp-header)
 	md     *modern
 	params map[string][]headerParam
+	// changed, for the hub's session, is called when the server says on
+	// a request's stream that its tools changed
+	changed func()
 }
 
 func newHTTPSession(ctx context.Context, s *Server) (*httpSession, *ServerHealth) {
@@ -926,7 +938,7 @@ func (c *httpSession) call(ctx context.Context, id int, body []byte) (*rpcMsg, *
 		c.session = sid
 		c.mu.Unlock()
 	}
-	m, err := replyOf(res, id, notesOf(ctx), c.answerer(ctx))
+	m, err := replyOf(res, id, notesOf(ctx), c.answerer(ctx), c.changed)
 	if err != nil {
 		if ctx.Err() != nil {
 			h := timedOut(ctx)
@@ -1085,8 +1097,9 @@ func endSession(u string, hdr http.Header, session string) {
 }
 
 // replyOf is the reply to id in a response: its JSON body, or the event
-// stream's message that carries it.
-func replyOf(res *http.Response, id int, notes *callNotes, answer func(context.Context, []byte) error) (*rpcMsg, error) {
+// stream's message that carries it. A note on the stream that the
+// server's tools changed calls changed, when there is one.
+func replyOf(res *http.Response, id int, notes *callNotes, answer func(context.Context, []byte) error, changed func()) (*rpcMsg, error) {
 	ct := res.Header.Get("Content-Type")
 	if strings.HasPrefix(ct, "text/event-stream") {
 		done := make(chan struct{})
@@ -1101,6 +1114,10 @@ func replyOf(res *http.Response, id int, notes *callNotes, answer func(context.C
 			}
 			if m.is(id) {
 				return &m, nil
+			}
+			if m.Method == "notifications/tools/list_changed" && changed != nil {
+				changed()
+				continue
 			}
 			if m.Method != "" && len(m.ID) == 0 {
 				// sent on this request's stream: about it

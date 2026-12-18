@@ -3,31 +3,19 @@ package mcpserver
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/yetone/magpie/internal/settings"
 )
 
 // ImagePath is where the image generation MCP server is served.
 const ImagePath = "/mcp/magpie/image"
-
-// ImageFiles is where the images it made are served from.
-const ImageFiles = ImagePath + "/files/"
 
 // Under these keys of a tool result's _meta the image server tells a
 // client that saves what it made (magpie tool) what its text tells an
@@ -41,6 +29,7 @@ const (
 // MadeFile is one file a tool result's FilesMeta names.
 type MadeFile struct {
 	URL    string `json:"url"`
+	Mime   string `json:"mimeType,omitempty"`
 	Inline bool   `json:"inline,omitempty"`
 }
 
@@ -104,67 +93,7 @@ func ResultToolProps() map[string]any {
 	}
 }
 
-// ImageWithin is how long a call waits for its image or video before it
-// answers with an id to wait on (generation_result), as Magpie Image's
-// answerWithin: agents give a tool call as little as 30 s (#575).
-var ImageWithin = 20 * time.Second
-
-const (
-	// ImageKeep is how long an image's file, and a job, is kept.
-	ImageKeep = time.Hour
-	// ImageFilesMost is how many bytes of images are kept at once; the
-	// oldest go first.
-	ImageFilesMost = 256 << 20
-	// ImageInline is the largest image put in the answer itself.
-	ImageInline = 5 << 20
-	// ImageJobMost is how long a job may draw.
-	ImageJobMost = 15 * time.Minute
-)
-
-const ImageFrom = "an http(s) URL, a data URL (data:image/png;base64,...) or a file sent with the MCP router's upload_file (magpie-upload:<id>); an absolute file path only for an agent on the computer magpie runs on"
-
-// ImageStore is what the image server keeps between calls: the jobs
-// still drawing or drawn within the hour, and the images they made.
-type ImageStore struct {
-	Mu      sync.Mutex
-	Jobs    map[string]*ImageJob
-	Files   map[string]*ImageFile
-	Order   []string // files, oldest first
-	Bytes   int
-	Running sync.WaitGroup
-	// secret signs each file's URL (ImageFileToken): made at the first
-	// file, never written anywhere, so a restart, which loses the files,
-	// loses the URLs with them
-	Secret []byte
-}
-
-// ImageJob is one generate_image call's drawing: it goes on after the call
-// that started it has answered.
-type ImageJob struct {
-	ID, Key string
-	Started time.Time
-	Done    chan struct{}
-	Result  map[string]any // the tool result, once done
-	// use is what the call that started it used, which a
-	// generation_result's row names too
-	Use *Use
-}
-
-type ImageFile struct {
-	Path      string // the bytes, on disk: a kept image is never held in memory
-	Size      int
-	Mime, Key string
-	Made      time.Time
-	Mem       []byte // only when the file couldn't be written
-}
-
-// ImageFilesDir is the folder kept images are written to, emptied the first
-// time it is used in a run (the store is lost at a restart, and so are its URLs).
-var ImageFilesDir = sync.OnceValue(func() string {
-	d := filepath.Join(settings.Dir(), "image-mcp")
-	os.RemoveAll(d)
-	return d
-})
+const ImageFrom = "an http(s) URL, a data URL (data:image/png;base64,...) or a file sent with upload_file (magpie-upload:<id>); an absolute file path only for an agent on the computer magpie runs on"
 
 // ImageGenOff is generate_image's answer while image generation is off.
 func ImageGenOff() (map[string]any, bool) {
@@ -180,50 +109,6 @@ func VideoGenOff() (map[string]any, bool) {
 		return nil, false
 	}
 	return ToolResult("Video generation is off in magpie: pick a model for it in Extensions → MCP → Built-in tools → Video generation", true), true
-}
-
-// Drop forgets the file name and removes its bytes; under st.mu.
-func (st *ImageStore) Drop(name string) {
-	f := st.Files[name]
-	if f == nil {
-		return
-	}
-	st.Bytes -= f.Size
-	delete(st.Files, name)
-	if f.Path != "" {
-		os.Remove(f.Path)
-	}
-}
-
-// ImageTokenParam is the query parameter of a file's URL that holds its
-// token (ImageFileToken).
-const ImageTokenParam = "t"
-
-// ImageFileToken is what opens the file name, made for key, until exp
-// (Unix seconds), without a header (dhanyqaz on Discord: a model hands a
-// person the URL, and a browser sends no key): "<exp>.<HMAC-SHA256 of
-// name, exp and key under the store's secret>". It names neither the key
-// nor its id, only proves the gateway handed the URL out; a token for one
-// file, key or expiry is no other's.
-func ImageFileToken(secret []byte, name, key string, exp int64) string {
-	m := hmac.New(sha256.New, secret)
-	fmt.Fprintf(m, "magpie image file\x00%s\x00%d\x00%s", name, exp, key)
-	return strconv.FormatInt(exp, 10) + "." + base64.RawURLEncoding.EncodeToString(m.Sum(nil))
-}
-
-// tokenOpens: r's token is the one the gateway made for f, named name,
-// and it hasn't expired; under st.mu.
-func (st *ImageStore) TokenOpens(r *http.Request, name string, f *ImageFile) bool {
-	t := r.URL.Query().Get(ImageTokenParam)
-	exp, _, ok := strings.Cut(t, ".")
-	if !ok || st.Secret == nil {
-		return false
-	}
-	n, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil || time.Now().Unix() > n {
-		return false
-	}
-	return hmac.Equal([]byte(t), []byte(ImageFileToken(st.Secret, name, f.Key, n)))
 }
 
 // InProcess is r, an MCP request, as a request of the gateway's own API at

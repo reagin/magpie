@@ -5,8 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http"
-	"net/url"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +12,6 @@ import (
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/provider/catalog"
-	"github.com/yetone/magpie/internal/usage"
 )
 
 // HubPath is where the hub is served, the agent's id after it.
@@ -46,96 +43,36 @@ type HubTool struct {
 	// inputSchema and the rest go to the agent as they are, its name
 	// replaced
 	Spec map[string]json.RawMessage
-	// Roots: the server writes into the agent's project (magpie-image),
-	// so a call is made with the agent's folders (HubCaller)
-	Roots bool
 	// Wait is how long a call of it waits for the server: the call
 	// timeout the server has in the Library, 0 for HubCallWait
 	Wait time.Duration
-	// Own is the gateway's own route the tool is served at for this
-	// caller (HubServer's Own, HubVisitor.Twin), "" for the Library's
-	// server; set by the gateway, never the library
+	// Own is the gateway's own route the tool is served at (HubServer's
+	// Own), "" for the Library's server; set by the gateway, never the
+	// library
 	Own string
 }
 
-// HubCaller is who a call of a Roots tool is for: the folders the agent
-// said are its, as file URIs (none for an agent on another machine, whose
-// folders aren't here), and its User-Agent's product, the name the
-// server's own requests go under.
-//
-// Session is which of the hub's callers the call is from (hubSession), for
-// a server that keeps something per caller: Magpie Browser's tab, which
-// two agents behind one router would otherwise share, the router running
-// one `magpie mcp browser` for all of them.
-//
-// Base is the address a caller on another computer reaches the gateway
-// at (imageMCPBase: MAGPIE_PUBLIC_URL, else the Host it called), "" for
-// one on this computer: Magpie Artifacts' links are made at it, as a
-// link to 127.0.0.1 opens nowhere but here (#7890). It names an address
-// in an answer and decides nothing.
-type HubCaller struct {
-	Roots   []string
-	Client  string
-	Session string
-	Base    string
-}
-
-// The _meta keys a call of magpie's image server carries its caller in:
-// the roots, a list of file URIs (an empty one when the agent has none
-// here), and the client; and the one its result says the model it drew
-// with in (provider/model), for the hub's row of the call.
-const (
-	HubRootsMeta  = "magpie/roots"
-	HubClientMeta = "magpie/client"
-	HubModelMeta  = "magpie/model"
-	// HubSessionMeta is the _meta key a call carries its caller's session
-	// in (HubCaller.Session), to Magpie Browser and to another magpie's
-	// router, which passes it on as its own caller's
-	HubSessionMeta = "magpie/session"
-	// HubBaseMeta is the _meta key a call of Magpie Artifacts carries
-	// HubCaller.Base in, for a caller on another computer
-	HubBaseMeta = "magpie/base"
-)
-
-type hubCallerKey struct{}
-
-// WithHubCaller is ctx carrying caller c.
-func WithHubCaller(ctx context.Context, c HubCaller) context.Context {
-	return context.WithValue(ctx, hubCallerKey{}, c)
-}
-
-// HubCallerOf is the caller a hub call's ctx carries.
-func HubCallerOf(ctx context.Context) HubCaller {
-	c, _ := ctx.Value(hubCallerKey{}).(HubCaller)
-	return c
-}
-
-// Hub is the servers behind the hub: the library's.
+// Hub is the servers behind the hub: the Library's (internal/mcp). agent
+// is the agent of the router's address (HubPath<agent>, "" for HubAll's);
+// the Library gives every agent the same servers.
 type Hub interface {
-	// On is whether the Library's switch is on: off, the hub lists no
-	// tool and runs none
+	// On is whether the Library has a server on: with none, the hub lists
+	// no tool of the Library's and runs none
 	On() bool
-	// Tools are the tools of the servers ticked for agent (every server
-	// in the Library for agent "", HubAll's), but those turned off; a
+	// Tools are the tools of the servers on, but those turned off; a
 	// server that couldn't be reached by ctx's end is left out
 	Tools(ctx context.Context, agent string) []HubTool
-	// Servers are the servers behind agent's tools, by name, each with
-	// what it is for where magpie knows it; it starts none of them
+	// Servers are the servers behind the tools, by name, each with what
+	// it is for where magpie knows it; it starts none of them
 	Servers(agent string) []HubServer
-	// Call runs one tool of server for agent, and is its result as the
-	// server gave it; an error is why it couldn't be run
+	// Call runs one tool of server, and is its result as the server gave
+	// it; an error is why it couldn't be run
 	Call(ctx context.Context, agent, server, tool string, args json.RawMessage) (json.RawMessage, error)
 	// Stop ends every server the hub started
 	Stop()
 	// Prune ends each server the hub started that the Library no longer
-	// gives: the switch turned off, the server removed or edited, here or
-	// by another magpie (the window, the CLI)
+	// gives: turned off, removed or edited
 	Prune()
-	// Met is told of an agent that connected to its own address from
-	// another computer (hubMeet): one magpie knows that isn't on this
-	// computer is recorded, and given the servers on the first time
-	// (library/remote_agents.go)
-	Met(agent string)
 	// Version changes whenever a list the hub gives may have: a server
 	// added, edited, removed or ticked, the switch, a server's tools
 	// listed other than before. The hub's event stream (hubEvents) tells
@@ -156,47 +93,15 @@ type HubServer struct {
 	// the server as it is now
 	Tools []HubToolNote
 	Known bool
-	// Bridge: the server is another magpie's router, which the library
-	// gave a server of its own for being a Remote magpie
-	// (library/bridge_mcp.go). A request from another magpie's router
-	// (RouterHeader) isn't given it, so two magpies that have each other
-	// never ask each other round.
-	Bridge bool
-	// HereOnly: the server acts as the user of this computer beyond what
-	// its tools' arguments say: Magpie Browser (every site the user's
-	// browser is signed in to), magpie's image server (it draws with this
-	// magpie's own token, past a gateway key's models, accounts and
-	// spend), and another magpie's router (which passes a call on to its
-	// own). It is given only to a caller on this computer (HubVisitor),
-	// Magpie Browser also to a keyed one elsewhere (Keyed), and Magpie
-	// Memory to one elsewhere by a key let use it (Memory).
-	HereOnly bool
-	// Program: the server is a program run on this computer, with the
-	// user's rights (a command, or a tools plugin), not an HTTP server
-	// elsewhere. A gateway key held to some models, accounts or a spend
-	// limit isn't given it from another computer; a key for MCP servers
-	// only, held to no model, is (hubVisitor).
+	// Program: the server is a program run on the computer magpie runs
+	// on, with its rights (a command), not an HTTP server elsewhere. A
+	// caller from another computer whose gateway key is held to some
+	// models, accounts or a spend limit isn't given it; a key for MCP
+	// servers only, held to no model, is (hubVisitor).
 	Program bool
-	// Keyed: the server is Magpie Browser, whose browsers are each this
-	// computer's or a gateway key's (browser.go): given to this computer
-	// and to another computer's caller with a key, and calls go to that
-	// key's browsers only.
-	Keyed bool
-	// Memory: the server is Magpie Memory (`magpie mcp memory`), which
-	// holds what is known about this computer's user and writes into
-	// every agent's instructions here: given to this computer, and to
-	// another computer's caller by a key the user let use it
-	// (access.Key.Memory), as memoryReaches holds its own route.
-	Memory bool
-	// Own is the gateway's own route that serves what the server does to
-	// a caller on another computer, held to its gateway key: magpie's
-	// image server (`magpie mcp image`, ImagePath), image recognition
-	// (VisionPath) and web search (SearchPath). The program passes
-	// each call on to that route as this computer's own; a keyed caller
-	// from elsewhere is given the route itself instead (HubVisitor.Twin),
-	// which answers it as it would at its own address. In Docker every
-	// caller is one from elsewhere (ZeroRay_1995 on X: magpie-image was
-	// never given at /mcp/magpie/router there).
+	// Own is the gateway's own route that serves the server: magpie's own
+	// servers (web search, vision, speech, image), which the hub runs in
+	// the gateway for every caller, held to its gateway key
 	Own string
 	// Off are the tools turned off in the Library, left out of Own's
 	Off []string
@@ -205,43 +110,20 @@ type HubServer struct {
 }
 
 // HubVisitor is who a hub request is from, for what it is given of the
-// servers behind it (HubServer's HereOnly and Program): Away, another
-// computer, a tunnel or a web page; Held, by a gateway key held to some
-// models, accounts or a spend limit. A caller on this computer is given
-// every server. Key is the gateway key an Away visitor came with, whose
-// browsers it is given (HubServer's Keyed).
+// servers behind it (HubServer's Program): Away, another computer, a
+// tunnel or a web page; Held, a web page, or a caller by a gateway key
+// held to some models, accounts or a spend limit. A caller on this
+// computer is given every server.
 type HubVisitor struct {
 	Away, Held bool
-	Key        string
-	// Memory: an Away visitor by a key let use Magpie Memory
-	// (access.Key.Memory), given that server (HubServer's Memory).
-	Memory bool
 }
 
-// Gives is whether v is given s.
+// Gives is whether v is given s: a program run on this computer only to
+// a caller here, or to one elsewhere, never a web page, whose key has no
+// model, account or spend limit for the program to slip past.
 func (v HubVisitor) Gives(s HubServer) bool {
-	if !v.Away || v.Twin(s) {
-		return true
-	}
-	if s.Keyed {
-		return v.Key != ""
-	}
-	if s.Memory {
-		return v.Memory
-	}
-	return !s.HereOnly && !(v.Held && s.Program)
+	return !v.Away || !(v.Held && s.Program)
 }
-
-// Twin is whether v is given s at the gateway's own route (HubServer's
-// Own), not the Library's program: a caller from elsewhere with a gateway
-// key, which that route serves at its own address too, held to the key.
-func (v HubVisitor) Twin(s HubServer) bool {
-	return v.Away && v.Key != "" && s.Own != ""
-}
-
-// Runs is whether the Library's server s itself is run for v: given it,
-// and not at the gateway's own route instead.
-func (v HubVisitor) Runs(s HubServer) bool { return v.Gives(s) && !v.Twin(s) }
 
 type hubVisitorKey struct{}
 
@@ -257,8 +139,8 @@ func HubVisitorOf(ctx context.Context) HubVisitor {
 	return v
 }
 
-// RouterHeader marks a request of magpie's own router to another magpie's
-// (FromRouter). Its value is the routers the request has come through,
+// RouterHeader marks a request of magpie's own router to another magpie's,
+// a server of the Library at its address. Its value is the routers the request has come through,
 // each one's catalog.Self(), comma-separated (RouterVia); an older magpie
 // sends "1".
 const RouterHeader = "X-Magpie-Router"
@@ -274,14 +156,6 @@ type fromRouterKey struct{}
 // through the routers via (RouterHeader's).
 func WithRouter(ctx context.Context, via ...string) context.Context {
 	return context.WithValue(ctx, fromRouterKey{}, append([]string{}, via...))
-}
-
-// FromRouter is whether ctx is a request of another magpie's router: the
-// servers behind this one that are a Remote magpie's router (HubServer's
-// Bridge) aren't listed or run for it.
-func FromRouter(ctx context.Context) bool {
-	_, on := ctx.Value(fromRouterKey{}).([]string)
-	return on
 }
 
 // RouterVia is RouterHeader's value for a request this magpie's router
@@ -317,20 +191,37 @@ func RouterLoop(via []string) bool {
 
 const ErrHubLoop = "This is magpie's own MCP router, reached through itself: a server in magpie's Library points back at the router (an address under " + HubAll + "), directly or through another magpie's. It gives nothing to itself, so the loop ends here; remove that server in magpie's Library → MCP."
 
+// HubGiven is whether the request of ctx is given server s and, when it
+// isn't, why, as one sentence: a server the calling gateway key may not
+// use (access.Key.MCP), or a program run here that the caller isn't given
+// (HubVisitor.Gives). The hub's list, its calls, its instructions and the
+// Library's own check all ask this one question.
+func HubGiven(ctx context.Context, s HubServer) (bool, string) {
+	who := access.Caller(ctx)
+	if ok, _ := who.MCPServer(s.Name); !ok {
+		return false, KeyServerRefused(who, s.Name)
+	}
+	if !HubVisitorOf(ctx).Gives(s) {
+		return false, hubProgramWhy[0]
+	}
+	return true, ""
+}
+
+// hubProgramWhy is why a program run here isn't given to a caller, as one
+// sentence for one server and one for several.
+var hubProgramWhy = [2]string{
+	"It runs as a program on the computer magpie runs on, which isn't given to a web page, or to a caller from another computer whose gateway key has a model, account or spend limit. A key with no such limit, or a connection from that computer, is given it.",
+	"They run as programs on the computer magpie runs on, which aren't given to a web page, or to a caller from another computer whose gateway key has a model, account or spend limit. A key with no such limit, or a connection from that computer, is given them.",
+}
+
 // hubHeld are the servers behind agent's tools that the request of ctx
-// isn't given, by why (Passings_z on X: a held key from the host of a
-// Docker magpie was given 54 of 157 tools and told nothing). program: a
-// program run here, to a key held to some models, accounts or a spend
-// limit from elsewhere; here: one that acts as this computer's user;
-// browser: Magpie Browser, to a caller from elsewhere with no key (a web
-// page); memory: Magpie Memory, to a key not let use it. keyMCP counts
-// those the calling key may not use (access.Key.MCP), never named, as the
-// key's owner chose to keep them from whoever holds it. Another magpie's
-// router isn't told of the Remote magpie's router it was kept from: that
-// is no loss to anyone.
+// isn't given (Passings_z on X: a held key from the host of a Docker
+// magpie was given 54 of 157 tools and told nothing): programs, named,
+// and how many the calling key may not use (access.Key.MCP), never named,
+// as the key's owner chose to keep them from whoever holds it.
 type hubHeld struct {
-	program, here, browser, memory []string
-	keyMCP                         int
+	program []string
+	keyMCP  int
 }
 
 func HubHeldOf(ctx context.Context, agent string) hubHeld {
@@ -338,26 +229,11 @@ func HubHeldOf(ctx context.Context, agent string) hubHeld {
 	if MCPHub == nil {
 		return h
 	}
-	v, who := HubVisitorOf(ctx), access.Caller(ctx)
+	who := access.Caller(ctx)
 	for _, s := range MCPHub.Servers(agent) {
-		if s.Bridge && FromRouter(ctx) {
-			continue
-		}
 		if ok, _ := who.MCPServer(s.Name); !ok {
 			h.keyMCP++
-			continue
-		}
-		if v.Gives(s) {
-			continue
-		}
-		switch hubHeldKind(s) {
-		case "browser":
-			h.browser = append(h.browser, s.Name)
-		case "memory":
-			h.memory = append(h.memory, s.Name)
-		case "here":
-			h.here = append(h.here, s.Name)
-		default:
+		} else if ok, _ := HubGiven(ctx, s); !ok {
 			h.program = append(h.program, s.Name)
 		}
 	}
@@ -376,44 +252,11 @@ func hubHeldNames(names []string) string {
 	return out
 }
 
-// HubHeldWhy is why servers of kind k are held back, as one sentence for
-// one server and one for several, each saying what lets them through.
-var hubHeldWhys = map[string][2]string{
-	"program": {
-		"It runs as a program on the computer magpie runs on, and this caller's gateway key, from another computer, has a model, account or spend limit. A key with no such limit, or a connection from that computer, is given it.",
-		"They run as programs on the computer magpie runs on, and this caller's gateway key, from another computer, has a model, account or spend limit. A key with no such limit, or a connection from that computer, is given them.",
-	},
-	"here": {
-		"It acts as the user of the computer magpie runs on, so only a caller on that computer is given it.",
-		"They act as the user of the computer magpie runs on, so only a caller on that computer is given them.",
-	},
-	"browser": {
-		"It is given to a caller on the computer magpie runs on, or to an app elsewhere with a gateway key.",
-		"They are given to a caller on the computer magpie runs on, or to an app elsewhere with a gateway key.",
-	},
-	"memory": {
-		"A gateway key from another computer is given it only when its owner lets the key use memory.",
-		"A gateway key from another computer is given them only when its owner lets the key use memory.",
-	},
-}
-
-func hubHeldSay(kind string, n int) string {
-	if n == 1 {
-		return hubHeldWhys[kind][0]
-	}
-	return hubHeldWhys[kind][1]
-}
-
 // Say is a line for each kind of server held back, "" when none is.
 func (h hubHeld) Say() string {
 	var out []string
-	for _, k := range []struct {
-		names []string
-		kind  string
-	}{{h.program, "program"}, {h.here, "here"}, {h.browser, "browser"}, {h.memory, "memory"}} {
-		if len(k.names) > 0 {
-			out = append(out, "Not given to this caller: "+hubHeldNames(k.names)+". "+hubHeldSay(k.kind, len(k.names)))
-		}
+	if n := len(h.program); n > 0 {
+		out = append(out, "Not given to this caller: "+hubHeldNames(h.program)+". "+hubProgramWhy[min(n, 2)-1])
 	}
 	if h.keyMCP == 1 {
 		out = append(out, "This gateway key may use only some MCP servers here; 1 more is left out.")
@@ -423,50 +266,28 @@ func (h hubHeld) Say() string {
 	return strings.Join(out, "\n")
 }
 
-// hubHeldKind is which of hubHeld's kinds s is, for a visitor not given it.
-func hubHeldKind(s HubServer) string {
-	switch {
-	case s.Keyed:
-		return "browser"
-	case s.Memory:
-		return "memory"
-	case s.HereOnly:
-		return "here"
-	}
-	return "program"
-}
-
-// HubHeldReason is why a visitor that isn't given s (HubVisitor.Gives)
-// isn't, and what would let it through, as one sentence.
-func HubHeldReason(s HubServer) string { return hubHeldSay(hubHeldKind(s), 1) }
-
 // HubHeldWhy is why a tools/call of name isn't run for the request of ctx,
-// when name is a tool of a server held back from it (hubHeld): "" when it
+// when name is a tool of a server held back from it (HubGiven): "" when it
 // isn't one.
 func HubHeldWhy(ctx context.Context, agent, name string) string {
 	if MCPHub == nil {
 		return ""
 	}
-	v, who := HubVisitorOf(ctx), access.Caller(ctx)
 	for _, s := range MCPHub.Servers(agent) {
 		tool, ok := strings.CutPrefix(name, UnsafeToolChars.ReplaceAllString(s.Name, "-")+HubSep)
-		if !ok || tool == "" || s.Bridge && FromRouter(ctx) {
+		if !ok || tool == "" {
 			continue
 		}
-		if ok, _ := who.MCPServer(s.Name); !ok {
-			return KeyServerRefused(who, s.Name)
+		if ok, why := HubGiven(ctx, s); !ok {
+			return "the MCP server " + s.Name + " isn't given to this caller. " + why
 		}
-		if v.Gives(s) {
-			continue
-		}
-		return "the MCP server " + s.Name + " isn't given to this caller. " + HubHeldReason(s)
 	}
 	return ""
 }
 
-// HubServes is whether the hub gives another magpie's router a server.
+// HubServes is whether the hub gives a server of the Library's.
 func HubServes() bool {
-	return MCPHub != nil && MCPHub.On() && slices.ContainsFunc(MCPHub.Servers(""), func(s HubServer) bool { return !s.Bridge })
+	return MCPHub != nil && MCPHub.On() && len(MCPHub.Servers("")) > 0
 }
 
 // HubToolNote is one tool of a server behind the hub, as the instructions
@@ -789,56 +610,19 @@ func RuneLen(s string) int { return len([]rune(s)) }
 // without its tools, and with them to the next agent that connects.
 var HubDescribeWait = 5 * time.Second
 
-// HubCallMeta is what of a tool call's _meta the hub reads: the thread
-// Codex names its calls by, and the workspaces its turn metadata names
-// (the git repositories it works in, keyed by their folder).
+// HubLogName is the router's name in the request log, and in serveMCP.
+const HubLogName = "magpie"
+
+// HubCallMeta is what of a tool call's _meta the hub reads.
 type HubCallMeta struct {
-	ThreadID string `json:"threadId"`
 	// ProgressToken is the agent's, for the server's progress on this
 	// call (hubRelay)
 	ProgressToken json.RawMessage `json:"progressToken"`
-	// Session is the caller's session as another magpie's router passed
-	// it on (HubSessionMeta)
-	Session string `json:"magpie/session"`
-	Turn    struct {
-		Workspaces map[string]json.RawMessage `json:"workspaces"`
-	} `json:"x-codex-turn-metadata"`
 }
 
 // NewSession is a session id for a client of one of magpie's MCP
 // servers.
 func NewSession() string { return "magpie-" + rand.Text() }
-
-// HubRootsWait is how long the agent is given to say its roots.
-var HubRootsWait = 3 * time.Second
-
-// FileURI is the file:// URI of folder dir: file:///C:/p for C:\p.
-func FileURI(dir string) string {
-	p := filepath.ToSlash(dir)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
-	}
-	return (&url.URL{Scheme: "file", Path: p}).String()
-}
-
-// HubClient is the product a request's User-Agent starts with
-// (claude-code/2.1.314, codex-mcp-client/0.165.0). One that names no
-// product of its own, only an HTTP library or runtime (Pi's and
-// OpenCode's MCP clients fetch as node or Bun), a browser or Electron
-// (PI-Desktop), or nothing, is the agent the router's address is for
-// (HubPath<agent>, the entry magpie wrote into that agent's config),
-// when it is for one: else Magpie Artifacts and Memory keep nobody, and a
-// comment on a page Pi published went to Claude Code (czr on Discord).
-func HubClient(r *http.Request, agent string) string {
-	ua := strings.TrimSpace(r.Header.Get("User-Agent"))
-	c, _, _ := strings.Cut(ua, " ")
-	if id := HubAgentOf(agent); id != "" {
-		if a := usage.AgentOf(ua); a == "other" || usage.IsLibrary(a) {
-			return id
-		}
-	}
-	return c
-}
 
 // HubPruneEvery is how often the gateway ends the servers the hub no
 // longer gives. An agent given the servers' own entries again never asks

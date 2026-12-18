@@ -283,9 +283,10 @@ func usageLedgerRoutes(mux *http.ServeMux) {
 	})
 	// the MCP tool calls magpie saw over a period (24h, 7d, 30d), by server
 	// and tool: the Library's MCP page counts each server's from it, and
-	// its activity view draws it
+	// its activity view draws it, in the reader's days and hours as the
+	// Usage page's (usage.Zone)
 	mux.HandleFunc("GET /api/usage/mcp", func(rw http.ResponseWriter, r *http.Request) {
-		writeJSON(rw, usage.MCPActivityOf(r.URL.Query().Get("period"), time.Now()))
+		writeJSON(rw, usage.MCPActivityOf(r.URL.Query().Get("period"), time.Now().In(usage.Zone(r.URL.Query().Get("tz")))))
 	})
 	// the gateway's bytes up and down so far and its requests in flight,
 	// which the Requests read a moment apart for how fast its traffic flows

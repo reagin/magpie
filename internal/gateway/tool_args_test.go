@@ -17,7 +17,7 @@ import (
 // error, and nothing is drawn.
 func TestImageToolArgsReachTheImagesAPI(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	const here = "127.0.0.1:5000"
 	call := func(args map[string]any) imageReply {
@@ -75,7 +75,7 @@ func TestVisionToolTakesModelAndEffort(t *testing.T) {
 		}
 	}
 	json.Unmarshal(visionPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`).Body.Bytes(), &list)
-	if len(list.Result.Tools) != 1 {
+	if len(list.Result.Tools) != 2 {
 		t.Fatalf("tools %+v", list)
 	}
 	props := list.Result.Tools[0].InputSchema.Properties

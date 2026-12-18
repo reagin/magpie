@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/yetone/magpie/internal/access"
+	"github.com/yetone/magpie/internal/gateway/ir"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/websearch"
 	"github.com/yetone/magpie/internal/settings"
@@ -37,7 +38,7 @@ func searchMCPSchema(n int) string {
 }
 
 func (s *Server) searchMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's web search", "magpie-web-search", 1<<20, builtinGated(s.searchMCPCall))
+	s.serveMCP(w, r, "magpie's web search", "magpie-web-search", 1<<20, builtinGated(s.searchMCPCall))
 }
 
 // searchMCPCall answers one request: its result, or its JSON-RPC error.
@@ -59,11 +60,12 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 		if ownToolOn(mcpserver.SearchTool) {
 			t := searchTool(nil)
 			tools = append(tools, map[string]any{
-				"name":        mcpserver.SearchTool,
-				"title":       "Web search",
-				"description": t.Description,
-				"inputSchema": json.RawMessage(searchMCPSchema(settings.Shared().SearchPages())),
-				"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": true},
+				"name":         mcpserver.SearchTool,
+				"title":        "Web search",
+				"description":  t.Description,
+				"inputSchema":  json.RawMessage(searchMCPSchema(settings.Shared().SearchPages())),
+				"outputSchema": searchMCPOutput,
+				"annotations":  map[string]any{"readOnlyHint": true, "openWorldHint": true},
 			})
 		}
 		if ownToolOn(fetchMCPTool) {
@@ -71,28 +73,32 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 		}
 		return map[string]any{"tools": tools}, nil
 	case "tools/call":
-		var p struct {
-			Name      string `json:"name"`
-			Arguments struct {
-				Query string          `json:"query"`
-				Count json.RawMessage `json:"count"`
-				websearch.Args
-				fetchArgs
-			} `json:"arguments"`
+		name, args, rpcErr := mcpserver.CallParams(m.Params)
+		if rpcErr != nil {
+			return nil, rpcErr
 		}
-		if err := json.Unmarshal(m.Params, &p); err != nil {
-			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		if name != mcpserver.SearchTool && name != fetchMCPTool {
+			return nil, map[string]any{"code": -32602, "message": "unknown tool " + name + ": this server has " + mcpserver.SearchTool + " and " + fetchMCPTool}
 		}
-		var said string
-		var err error
-		switch p.Name {
-		case mcpserver.SearchTool:
-			said, err = s.searchMCPRun(r, strings.TrimSpace(p.Arguments.Query), websearch.CountArg(p.Arguments.Count), p.Arguments.Args.Scope())
-		case fetchMCPTool:
-			said, err = s.fetchMCPRun(r, p.Arguments.fetchArgs)
-		default:
-			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.SearchTool + " and " + fetchMCPTool}
+		var a struct {
+			Query string          `json:"query"`
+			Count json.RawMessage `json:"count"`
+			websearch.Args
+			fetchArgs
 		}
+		if err := json.Unmarshal(args, &a); err != nil {
+			return mcpserver.BadArgs(err), nil
+		}
+		if name == mcpserver.SearchTool {
+			said, hits, err := s.searchMCPRun(r, strings.TrimSpace(a.Query), websearch.CountArg(a.Count), a.Args.Scope())
+			if err != nil {
+				return mcpserver.ErrorResult(err), nil
+			}
+			res := mcpserver.ToolResult(said, false)
+			res["structuredContent"] = searchStructured(said, hits)
+			return res, nil
+		}
+		said, err := s.fetchMCPRun(r, a.fetchArgs)
 		if err != nil {
 			return mcpserver.ErrorResult(err), nil
 		}
@@ -101,17 +107,57 @@ func (s *Server) searchMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + m.Method}
 }
 
+// searchMCPOutput is web_search's outputSchema: its structuredContent
+// (searchStructured).
+var searchMCPOutput = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"text": map[string]any{"type": "string", "description": "The answer as text, as the tool's text content gives it"},
+		"results": map[string]any{"type": "array", "description": "The pages found, best first; none when the search answered in text alone", "items": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"title":   map[string]any{"type": "string"},
+				"url":     map[string]any{"type": "string"},
+				"snippet": map[string]any{"type": "string", "description": "What the search said of the page"},
+				"age":     map[string]any{"type": "string", "description": "How old the search said the page is"},
+			},
+			"required": []string{"url"},
+		}},
+	},
+	"required": []string{"text", "results"},
+}
+
+// searchStructured is web_search's structuredContent: its text, and each
+// page found, what was masked on the way out given back as it was.
+func searchStructured(said string, hits []ir.Hit) map[string]any {
+	results := make([]any, 0, len(hits))
+	for _, h := range hits {
+		if h.URL == "" {
+			continue
+		}
+		p := map[string]any{"title": restored(h.Title, false), "url": h.URL}
+		if h.Cited != "" {
+			p["snippet"] = restored(h.Cited, false)
+		}
+		if h.PageAge != "" {
+			p["age"] = h.PageAge
+		}
+		results = append(results, p)
+	}
+	return map[string]any{"text": said, "results": results}
+}
+
 // searchMCPRun searches for the query as a model's web_search would be:
 // held to the calling gateway key's limit, and named in the Routing view
 // as the agent's MCP call; for count results when it is given (held to 1
 // through searchHitsMost), else the count the user set (searchCount).
-func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *websearch.Scope) (string, error) {
+func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *websearch.Scope) (string, []ir.Hit, error) {
 	if query == "" {
-		return "", mcpserver.Rejected("web_search needs a query")
+		return "", nil, mcpserver.Rejected("web_search needs a query")
 	}
 	release, err := reserveFor(access.Caller(r.Context()), int64(len(query)), "", limitClock())
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer release()
 	ctx := context.WithValue(r.Context(), searchForKey{}, &CallFor{Agent: callerOf(r).agent, MCP: true})
@@ -120,7 +166,7 @@ func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *
 		ctx = withSearchCount(ctx, *count)
 	}
 	ctx = websearch.WithScope(ctx, scope)
-	said, _, err := s.webSearch(ctx, query)
+	said, hits, err := s.webSearch(ctx, query)
 	if err != nil {
 		if r.Context().Err() == nil {
 			log.Printf("web search MCP: %v", err)
@@ -129,9 +175,9 @@ func (s *Server) searchMCPRun(r *http.Request, query string, count *int, scope *
 		if errors.Is(err, errNoSearcher) {
 			msg += ": add a search API in magpie's Extensions → MCP → Built-in tools → Web search (or magpie search add <api> <key>), or a provider that can search"
 		}
-		return "", mcpserver.SearchError(msg)
+		return "", nil, mcpserver.SearchError(msg)
 	}
 	// what was masked on the way out (maskedQuery, or the searcher's
 	// request) is the agent's own: it gets it back
-	return restored(said, false), nil
+	return restored(said, false), hits, nil
 }

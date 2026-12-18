@@ -6,12 +6,6 @@ import (
 	"strings"
 )
 
-// MediaModelMethod is the image MCP server's JSON-RPC method, not a tool,
-// that the stdio Magpie Image server asks which model a call's model
-// argument stands for: {"tool": …, "model": …} → {"model": provider/model},
-// or an error naming those it may be.
-const MediaModelMethod = "magpie/media_model"
-
 // mediaEnumMost is the most models a tool's schema lists as its model's
 // enum; more are described instead, and named in full by the error an
 // unknown one gets.

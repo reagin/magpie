@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -27,6 +28,41 @@ type Exchange struct {
 	CanStream bool
 	mu        sync.Mutex
 	Streamed  bool
+	// closed: the POST has been answered, while the call it began goes
+	// on (a call of a version with no initialize that asks its client
+	// something, mcp_modern.go); what the call says after is dropped
+	closed bool
+}
+
+// Close ends x: nothing more is written to it.
+func (x *Exchange) Close() {
+	x.mu.Lock()
+	x.closed = true
+	x.mu.Unlock()
+}
+
+// Reply writes m, the POST's answer, and ends x: as the stream's last
+// event once it has begun, else as JSON with status. Under x's lock, so a
+// note the call relays at that moment comes before it or not at all.
+func (x *Exchange) Reply(m any, status int) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	enc.Encode(m)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if x.closed {
+		return
+	}
+	x.closed = true
+	if x.Streamed {
+		fmt.Fprintf(x.W, "event: message\ndata: %s\n\n", bytes.TrimSpace(b.Bytes()))
+		http.NewResponseController(x.W).Flush()
+		return
+	}
+	x.W.Header().Set("Content-Type", "application/json")
+	x.W.WriteHeader(status)
+	x.W.Write(b.Bytes())
 }
 
 // Send writes m as one event of the stream, beginning it.
@@ -34,6 +70,9 @@ func (x *Exchange) Send(m any) {
 	b, _ := json.Marshal(m)
 	x.mu.Lock()
 	defer x.mu.Unlock()
+	if x.closed {
+		return
+	}
 	if !x.Streamed {
 		h := x.W.Header()
 		h.Set("Content-Type", "text/event-stream")

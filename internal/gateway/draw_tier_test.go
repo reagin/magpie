@@ -266,7 +266,7 @@ func TestImagesAPIResolution(t *testing.T) {
 func TestImageMCPAsksTheSetResolution(t *testing.T) {
 	s, e := tierEaseled(t, pngOf(2048, 1152))
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	st := settings.Load()
 	st.ImageResolution = "4K"
 	if err := settings.Save(st); err != nil {

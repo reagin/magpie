@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/mcp"
@@ -171,6 +172,11 @@ func mcpRoutes(mux *http.ServeMux) {
 				return
 			}
 			_ = mcpauth.Rename(in.From, s.Name)
+			// a key held to the server is held to it by its new name
+			if err := access.MoveMCPServer(in.From, s.Name); err != nil {
+				fail(rw, err)
+				return
+			}
 		}
 		writeMCPState(rw)
 	})
@@ -178,6 +184,9 @@ func mcpRoutes(mux *http.ServeMux) {
 		var in struct {
 			Name  string   `json:"name"`
 			Order []string `json:"order"`
+			// a tool of the server turned on or off (tool)
+			Tool string `json:"tool"`
+			On   bool   `json:"on"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
 			fail(rw, err)
@@ -188,9 +197,14 @@ func mcpRoutes(mux *http.ServeMux) {
 		case "remove":
 			if err = mcp.Remove(in.Name); err == nil {
 				_ = mcpauth.Forget(in.Name)
+				// and no key keeps a claim on a server added later by
+				// its name
+				err = access.MoveMCPServer(in.Name, "")
 			}
 		case "arrange":
 			err = mcp.Order(in.Order)
+		case "tool":
+			err = mcp.SetToolOn(in.Name, in.Tool, in.On)
 		case "on", "off":
 			s, ok := findMCP(in.Name)
 			if !ok {

@@ -1,4 +1,5 @@
 import { get, post } from "./client";
+import { timeZone } from "./usage.api";
 
 export type MCPTransport = "stdio" | "http" | "sse";
 
@@ -51,6 +52,11 @@ export function saveMCP(server: MCPServer, from?: string) {
 
 export function changeMCP(action: "remove" | "on" | "off" | "signout", name: string) {
   return post<MCPState>(`mcp/${action}`, { name });
+}
+
+// one tool of the server turned on or off in the router, alone
+export function setMCPTool(name: string, tool: string, on: boolean) {
+  return post<MCPState>("mcp/tool", { name, tool, on });
 }
 
 export function arrangeMCP(order: string[]) {
@@ -106,5 +112,5 @@ export type MCPActivity = MCPStats & {
 export type MCPPeriod = "24h" | "7d" | "30d";
 
 export function getMCPActivity(period: MCPPeriod, signal?: AbortSignal) {
-  return get<MCPActivity>("usage/mcp", { period }, signal);
+  return get<MCPActivity>("usage/mcp", { period, tz: timeZone }, signal);
 }

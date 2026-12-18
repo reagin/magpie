@@ -1,13 +1,14 @@
 package mcp
 
-// What the router tells an agent of each server behind it
-// (packinggoodsllc_07668 on Discord runs magpies that only share MCP
-// servers, and an agent given several routers knew each by its name
-// alone): the server's own title and first words, and its tools with the
-// first clause of each description, as it last listed them. They are kept
-// in a file of their own, so a router started again describes its servers
-// before it has run any of them; they are what the servers said, not
-// magpie's words, and no model writes them.
+// What the router knows of each server behind it, kept in a file of its
+// own: the server's own title and first words, and its tools as it last
+// listed them. A router started again lists a command's tools from it
+// without starting the command (the command starts for its first call,
+// and its tools are listed again then), and tells an agent what each
+// server is for (packinggoodsllc_07668 on Discord runs magpies that only
+// share MCP servers, and an agent given several routers knew each by its
+// name alone). They are what the servers said, not magpie's words, and no
+// model writes them.
 
 import (
 	"crypto/sha256"
@@ -24,17 +25,22 @@ import (
 )
 
 // hubCard is what the router last learnt of one server, for the server as
-// it was then (Key: an edit or a sign-in since is another server to it).
+// it was then (Key: an edit or a sign-in since is another server to it):
+// its title and words, and its tools as it listed them (Specs; a card of
+// an older magpie has none, and is none).
 type hubCard struct {
-	Key   string `json:"key"`
-	Title string `json:"title,omitempty"`
-	Says  string `json:"says,omitempty"`
-	Tools []Tool `json:"tools"`
+	Key   string                       `json:"key"`
+	Title string                       `json:"title,omitempty"`
+	Says  string                       `json:"says,omitempty"`
+	Specs []map[string]json.RawMessage `json:"specs"`
+	// notes are the Specs' names and descriptions cut short, for the
+	// instructions (cardNotes)
+	notes []Tool
 }
 
-// What a card keeps: a title and the server's own words cut short, at most
-// maxCardTools tools, each description cut at maxCardDesc runes (the
-// instructions take its first clause).
+// What the instructions take of a card: a title and the server's own
+// words cut short, at most maxCardTools tools, each description cut at
+// maxCardDesc runes (they take its first clause).
 const (
 	maxCardTitle = 80
 	maxCardSays  = 300
@@ -100,9 +106,35 @@ func loadCards() {
 			cards.m = map[string]hubCard{}
 		}
 	}
+	for n, c := range cards.m {
+		if c.Specs == nil {
+			delete(cards.m, n)
+			continue
+		}
+		c.notes = cardNotes(c.Specs)
+		cards.m[n] = c
+	}
 }
 
-// cardOf is s's card, nil when there is none for s as it is now.
+// cardNotes are the names and descriptions of ts, cut short.
+func cardNotes(ts []map[string]json.RawMessage) []Tool {
+	out := []Tool{}
+	for _, t := range ts {
+		var name, desc string
+		if json.Unmarshal(t["name"], &name) != nil || name == "" {
+			continue
+		}
+		json.Unmarshal(t["description"], &desc)
+		out = append(out, Tool{Name: clip(name, maxToolName), Description: clip(desc, maxCardDesc)})
+		if len(out) == maxCardTools {
+			break
+		}
+	}
+	return out
+}
+
+// cardOf is s's card, nil when there is none for s as it is now. Its
+// Specs are shared: the caller must not change them.
 func cardOf(s *Server) *hubCard {
 	cards.Lock()
 	defer cards.Unlock()
@@ -118,23 +150,15 @@ func cardOf(s *Server) *hubCard {
 // file only when it changed; the cards of servers the library no longer
 // has go with it.
 func noteCard(s *Server, says serverSays, ts []map[string]json.RawMessage) {
-	c := hubCard{Key: cardKey(s), Title: says.Title, Says: says.Says, Tools: []Tool{}}
-	for _, t := range ts {
-		var name, desc string
-		if json.Unmarshal(t["name"], &name) != nil || name == "" {
-			continue
-		}
-		json.Unmarshal(t["description"], &desc)
-		c.Tools = append(c.Tools, Tool{Name: clip(name, maxToolName), Description: clip(desc, maxCardDesc)})
-		if len(c.Tools) == maxCardTools {
-			break
-		}
+	if ts == nil {
+		ts = []map[string]json.RawMessage{}
 	}
-	f, err := load()
+	c := hubCard{Key: cardKey(s), Title: says.Title, Says: says.Says, Specs: ts, notes: cardNotes(ts)}
+	f, err := loaded()
 	cards.Lock()
 	defer cards.Unlock()
 	loadCards()
-	if old, ok := cards.m[s.Name]; ok && old.Key == c.Key && old.Title == c.Title && old.Says == c.Says && slices.Equal(old.Tools, c.Tools) {
+	if old, ok := cards.m[s.Name]; ok && old.Key == c.Key && old.Title == c.Title && old.Says == c.Says && sameTools(old.Specs, c.Specs) {
 		return
 	}
 	cards.m[s.Name] = c
@@ -185,7 +209,7 @@ func hubServerOf(s *Server) mcpserver.HubServer {
 		out.About = c.Says
 	}
 	out.Title = c.Title
-	for _, t := range c.Tools {
+	for _, t := range c.notes {
 		if !slices.Contains(s.DisabledTools, t.Name) {
 			out.Tools = append(out.Tools, mcpserver.HubToolNote{Name: t.Name, About: t.Description})
 		}
@@ -197,7 +221,7 @@ func hubServerOf(s *Server) mcpserver.HubServer {
 // but those turned off as it last listed them (none when it never has),
 // for the picker of the servers and tools a gateway key may use.
 func KeyMCPServers() []mcpserver.HubServer {
-	f, err := load()
+	f, err := loaded()
 	if err != nil {
 		return nil
 	}

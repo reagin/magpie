@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 )
 
 // MCP's JSON-RPC as magpie's servers speak it: the message, the
@@ -42,13 +43,19 @@ func ToolResult(text string, isError bool) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": isError}
 }
 
-// Rejected is a call's input its tool turns away: an argument missing or
-// out of range, a file or URL it can't take, a model it may not use, a
-// tool or an upload that isn't there. The agent mends it by changing its
-// call; nothing of magpie's, its settings' or an upstream's failed, so
-// the request log counts it apart from a failure (Failure). A tool's
-// other errors (SearchError) are failures: a model that is off or not
-// set up, a key's limit, an upstream that didn't answer.
+// Rejected is a call turned away for what the caller asked: an argument
+// missing, malformed or out of range, a file or URL the tool can't take, a
+// model it may not use, a tool or an upload that isn't there, a tool the
+// calling gateway key may not use. The agent mends it by changing its
+// call; nothing of magpie's, its settings' or an upstream's failed, so the
+// request log counts it apart from a failure (Failure). A tool's other
+// errors (SearchError) are failures: a model that is off or not set up,
+// an upstream that failed or didn't answer.
+//
+// As MCP has it (SEP-1303, 2025-11-25), a call's arguments that its tool
+// can't take are a tool execution error, a result with isError, which the
+// model reads and mends; a request that names no tool there is, or isn't
+// a tools/call at all, is a JSON-RPC error.
 type Rejected string
 
 func (e Rejected) Error() string { return string(e) }
@@ -69,6 +76,42 @@ func ErrorResult(err error) map[string]any {
 
 // Reject is the result of a call whose input is turned away for why.
 func Reject(why string) map[string]any { return ErrorResult(Rejected(why)) }
+
+// CallParams are a tools/call's params: the tool it names and its
+// arguments, {} when it gives none. Params that don't read as a tools/call's
+// are a JSON-RPC error (-32602); the arguments are the tool's to read, and
+// ones it can't take are its result (BadArgs).
+func CallParams(params json.RawMessage) (name string, args json.RawMessage, rpcErr map[string]any) {
+	var p struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		return "", nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+	}
+	if len(p.Arguments) == 0 || string(p.Arguments) == "null" {
+		p.Arguments = json.RawMessage("{}")
+	}
+	return p.Name, p.Arguments, nil
+}
+
+// BadArgs is the result of a call whose arguments don't read as its tool
+// takes them (err, from decoding them).
+func BadArgs(err error) map[string]any { return Reject("invalid arguments: " + err.Error()) }
+
+// RPCError is a JSON-RPC error an upstream MCP server answered a request
+// with.
+type RPCError struct {
+	Code    int
+	Message string
+}
+
+func (e RPCError) Error() string { return e.Message + " (" + strconv.Itoa(e.Code) + ")" }
+
+// Rejects is whether the server refused the call for what it was asked:
+// params it can't take, a tool it hasn't (-32602), a method it hasn't
+// (-32601). Servers before SEP-1303 answer a tool's arguments that way.
+func (e RPCError) Rejects() bool { return e.Code == -32602 || e.Code == -32601 }
 
 // RejectsInput is whether a JSON-RPC error is of the call's input: params
 // that don't parse or name no tool there is (-32602), a method there is

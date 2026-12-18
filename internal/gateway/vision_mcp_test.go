@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
@@ -69,7 +71,7 @@ func TestVisionMCPAnalyzesImage(t *testing.T) {
 		t.Fatalf("initialize: %+v", init)
 	}
 	list := readMCP(t, visionPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != "analyze_image" || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"image"}) {
+	if len(list.Result.Tools) != 2 || list.Result.Tools[0].Name != "analyze_image" || list.Result.Tools[1].Name != mcpserver.JobResultTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"image"}) {
 		t.Fatalf("tools/list: %+v", list)
 	}
 
@@ -215,5 +217,81 @@ func TestVisionMCPHeldToKeyLimit(t *testing.T) {
 	}
 	if n := len(u.sent("eye")); n != looked {
 		t.Fatalf("off: a limited key's image was looked at")
+	}
+}
+
+// A recognition that takes longer than a call should wait goes on as a job
+// (a long recording took the router's whole 50 s and failed): the call
+// answers with an id to wait on, and tells an agent that asked how it goes
+// meanwhile; job_result gives what was found, as text and as
+// structuredContent, to the key that asked and no other.
+func TestVisionMCPLongCallIsAJob(t *testing.T) {
+	s, u := eyed(t)
+	u.hold = make(chan struct{})
+	t.Cleanup(s.mediaStore.Running.Wait)
+	answer := sync.OnceFunc(func() { close(u.hold) })
+	t.Cleanup(answer)
+	was, wasPing := mcpserver.JobWithin, mcpserver.JobPing
+	t.Cleanup(func() { mcpserver.JobWithin, mcpserver.JobPing = was, wasPing })
+	mcpserver.JobWithin, mcpserver.JobPing = 300*time.Millisecond, 20*time.Millisecond
+	h := lanGuard(s.Handler())
+	const there = "192.0.2.7:4000"
+	_, secrets := newCaller(t, "Mine", "Theirs")
+
+	call := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"analyze_image","arguments":{"image":"data:image/png;base64,aGVsbG8="},"_meta":{"progressToken":"p1"}}}`
+	w := visionPost(h, there, call, "Authorization", "Bearer "+secrets[0])
+	var notes []map[string]any
+	var res struct {
+		Content           []struct{ Text string }
+		IsError           bool
+		StructuredContent map[string]any
+	}
+	for _, line := range strings.Split(w.Body.String(), "\n") {
+		d, ok := strings.CutPrefix(line, "data: ")
+		if !ok {
+			continue
+		}
+		var m struct {
+			Method string
+			Params map[string]any
+			Result json.RawMessage
+		}
+		json.Unmarshal([]byte(d), &m)
+		if m.Method == "notifications/progress" {
+			notes = append(notes, m.Params)
+		} else if m.Result != nil {
+			json.Unmarshal(m.Result, &res)
+		}
+	}
+	if len(notes) < 2 || notes[0]["progressToken"] != "p1" || notes[1]["progress"].(float64) <= notes[0]["progress"].(float64) || !strings.Contains(notes[0]["message"].(string), "still being looked at") {
+		t.Fatalf("progress %v in %s", notes, w.Body)
+	}
+	id, _ := res.StructuredContent["id"].(string)
+	if res.IsError || res.StructuredContent["status"] != "running" || id == "" || !strings.Contains(res.Content[0].Text, mcpserver.JobResultTool) || !strings.Contains(res.Content[0].Text, id) {
+		t.Fatalf("still looking: %+v", res)
+	}
+
+	wait := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"job_result","arguments":{"id":"` + id + `"}}}`
+	if m := readMCP(t, visionPost(h, there, wait, "Authorization", "Bearer "+secrets[1])); !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "no job is") {
+		t.Fatalf("another key: %+v", m)
+	}
+	// job_result goes with the tools whose jobs it waits on: a key held to
+	// analyze_image lists it and may call it
+	seer := keyHeldToMCP(t, "Seer", "magpie-vision/analyze_image")
+	if got := listedNames(t, readMCP(t, visionPost(h, there, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, "Authorization", "Bearer "+seer))); !slices.Equal(got, []string{mcpserver.VisionTool, mcpserver.JobResultTool, mcpserver.UploadTool}) {
+		t.Fatalf("a key held to analyze_image lists %v", got)
+	}
+	if m := readMCP(t, visionPost(h, there, wait, "Authorization", "Bearer "+seer)); !strings.Contains(m.Result.Content[0].Text, "no job is") {
+		t.Fatalf("a key held to analyze_image: %+v", m)
+	}
+	answer()
+	mcpserver.JobWithin = 10 * time.Second
+	w = visionPost(h, there, wait, "Authorization", "Bearer "+secrets[0])
+	json.Unmarshal(w.Body.Bytes(), &struct{ Result any }{&res})
+	if res.IsError || res.Content[0].Text != "A red square with the word HELLO in it." || res.StructuredContent["status"] != "done" || res.StructuredContent["text"] != res.Content[0].Text {
+		t.Fatalf("waited on: %s", w.Body)
+	}
+	if n := len(u.sent("eye")); n != 1 {
+		t.Fatalf("the describer was asked %d times", n)
 	}
 }

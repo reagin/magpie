@@ -59,7 +59,7 @@ func mcpRows(t *testing.T) []usage.Record {
 func TestMCPToolCallIsARequestRow(t *testing.T) {
 	s, _ := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	const prompt = "a magpie on a secret-plum-branch"
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": prompt}), "User-Agent", "claude-cli/2.1.0 (external, cli)"))
@@ -99,7 +99,7 @@ func TestMCPToolCallIsARequestRow(t *testing.T) {
 func TestMCPToolCallFailureIsKept(t *testing.T) {
 	s, _ := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	w := imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": "img_nothing"}))
 	if !strings.Contains(w.Body.String(), `"`+mcpserver.RejectedMeta+`":true`) {
@@ -110,7 +110,7 @@ func TestMCPToolCallFailureIsKept(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	rows := mcpRows(t)
-	if len(rows) != 2 || rows[0].Requested != mcpserver.GenerationResultTool || !strings.Contains(rows[0].Error, "no image is being made") || !rows[0].Rejected ||
+	if len(rows) != 2 || rows[0].Requested != mcpserver.GenerationResultTool || !strings.Contains(rows[0].Error, "no job is") || !rows[0].Rejected ||
 		rows[1].Requested != "draw_me" || rows[1].Error == "" || !rows[1].Rejected {
 		t.Fatalf("rows %+v", rows)
 	}
@@ -138,12 +138,12 @@ func TestMCPGenerationResultNamesTheJobsModel(t *testing.T) {
 			close(gate)
 		}
 	}
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	t.Cleanup(open)
 	h := lanGuard(s.Handler())
-	was := mcpserver.ImageWithin
-	t.Cleanup(func() { mcpserver.ImageWithin = was })
-	mcpserver.ImageWithin = 10 * time.Millisecond
+	was := mcpserver.JobWithin
+	t.Cleanup(func() { mcpserver.JobWithin = was })
+	mcpserver.JobWithin = 10 * time.Millisecond
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie"})))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"img_`)
@@ -152,7 +152,7 @@ func TestMCPGenerationResultNamesTheJobsModel(t *testing.T) {
 	}
 	id := strings.Trim(strings.Fields(text[i:])[0], `".,`)
 	open()
-	mcpserver.ImageWithin = time.Minute
+	mcpserver.JobWithin = time.Minute
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
 	if m.Result.IsError {
 		t.Fatalf("waited on: %+v", m)
@@ -211,36 +211,6 @@ func TestMCPSearchCallIsARequestRow(t *testing.T) {
 	}
 	if _, text := loggedRows(t); strings.Contains(text, "latest go") {
 		t.Fatalf("the query was kept: %s", text)
-	}
-}
-
-// The Magpie Image server an agent runs reports each call it answered
-// (MCPCalledMethod): a row of its tool and model, at "stdio"; a tool not
-// Magpie Image's is turned away.
-func TestMCPCalledFromStdioIsARow(t *testing.T) {
-	s, _ := easeled(t)
-	h := lanGuard(s.Handler())
-	body := func(c mcpserver.Called) string {
-		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 9, "method": mcpserver.CalledMethod, "params": c})
-		return string(b)
-	}
-	m := readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.Called{Tool: mcpserver.GenerateImageTool, Millis: 1500, Model: "art/gpt-image-1"})))
-	if m.Error != nil {
-		t.Fatalf("reported: %+v", m)
-	}
-	readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.Called{Tool: mcpserver.GenerateVideoTool, Millis: 20, Error: "no model makes videos"})))
-	if m := readMCP(t, imagePost(h, "127.0.0.1:5000", body(mcpserver.Called{Tool: "rm_rf"}))); m.Error == nil || m.Error.Code != -32602 {
-		t.Fatalf("another tool: %+v", m)
-	}
-	rows := mcpRows(t)
-	if len(rows) != 2 {
-		t.Fatalf("rows %+v", rows)
-	}
-	if r := rows[0]; r.Requested != mcpserver.GenerateImageTool || r.Host != mcpserver.ImageServerName || r.Endpoint != "stdio" || r.Provider != "art" || r.Model != "gpt-image-1" || r.Millis != 1500 {
-		t.Fatalf("row %+v", r)
-	}
-	if r := rows[1]; r.Provider != "" || r.Error != "no model makes videos" {
-		t.Fatalf("failed row %+v", r)
 	}
 }
 

@@ -22,8 +22,9 @@ type MCPActivity struct {
 	Bucket string      `json:"bucket"` // "hour" or "day"
 	Until  time.Time   `json:"until"`
 	MCPStats
-	// PrevCalls is the calls of the period as long just before, for how
-	// this one compares; PrevFailed its failures.
+	// PrevCalls is the calls of the time as long as this period has run
+	// so far, just before it, for how this one compares; PrevFailed its
+	// failures.
 	PrevCalls  int                 `json:"prev_calls"`
 	PrevFailed int                 `json:"prev_failed"`
 	Servers    []MCPServerActivity `json:"servers"`
@@ -205,8 +206,10 @@ func MCPActivityOf(period string, now time.Time) MCPActivity {
 	edges, bucket := mcpBuckets(period, now)
 	n := len(edges) - 1
 	since, until := edges[0], edges[n]
-	// the period as long before since, for the comparison
-	prevSince := since.Add(-until.Sub(since))
+	// the time as long as since to now just before since, for the
+	// comparison: the period's last bucket has only begun, and set against
+	// a whole period before it the calls read as falling every morning
+	prevSince := since.Add(-now.Sub(since))
 	out := MCPActivity{Period: period, Starts: edges[:n], Bucket: bucket, Until: until}
 	total := newMCPAcc(n)
 	type lastErr struct {

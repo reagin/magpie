@@ -262,7 +262,7 @@ func TestOwnToolsListedOnlyWhileAModelCan(t *testing.T) {
 // them again.
 func TestHubGivesMagpiesOwnTools(t *testing.T) {
 	s, _ := easeled(t)
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	toolsAre(t, 0)
 	h := lanGuard(s.Handler())
 	names := func() string {

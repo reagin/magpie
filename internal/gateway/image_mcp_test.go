@@ -96,7 +96,7 @@ func urlsIn(text string) []string {
 func TestImageMCPDrawsAndServesTheImage(t *testing.T) {
 	s, e := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	init := readMCP(t, imagePost(h, "127.0.0.1:5000", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`))
 	if init.Result.ServerInfo.Name != "magpie-image" || init.Result.ProtocolVersion != "2025-06-18" {
@@ -139,23 +139,23 @@ func TestImageMCPDrawsAndServesTheImage(t *testing.T) {
 		t.Fatalf("vendor was sent %v", sent)
 	}
 	urls := urlsIn(m.Result.Content[0].Text)
-	if len(urls) != 1 || !strings.HasPrefix(urls[0], "http://127.0.0.1:3425"+mcpserver.ImageFiles) || !strings.HasSuffix(bare(urls[0]), ".png") || !strings.Contains(m.Result.Content[0].Text, "art/") {
+	if len(urls) != 1 || !strings.HasPrefix(urls[0], "http://127.0.0.1:3425"+mcpserver.FilesPath) || !strings.HasSuffix(bare(urls[0]), ".png") || !strings.Contains(m.Result.Content[0].Text, "art/") {
 		t.Fatalf("text: %q", m.Result.Content[0].Text)
 	}
-	if got, want := m.meta(mcpserver.FilesMeta), `[{"url":"`+urls[0]+`","inline":true}]`; got != want || m.meta(mcpserver.PendingMeta) != "" {
+	if got, want := m.meta(mcpserver.FilesMeta), `[{"url":"`+urls[0]+`","mimeType":"image/png","inline":true}]`; got != want || m.meta(mcpserver.PendingMeta) != "" {
 		t.Fatalf("_meta %v, want files %s", m.Result.Meta, want)
 	}
 	got := imageGet(h, "127.0.0.1:5000", urls[0])
 	if got.Code != 200 || got.Body.String() != string(pngBytes) || got.Header().Get("Content-Type") != "image/png" || got.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("file: %d %v %q", got.Code, got.Header(), got.Body.String())
 	}
-	if w := imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+mcpserver.ImageFiles+"nothing.png"); w.Code != 404 {
+	if w := imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+mcpserver.FilesPath+"nothing.png"); w.Code != 404 {
 		t.Fatalf("no such file: %d", w.Code)
 	}
 	// MAGPIE_PUBLIC_URL is the address the agent is given
 	t.Setenv("MAGPIE_PUBLIC_URL", "https://magpie.example.net/")
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie"})))
-	if u := urlsIn(m.Result.Content[0].Text); len(u) != 1 || !strings.HasPrefix(u[0], "https://magpie.example.net"+mcpserver.ImageFiles) {
+	if u := urlsIn(m.Result.Content[0].Text); len(u) != 1 || !strings.HasPrefix(u[0], "https://magpie.example.net"+mcpserver.FilesPath) {
 		t.Fatalf("public URL: %q", m.Result.Content[0].Text)
 	}
 	// a reference image makes it an edit
@@ -193,7 +193,7 @@ func TestImageMCPGuarded(t *testing.T) {
 	s, e := easeled(t)
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	file, _ := pngFile(t)
 	const there = "192.0.2.7:4000"
@@ -257,7 +257,7 @@ func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 	s, _ := easeled(t)
 	t.Setenv("MAGPIE_ADDR", "")
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	keys, secrets := newCaller(t, "Laptop", "Phone")
 	const there = "192.0.2.7:4000"
@@ -272,7 +272,7 @@ func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 		urls = append(urls, u...)
 	}
 	for _, u := range urls {
-		if strings.Contains(u, secrets[0]) || strings.Contains(u, keys[0].ID) || !strings.Contains(u, "?"+mcpserver.ImageTokenParam+"=") {
+		if strings.Contains(u, secrets[0]) || strings.Contains(u, keys[0].ID) || !strings.Contains(u, "?"+mcpserver.FileTokenParam+"=") {
 			t.Fatalf("the link %s carries the key or no token", u)
 		}
 	}
@@ -297,29 +297,29 @@ func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 		t.Fatalf("a wrong key: %d", c)
 	}
 	q := func(u, tok string) string {
-		return bare(u) + "?" + mcpserver.ImageTokenParam + "=" + url.QueryEscape(tok)
+		return bare(u) + "?" + mcpserver.FileTokenParam + "=" + url.QueryEscape(tok)
 	}
-	tok := func(u string) string { pu, _ := url.Parse(u); return pu.Query().Get(mcpserver.ImageTokenParam) }
+	tok := func(u string) string { pu, _ := url.Parse(u); return pu.Query().Get(mcpserver.FileTokenParam) }
 	name := func(u string) string {
-		return strings.TrimPrefix(bare(u), "http://127.0.0.1:3425"+mcpserver.ImageFiles)
+		return strings.TrimPrefix(bare(u), "http://127.0.0.1:3425"+mcpserver.FilesPath)
 	}
 	exp, sig, _ := strings.Cut(tok(urls[0]), ".")
 	flipped := []byte(sig)
 	flipped[3] ^= 1
 	n, _ := strconv.ParseInt(exp, 10, 64)
-	s.imageStore.Mu.Lock()
-	secret := s.imageStore.Secret
-	s.imageStore.Mu.Unlock()
+	s.mediaStore.Mu.Lock()
+	secret := s.mediaStore.Secret
+	s.mediaStore.Mu.Unlock()
 	for what, u := range map[string]string{
 		"a tampered token":        q(urls[0], exp+"."+string(flipped)),
 		"a later expiry":          q(urls[0], strconv.FormatInt(n+3600, 10)+"."+sig),
 		"another file's token":    q(urls[0], tok(urls[1])),
 		"an empty token":          q(urls[0], "."),
-		"an expired token":        q(urls[0], mcpserver.ImageFileToken(secret, name(urls[0]), keys[0].ID, time.Now().Unix()-1)),
-		"a token for another key": q(urls[0], mcpserver.ImageFileToken(secret, name(urls[0]), keys[1].ID, n)),
-		"another secret's token":  q(urls[0], mcpserver.ImageFileToken([]byte("not magpie's secret at all......"), name(urls[0]), keys[0].ID, n)),
+		"an expired token":        q(urls[0], mcpserver.FileToken(secret, name(urls[0]), keys[0].ID, time.Now().Unix()-1)),
+		"a token for another key": q(urls[0], mcpserver.FileToken(secret, name(urls[0]), keys[1].ID, n)),
+		"another secret's token":  q(urls[0], mcpserver.FileToken([]byte("not magpie's secret at all......"), name(urls[0]), keys[0].ID, n)),
 		"the token on no file":    q(strings.Replace(urls[0], name(urls[0]), "0123456789abcdef0123456789abcdef.png", 1), tok(urls[0])),
-		"the token past its path": bare(urls[0]) + "/x?" + mcpserver.ImageTokenParam + "=" + url.QueryEscape(tok(urls[0])),
+		"the token past its path": bare(urls[0]) + "/x?" + mcpserver.FileTokenParam + "=" + url.QueryEscape(tok(urls[0])),
 	} {
 		if c := get(u); c != http.StatusUnauthorized && c != http.StatusNotFound {
 			t.Fatalf("%s, no header: %d", what, c)
@@ -336,7 +336,7 @@ func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 		t.Fatalf("a web page: %d", c)
 	}
 	// the token opens GET and HEAD only
-	r := httptest.NewRequest(http.MethodPost, bare(urls[0])[len("http://127.0.0.1:3425"):]+"?"+mcpserver.ImageTokenParam+"="+url.QueryEscape(tok(urls[0])), nil)
+	r := httptest.NewRequest(http.MethodPost, bare(urls[0])[len("http://127.0.0.1:3425"):]+"?"+mcpserver.FileTokenParam+"="+url.QueryEscape(tok(urls[0])), nil)
 	r.RemoteAddr, r.Host = there, "127.0.0.1:3425"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -344,9 +344,9 @@ func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 		t.Fatalf("a POST with the token: %d", w.Code)
 	}
 	// past its hour the file is gone, token and all
-	s.imageStore.Mu.Lock()
-	s.imageStore.Files[name(urls[1])].Made = time.Now().Add(-mcpserver.ImageKeep - time.Second)
-	s.imageStore.Mu.Unlock()
+	s.mediaStore.Mu.Lock()
+	s.mediaStore.Files[name(urls[1])].Made = time.Now().Add(-mcpserver.FileKeep - time.Second)
+	s.mediaStore.Mu.Unlock()
 	if c := get(urls[1]); c != http.StatusUnauthorized {
 		t.Fatalf("past its hour: %d", c)
 	}
@@ -377,7 +377,7 @@ func TestImageMCPFileLinkOpensWithoutKey(t *testing.T) {
 // A gateway key past its limit draws nothing through the server.
 func TestImageMCPHeldToKeyLimit(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	budget.Forget()
 	pinLimitClock(t)
 	calls := limitedUpstream(t, 0)
@@ -436,13 +436,13 @@ func TestImageMCPSlowDrawingIsWaitedOn(t *testing.T) {
 		}
 	}
 	// the job ends once the vendor answers
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	t.Cleanup(open)
 	h := lanGuard(s.Handler())
 	_, secrets := newCaller(t, "Mine", "Theirs")
-	was := mcpserver.ImageWithin
-	t.Cleanup(func() { mcpserver.ImageWithin = was })
-	mcpserver.ImageWithin = 10 * time.Millisecond
+	was := mcpserver.JobWithin
+	t.Cleanup(func() { mcpserver.JobWithin = was })
+	mcpserver.JobWithin = 10 * time.Millisecond
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateImageTool, map[string]any{"prompt": "a magpie"}), "Authorization", "Bearer "+secrets[0]))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"img_`)
@@ -455,11 +455,11 @@ func TestImageMCPSlowDrawingIsWaitedOn(t *testing.T) {
 	}
 	// another key's call can't have it
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id}), "Authorization", "Bearer "+secrets[1]))
-	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "no image is being made") {
+	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "no job is") {
 		t.Fatalf("another key: %+v", m)
 	}
 	open()
-	mcpserver.ImageWithin = time.Minute
+	mcpserver.JobWithin = time.Minute
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id}), "Authorization", "Bearer "+secrets[0]))
 	if m.Result.IsError || len(m.Result.Content) != 2 || m.Result.Content[1].Data != base64.StdEncoding.EncodeToString(pngBytes) {
 		t.Fatalf("waited on: %+v", m)
@@ -481,10 +481,10 @@ func TestImageMCPMakesVideos(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	s := serverOf(t)
 	h := lanGuard(s.Handler())
-	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
-	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
+	was, wasPoll := mcpserver.JobWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.JobWithin, imageMCPPoll = was, wasPoll })
 	// still being made when the call answers: its id is waited on
-	mcpserver.ImageWithin, imageMCPPoll = 0, time.Millisecond
+	mcpserver.JobWithin, imageMCPPoll = 0, time.Millisecond
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a kite sways", "seconds": 6})))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"video_`)
@@ -495,7 +495,7 @@ func TestImageMCPMakesVideos(t *testing.T) {
 	if got := m.meta(mcpserver.PendingMeta); got != `"`+id+`"` {
 		t.Fatalf("_meta %v, want pending %s", m.Result.Meta, id)
 	}
-	mcpserver.ImageWithin = time.Minute
+	mcpserver.JobWithin = time.Minute
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerationResultTool, map[string]any{"id": id})))
 	text = m.Result.Content[0].Text
 	urls := urlsIn(text)
@@ -526,7 +526,7 @@ func TestImageMCPMakesVideos(t *testing.T) {
 // The gateway serves the server (and its files) on the address `magpie
 // web` and a shared magpie forward.
 func TestImageMCPIsServed(t *testing.T) {
-	for _, p := range []string{mcpserver.ImagePath, mcpserver.ImageFiles + "x.png"} {
+	for _, p := range []string{mcpserver.ImagePath, mcpserver.FilesPath + "x.png"} {
 		if !ClientPath(p) {
 			t.Fatalf("%s isn't a client path", p)
 		}
@@ -545,19 +545,19 @@ func TestImageMCPSVGRunsNothing(t *testing.T) {
 	s, _ := easeled(t)
 	h := lanGuard(s.Handler())
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>fetch("/v1/models")</script></svg>`)
-	s.imageStore.Mu.Lock()
-	if s.imageStore.Files == nil {
-		s.imageStore.Files = map[string]*mcpserver.ImageFile{}
+	s.mediaStore.Mu.Lock()
+	if s.mediaStore.Files == nil {
+		s.mediaStore.Files = map[string]*mcpserver.MediaFile{}
 	}
-	s.imageStore.Files["a.svg"] = &mcpserver.ImageFile{Mime: "image/svg+xml", Mem: svg, Size: len(svg), Made: time.Now()}
-	s.imageStore.Files["a.png"] = &mcpserver.ImageFile{Mime: "image/png", Mem: pngBytes, Size: len(pngBytes), Made: time.Now()}
-	s.imageStore.Mu.Unlock()
-	w := imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+mcpserver.ImageFiles+"a.svg")
+	s.mediaStore.Files["a.svg"] = &mcpserver.MediaFile{Mime: "image/svg+xml", Mem: svg, Size: len(svg), Made: time.Now()}
+	s.mediaStore.Files["a.png"] = &mcpserver.MediaFile{Mime: "image/png", Mem: pngBytes, Size: len(pngBytes), Made: time.Now()}
+	s.mediaStore.Mu.Unlock()
+	w := imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+mcpserver.FilesPath+"a.svg")
 	csp := w.Header().Get("Content-Security-Policy")
 	if w.Code != 200 || w.Body.String() != string(svg) || !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") || strings.Contains(csp, "script-src") {
 		t.Fatalf("svg: %d %v", w.Code, w.Header())
 	}
-	if w := imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+mcpserver.ImageFiles+"a.png"); w.Code != 200 || w.Header().Get("Content-Security-Policy") != "" {
+	if w := imageGet(h, "127.0.0.1:5000", "http://127.0.0.1:3425"+mcpserver.FilesPath+"a.png"); w.Code != 200 || w.Header().Get("Content-Security-Policy") != "" {
 		t.Fatalf("png: %d %v", w.Code, w.Header())
 	}
 }

@@ -4,15 +4,11 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,20 +16,17 @@ import (
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/gateway/media/imagegen"
-	"github.com/yetone/magpie/internal/provider"
 )
 
 // magpie's image generation, the model Settings › Models › Images › Image generation
 // names, is also an MCP server the gateway serves itself, beside image
-// recognition's (JonahFu on X): Magpie Image (internal/imagemcp) is a stdio
-// server the Library gives an agent on this computer, which a gateway in
-// Docker, or an agent on another computer, has none of. Streamable HTTP at
-// ImageMCPPath, served and guarded as VisionMCPPath is (serveMCP), with
-// Magpie Image's tools and arguments (ImageToolProps, VideoToolProps)
-// but where to save: the gateway can't write into the agent's project, so
-// an image comes back in the answer, as MCP image content, and at a URL
-// the gateway keeps it at for an hour (ImageMCPFiles); a video at the
-// gateway's own /v1/videos/{id}/content. What draws is the images API
+// recognition's (JonahFu on X): Streamable HTTP at ImagePath, served and
+// guarded as VisionPath is (serveMCP). The gateway can't write into the
+// agent's project, so an image comes back in the answer, as MCP image
+// content, and at a URL the gateway keeps it at for an hour
+// (media_mcp.go); a video at the gateway's own /v1/videos/{id}/content.
+// A drawing is a job (mediaRun), waited on with generation_result once it
+// takes longer than mcpserver.JobWithin. What draws is the images API
 // itself (s.images, s.videosCreate), called in-process with the MCP
 // request's caller, so a gateway key's models, limits and usage hold it
 // as they hold /v1/images.
@@ -69,32 +62,35 @@ func imageMCPToolsAll(r *http.Request) []any {
 			"title": "Generate image",
 			"description": "Generate an image from a text prompt, or edit/combine images given as reference_images, with the image model set in Magpie (Extensions → MCP → Built-in tools → Image generation) or the one model names. " +
 				"The image comes back in the answer and at a URL Magpie keeps it at for an hour (the link opens without a header, in a browser too, until it expires); nothing is saved in your project, so save it there yourself if you need it. " +
-				"When it is not ready within about 20 seconds, the answer is an id to wait on with " + mcpserver.GenerationResultTool + " instead. Write a detailed prompt: subject, style, composition, colours, any text to render exactly.",
-			"inputSchema": ro(mcpserver.ImageToolProps(mcpserver.ImageFrom), false),
-			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
+				"When it is not ready within about " + strconv.Itoa(int(mcpserver.JobWithin/time.Second)) + " seconds, the answer is an id to wait on with " + mcpserver.GenerationResultTool + " instead. Write a detailed prompt: subject, style, composition, colours, any text to render exactly.",
+			"inputSchema":  ro(mcpserver.ImageToolProps(mcpserver.ImageFrom), false),
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
 		},
 		map[string]any{
 			"name":  mcpserver.GenerateVideoTool,
 			"title": "Generate video",
 			"description": "Generate a short video from a text prompt, optionally starting from an image to animate, with a video model set up in Magpie (the one model names, else the default). It takes from ten seconds to a few minutes; " +
-				"the answer is the URL to download the mp4 from (with the same Authorization header this server is called with), or, when it is not ready within about 20 seconds, an id to wait on with " + mcpserver.GenerationResultTool + ". " +
+				"the answer is the URL to download the mp4 from (with the same Authorization header this server is called with), or, when it is not ready within about " + strconv.Itoa(int(mcpserver.JobWithin/time.Second)) + " seconds, an id to wait on with " + mcpserver.GenerationResultTool + ". " +
 				"Nothing is saved in your project. Describe the subject, the motion and the camera: what moves, how, and what the shot is.",
-			"inputSchema": ro(mcpserver.VideoToolProps(mcpserver.ImageFrom), true),
-			"annotations": map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
+			"inputSchema":  ro(mcpserver.VideoToolProps(mcpserver.ImageFrom), true),
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true},
 		},
 		map[string]any{
 			"name":  mcpserver.GenerationResultTool,
 			"title": "Generation result",
 			"description": "Wait for an image or video that " + mcpserver.GenerateImageTool + " or " + mcpserver.GenerateVideoTool + " said is still being made, by the id it gave, and get it. " +
-				"It answers within about " + strconv.Itoa(int(mcpserver.ImageWithin/time.Second)) + " seconds: if it is still not ready, call this again with the same id (don't generate it again).",
-			"inputSchema": map[string]any{"type": "object", "properties": mcpserver.ResultToolProps(), "required": []string{"id"}},
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
+				"It answers within about " + strconv.Itoa(int(mcpserver.JobWithin/time.Second)) + " seconds: if it is still not ready, call this again with the same id (don't generate it again).",
+			"inputSchema":  map[string]any{"type": "object", "properties": mcpserver.ResultToolProps(), "required": []string{"id"}},
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": true, "openWorldHint": false},
 		},
 	}
 }
 
 func (s *Server) imageMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's image generation", mcpserver.ImageServerName, mcpserver.VisionBody, builtinGated(s.imageMCPCall))
+	s.serveMCP(w, r, "magpie's image generation", mcpserver.ImageServerName, mcpserver.VisionBody, builtinGated(s.imageMCPCall))
 }
 
 // imageMCPCall answers one request: its result, or its JSON-RPC error.
@@ -110,63 +106,48 @@ func (s *Server) imageMCPCall(r *http.Request, m mcpserver.Message) (any, map[st
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": imageMCPTools(r)}, nil
-	case mcpserver.MediaModelMethod:
-		var p struct {
-			Tool  string `json:"tool"`
-			Model string `json:"model"`
-		}
-		json.Unmarshal(m.Params, &p)
-		if p.Tool != mcpserver.GenerateImageTool && p.Tool != mcpserver.GenerateVideoTool {
-			return nil, map[string]any{"code": -32602, "message": "no tool " + p.Tool + " takes a model"}
-		}
-		ref, err := mediaModelFor(r, p.Tool, p.Model)
-		if err != nil {
-			return nil, map[string]any{"code": -32602, "message": err.Error()}
-		}
-		return map[string]any{"model": ref}, nil
-	case mcpserver.CalledMethod:
-		return imageMCPCalled(r, m.Params)
+		return map[string]any{"tools": withUploads(r, imageMCPTools(r))}, nil
 	case "tools/call":
-		var p struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
+		name, args, rpcErr := mcpserver.CallParams(m.Params)
+		if rpcErr != nil {
+			return nil, rpcErr
 		}
-		if err := json.Unmarshal(m.Params, &p); err != nil {
-			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		if uploadsCall(r, name, imageMCPTools(r)) {
+			return s.uploadMCPCall(r, args), nil
 		}
-		switch p.Name {
+		switch name {
 		case mcpserver.GenerateImageTool:
-			return s.imageMCPDraw(r, p.Arguments), nil
+			return mediaShape(r, s.imageMCPDraw(r, args)), nil
 		case mcpserver.GenerateVideoTool:
-			return s.imageMCPFilm(r, p.Arguments), nil
+			return mediaShape(r, s.imageMCPFilm(r, args)), nil
 		case mcpserver.GenerationResultTool:
 			var a struct {
 				ID string `json:"id"`
 			}
-			json.Unmarshal(p.Arguments, &a)
-			return s.imageMCPResult(r, strings.TrimSpace(a.ID)), nil
+			if err := json.Unmarshal(args, &a); err != nil {
+				return mcpserver.BadArgs(err), nil
+			}
+			return mediaShape(r, s.mediaResult(r, strings.TrimSpace(a.ID), mcpserver.GenerationResultTool)), nil
 		}
-		return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.GenerateImageTool + ", " + mcpserver.GenerateVideoTool + " and " + mcpserver.GenerationResultTool}
+		return nil, map[string]any{"code": -32602, "message": "unknown tool " + name + ": this server has " + mcpserver.GenerateImageTool + ", " + mcpserver.GenerateVideoTool + " and " + mcpserver.GenerationResultTool}
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + m.Method}
 }
 
 // imageMCPDraw starts generate_image's drawing and answers with what it
-// made, or, while it is still drawing after mcpserver.ImageWithin, with its id.
+// made, or, while it is still drawing after mcpserver.JobWithin, with its id.
 func (s *Server) imageMCPDraw(r *http.Request, raw json.RawMessage) map[string]any {
 	j, refused := s.imageDraw(r, raw, imageMCPBase(r))
 	if refused != nil {
 		return refused
 	}
-	return s.imageMCPAwait(r, j)
+	return s.mediaAwait(r, j, mcpserver.GenerationResultTool)
 }
 
 // imageDraw starts drawing what raw, generate_image's arguments, asks
 // for, as r's caller: the job, whose result names each image at its URL
-// under base, or the tool error it is refused with. The chat page draws
-// through it too (chatTurn.draw).
-func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*mcpserver.ImageJob, map[string]any) {
+// under base, or the tool error it is refused with.
+func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*mcpserver.MediaJob, map[string]any) {
 	if off, ok := mcpserver.ImageGenOff(); ok {
 		return nil, off
 	}
@@ -257,23 +238,28 @@ func (s *Server) imageDraw(r *http.Request, raw json.RawMessage, base string) (*
 	if edit {
 		path = "/v1/images/edits"
 	}
-	// the drawing goes on when the call has answered: a job of its own,
-	// with the call's caller (its key, its agent) but not its end
-	in := mcpserver.InProcess(r, context.WithoutCancel(r.Context()), http.MethodPost, path, body)
-	j := s.imageMCPStart(who.KeyID, mcpserver.UseOf(r.Context()), func() map[string]any {
+	// the drawing goes on when the call has answered: a job of its own
+	j, refused := s.mediaStart(r, mcpserver.GenerateImageTool, func(r *http.Request) mediaDone {
 		defer release()
-		ctx, cancel := context.WithTimeout(in.Context(), mcpserver.ImageJobMost)
-		defer cancel()
 		rec := mcpserver.NewReplyRecorder()
-		s.images(edit)(rec, in.WithContext(ctx))
-		return s.imageMCPDrawn(rec, who.KeyID, base, imagegen.AskedTier(tier, a.Size))
+		s.images(edit)(rec, mcpserver.InProcess(r, r.Context(), http.MethodPost, path, body))
+		d := s.imageMCPDrawn(rec, who.KeyID, base, imagegen.AskedTier(tier, a.Size))
+		// a drawing holds the reply, its copies and the images for a
+		// moment: give the heap back to the system at once, as it is not
+		// asked again
+		debug.FreeOSMemory()
+		return d
 	})
-	return j, nil
+	if refused != nil {
+		release()
+	}
+	return j, refused
 }
 
 // imageMCPDrawn is the tool result of the images API's answer: each image
-// in it and at its URL.
-func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier string) map[string]any {
+// at its URL, and in the answer itself (its file named in Inline, read
+// again for each answer, mediaAnswer).
+func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier string) mediaDone {
 	var out struct {
 		Model string `json:"model"`
 		Data  []struct {
@@ -287,16 +273,15 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 	}
 	json.Unmarshal(rec.Body.Bytes(), &out)
 	if rec.Code() != http.StatusOK {
-		return mcpserver.ToolResult("no image: "+mcpserver.ImageSaid(rec.Body.Bytes()), true)
+		return mediaDone{res: mcpserver.ToolResult("no image: "+mcpserver.ImageSaid(rec.Body.Bytes()), true)}
 	}
 	// the recorded reply is the images' base64 once more: the strings
 	// parsed out of it are what is read from here
 	rec.Body = bytes.Buffer{}
 	if len(out.Data) == 0 {
-		return mcpserver.ToolResult("no image came back", true)
+		return mediaDone{res: mcpserver.ToolResult("no image came back", true)}
 	}
-	var content []any
-	var urls, lost, revised, pixels []string
+	var inline, urls, lost, revised, pixels []string
 	var files []mcpserver.MadeFile
 	for i, d := range out.Data {
 		var img []byte
@@ -328,18 +313,19 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 			mt = "image/png"
 		}
 		pixels = append(pixels, imagegen.PixelsOf(img))
-		urls = append(urls, base+mcpserver.ImageFiles+s.imageMCPKeepFile(img, mt, key))
-		inline := len(img) <= mcpserver.ImageInline
-		if inline {
-			content = append(content, map[string]any{"type": "image", "data": base64.StdEncoding.EncodeToString(img), "mimeType": mt})
+		name, at := s.mediaKeep(img, mt, key, "image")
+		urls = append(urls, base+mcpserver.FilesPath+at)
+		in := len(img) <= mcpserver.FileInline
+		if in {
+			inline = append(inline, name)
 		}
-		files = append(files, mcpserver.MadeFile{URL: urls[len(urls)-1], Inline: inline})
+		files = append(files, mcpserver.MadeFile{URL: urls[len(urls)-1], Mime: mt, Inline: in})
 		if d.Revised != "" {
 			revised = append(revised, d.Revised)
 		}
 	}
 	if len(urls) == 0 {
-		return mcpserver.ToolResult(strings.Join(lost, "\n"), true)
+		return mediaDone{res: mcpserver.ToolResult(strings.Join(lost, "\n"), true)}
 	}
 	var b strings.Builder
 	what := "The image is"
@@ -354,8 +340,8 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 	if len(out.Fitted) > 0 {
 		fmt.Fprintf(&b, "The model's backend didn't draw at the size asked (https://github.com/openai/codex/issues/28723) but at %s; magpie cropped it about its centre and scaled it to the size asked, so an image scaled up has the size but not the detail of one drawn at it.\n", strings.Join(out.Fitted, ", "))
 	}
-	if len(content) < len(urls) {
-		fmt.Fprintf(&b, "Images over %d MB are only at their URL.\n", mcpserver.ImageInline>>20)
+	if len(inline) < len(urls) {
+		fmt.Fprintf(&b, "Images over %d MB are only at their URL.\n", mcpserver.FileInline>>20)
 	}
 	for _, l := range lost {
 		fmt.Fprintf(&b, "Not saved: %s\n", l)
@@ -366,12 +352,12 @@ func (s *Server) imageMCPDrawn(rec *mcpserver.ReplyRecorder, key, base, tier str
 	if t := strings.TrimSpace(out.Text); t != "" {
 		fmt.Fprintf(&b, "The model said: %s\n", t)
 	}
-	content = append([]any{map[string]any{"type": "text", "text": b.String()}}, content...)
-	return mcpserver.WithMeta(map[string]any{"content": content, "isError": false}, mcpserver.FilesMeta, files)
+	res := map[string]any{"content": []any{map[string]any{"type": "text", "text": b.String()}}, "isError": false}
+	return mediaDone{res: mcpserver.WithMeta(res, mcpserver.FilesMeta, files), inline: inline}
 }
 
 // imageMCPFilm starts generate_video's video and answers with where to
-// download it, or, while it is still being made after mcpserver.ImageWithin,
+// download it, or, while it is still being made after mcpserver.JobWithin,
 // with its id.
 func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]any {
 	if off, ok := mcpserver.VideoGenOff(); ok {
@@ -482,9 +468,9 @@ func (s *Server) imageMCPFilm(r *http.Request, raw json.RawMessage) map[string]a
 }
 
 // imageMCPVideo asks after video id until it is made, fails, or
-// mcpserver.ImageWithin has passed.
+// mcpserver.JobWithin has passed.
 func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
-	deadline := time.Now().Add(mcpserver.ImageWithin)
+	deadline := time.Now().Add(mcpserver.JobWithin)
 	started := time.Now()
 	for {
 		in := mcpserver.InProcess(r, r.Context(), http.MethodGet, "/v1/videos/"+id, nil)
@@ -497,7 +483,7 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 			next = max(next, retryAfter(rec.Header(), time.Now()))
 			if !time.Now().Add(next).Before(deadline) {
 				return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("The video is still being made (%d s so far), but its vendor asked to wait before it is asked after again (%s). It goes on without this call. "+
-					"Don't ask for it again: in %d s, call %s with id %q to wait for it and get where to download it.\n", int(time.Since(started)/time.Second), mcpserver.ImageSaid(rec.Body.Bytes()), waitSeconds(next), mcpserver.GenerationResultTool, id), false), mcpserver.PendingMeta, id)
+					"Don't ask for it again: in %d s, call %s with id %q to wait for it and get where to download it.\n", int(time.Since(started)/time.Second), mcpserver.ImageSaid(rec.Body.Bytes()), waitSeconds(next), mcpserver.ListedAs(r.Context(), mcpserver.GenerationResultTool), id), false), mcpserver.PendingMeta, id)
 			}
 			select {
 			case <-r.Context().Done():
@@ -527,7 +513,7 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 				length = v.Seconds + "-second "
 			}
 			at := imageMCPBase(r) + "/v1/videos/" + id + "/content"
-			return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("Generated a %svideo with %s. Download the mp4 from (with the same Authorization header as this server, from another computer):\n- %s\n", length, v.Model, at), false), mcpserver.FilesMeta, []mcpserver.MadeFile{{URL: at}})
+			return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("Generated a %svideo with %s. Download the mp4 from (with the same Authorization header as this server, from another computer):\n- %s\n", length, v.Model, at), false), mcpserver.FilesMeta, []mcpserver.MadeFile{{URL: at, Mime: "video/mp4"}})
 		case "failed":
 			msg := "it gave no reason"
 			if v.Error != nil && v.Error.Message != "" {
@@ -537,7 +523,7 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 		}
 		if !time.Now().Add(imageMCPPoll).Before(deadline) {
 			return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("The video is still being made (%s, %d s so far; it can take a few minutes). It goes on without this call. "+
-				"Don't ask for it again: call %s with id %q to wait for it and get where to download it.\n", cmp.Or(v.Status, "queued"), int(time.Since(started)/time.Second), mcpserver.GenerationResultTool, id), false), mcpserver.PendingMeta, id)
+				"Don't ask for it again: call %s with id %q to wait for it and get where to download it.\n", cmp.Or(v.Status, "queued"), int(time.Since(started)/time.Second), mcpserver.ListedAs(r.Context(), mcpserver.GenerationResultTool), id), false), mcpserver.PendingMeta, id)
 		}
 		select {
 		case <-r.Context().Done():
@@ -545,195 +531,6 @@ func (s *Server) imageMCPVideo(r *http.Request, id string) map[string]any {
 		case <-time.After(imageMCPPoll):
 		}
 	}
-}
-
-// imageMCPResult is generation_result's answer for id: a video's, by its
-// own id, or a drawing's, started by the same key.
-func (s *Server) imageMCPResult(r *http.Request, id string) map[string]any {
-	if id == "" {
-		return mcpserver.Reject(mcpserver.GenerationResultTool + " needs the id " + mcpserver.GenerateImageTool + " or " + mcpserver.GenerateVideoTool + " answered with")
-	}
-	if strings.HasPrefix(id, "video_") {
-		return s.imageMCPVideo(r, id)
-	}
-	st := &s.imageStore
-	st.Mu.Lock()
-	j := st.Jobs[id]
-	st.Mu.Unlock()
-	if j == nil || j.Key != access.Caller(r.Context()).KeyID {
-		return mcpserver.Reject(fmt.Sprintf("no image is being made as %q (magpie may have been restarted, or it was made over an hour ago): generate it again", id))
-	}
-	return s.imageMCPAwait(r, j)
-}
-
-// imageMCPStart runs draw as a job started by key, in a call that is use.
-func (s *Server) imageMCPStart(key string, use *mcpserver.Use, draw func() map[string]any) *mcpserver.ImageJob {
-	st := &s.imageStore
-	j := &mcpserver.ImageJob{ID: "img_" + mcpserver.RandomHex(12), Key: key, Started: time.Now(), Done: make(chan struct{}), Use: use}
-	st.Mu.Lock()
-	if st.Jobs == nil {
-		st.Jobs = map[string]*mcpserver.ImageJob{}
-	}
-	for id, old := range st.Jobs {
-		select {
-		case <-old.Done:
-			if time.Since(old.Started) > mcpserver.ImageKeep {
-				delete(st.Jobs, id)
-			}
-		default:
-		}
-	}
-	st.Jobs[j.ID] = j
-	st.Running.Add(1)
-	st.Mu.Unlock()
-	go func() {
-		defer st.Running.Done()
-		defer close(j.Done)
-		j.Result = draw()
-		// a drawing holds the reply, its copies and the images for a moment:
-		// give the heap back to the system at once, as it is not asked again
-		debug.FreeOSMemory()
-	}()
-	return j
-}
-
-// imageMCPAwait waits up to mcpserver.ImageWithin for j.
-func (s *Server) imageMCPAwait(r *http.Request, j *mcpserver.ImageJob) map[string]any {
-	limit := time.NewTimer(mcpserver.ImageWithin)
-	defer limit.Stop()
-	select {
-	case <-j.Done:
-		mcpserver.UseOf(r.Context()).From(j.Use)
-		return j.Result
-	case <-limit.C:
-	case <-r.Context().Done():
-	}
-	return mcpserver.WithMeta(mcpserver.ToolResult(fmt.Sprintf("The image is still being made (%d s so far; it can take a few minutes). It goes on without this call. "+
-		"Don't ask for it again: call %s with id %q to wait for it and get it.\n", int(time.Since(j.Started)/time.Second), mcpserver.GenerationResultTool, j.ID), false), mcpserver.PendingMeta, j.ID)
-}
-
-// imageMCPKeepFile keeps img for an hour, for key, and is its file's name
-// with the token that opens it (?t=, mcpserver.ImageFileToken).
-func (s *Server) imageMCPKeepFile(img []byte, mt, key string) string {
-	st := &s.imageStore
-	name := mcpserver.RandomHex(16) + extOf(mt)
-	made := time.Now()
-	st.Mu.Lock()
-	defer st.Mu.Unlock()
-	if st.Files == nil {
-		st.Files = map[string]*mcpserver.ImageFile{}
-	}
-	if st.Secret == nil {
-		st.Secret = make([]byte, 32)
-		rand.Read(st.Secret)
-	}
-	// on disk: images held for an hour in memory were up to 256 MB of the
-	// process's, for as long as no new image pushed them out
-	dir := mcpserver.ImageFilesDir()
-	path := filepath.Join(dir, name)
-	if err := os.MkdirAll(dir, 0o700); err != nil || os.WriteFile(path, img, 0o600) != nil {
-		path = ""
-	}
-	f := &mcpserver.ImageFile{Path: path, Size: len(img), Mime: mt, Key: key, Made: made}
-	if path == "" {
-		f.Mem = img
-	}
-	st.Files[name] = f
-	at := name + "?" + mcpserver.ImageTokenParam + "=" + mcpserver.ImageFileToken(st.Secret, name, key, made.Add(mcpserver.ImageKeep).Unix())
-	st.Order = append(st.Order, name)
-	st.Bytes += len(img)
-	for len(st.Order) > 1 && (st.Bytes > mcpserver.ImageFilesMost || time.Since(st.Files[st.Order[0]].Made) > mcpserver.ImageKeep) {
-		old := st.Order[0]
-		st.Order = st.Order[1:]
-		st.Drop(old)
-	}
-	// and gone at its hour even when no image follows it
-	time.AfterFunc(mcpserver.ImageKeep+time.Minute, func() {
-		st.Mu.Lock()
-		defer st.Mu.Unlock()
-		if f := st.Files[name]; f != nil {
-			st.Order = slices.DeleteFunc(st.Order, func(n string) bool { return n == name })
-			st.Drop(name)
-		}
-	})
-	return at
-}
-
-// imageTokenAsked: r is a GET or HEAD of one of the image server's files
-// with a token and no key, which lanGuard lets through to imageMCPFile
-// for it to judge the token; anything else is judged as every request is.
-func imageTokenAsked(r *http.Request) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead || r.URL.RawPath != "" {
-		return false
-	}
-	name, ok := strings.CutPrefix(r.URL.Path, mcpserver.ImageFiles)
-	return ok && name != "" && !strings.Contains(name, "/") && r.URL.Query().Get(mcpserver.ImageTokenParam) != "" && len(callerKeys(r)) == 0
-}
-
-// imageMCPFile serves an image the server made: to the key that had it
-// made, guarded as the server is, or to whoever has the URL it was handed
-// out at, with its token, within the hour. The token is the only thing
-// that lets a request without that key in: the allow list, sharing and a
-// web page's Origin are judged as for every request.
-func (s *Server) imageMCPFile(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "GET an image here", http.StatusMethodNotAllowed)
-		return
-	}
-	name := r.PathValue("name")
-	st := &s.imageStore
-	st.Mu.Lock()
-	f := st.Files[name]
-	if f != nil && time.Since(f.Made) > mcpserver.ImageKeep {
-		f = nil
-	}
-	tokened := f != nil && st.TokenOpens(r, name, f)
-	st.Mu.Unlock()
-	// the key that had it made is still on: revoking a key takes its
-	// links with it (read outside the store's lock: it reads a file)
-	tokened = tokened && (f.Key == "" || access.On(f.Key))
-	if !local(r) && !sharedWith(r) && !(tokened && remoteKeyed()) {
-		if remoteKeyed() && len(callerKeys(r)) == 0 {
-			// lanGuard let a token through that opens nothing: refused
-			// as a request without a key is
-			writeError(w, provider.Chat, http.StatusUnauthorized, refusedKey(""))
-			return
-		}
-		http.Error(w, "magpie's images are served to another machine only when magpie is shared on the local network and the request carries a gateway key (Authorization: Bearer <key>) or the link's own token", http.StatusForbidden)
-		return
-	}
-	if o := r.Header.Get("Origin"); o != "" && !corsAllowed(o) {
-		http.Error(w, "magpie's images are served to agents, not web pages", http.StatusForbidden)
-		return
-	}
-	// another key's image is as good as none: its name says nothing
-	if f == nil || !tokened && f.Key != access.Caller(r.Context()).KeyID {
-		http.Error(w, "no such image: images are kept for an hour, and only for the key that had them made or the link they were handed out at", http.StatusNotFound)
-		return
-	}
-	w.Header().Set("Content-Type", f.Mime)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	if strings.HasPrefix(f.Mime, "image/svg") {
-		// a vendor's SVG opened on its own runs nothing: script in it
-		// would be on the gateway's own origin, which a local page may
-		// ask without a key (as the GUI's SVG icons are served)
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	}
-	// ranges, which a player asks a video in (Safari only plays an MP4
-	// served so)
-	if f.Path == "" {
-		http.ServeContent(w, r, "", f.Made, bytes.NewReader(f.Mem))
-		return
-	}
-	file, err := os.Open(f.Path)
-	if err != nil {
-		http.Error(w, "no such image", http.StatusNotFound)
-		return
-	}
-	defer file.Close()
-	http.ServeContent(w, r, "", f.Made, file)
 }
 
 // imageMCPBase is the address the agent reaches the gateway at, for the

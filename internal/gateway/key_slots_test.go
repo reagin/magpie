@@ -30,7 +30,7 @@ var keySlotFree = []string{
 	"DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath, "POST " + provider.RemoteProvePath,
 	"POST /v1/messages/count_tokens",
 	"POST " + claude.MCPPath + "{token}", "/mcp/{name}", mcpserver.SearchPath, mcpserver.VisionPath, mcpserver.SpeechPath,
-	mcpserver.ImagePath, mcpserver.ImageFiles + "{name}", mcpserver.UploadPath + "{id}", mcpserver.ToolsPath, mcpserver.ToolsOne + "{plugin}",
+	mcpserver.ImagePath, mcpserver.FilesPath + "{name}", mcpserver.UploadPath + "{id}", mcpserver.ToolsPath, mcpserver.ToolsOne + "{plugin}",
 	mcpserver.HubPath + "{agent}", mcpserver.HubAll, "/", AdminPath,
 	// Try now from a magpie window beside this one: a program on this
 	// computer alone, never with a gateway key (unrestAsked)

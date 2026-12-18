@@ -64,6 +64,28 @@ Ollama 函数调用使用 `/api/chat`。图片和音频等专用请求走各自�
 
 需直接发现与执行网关现有 MCP 工具时，使用 `Authorization: Bearer …` 连接 `/mcp/magpie/router`、`/mcp/magpie/router/{agent}` 或配置的 `/mcp/{name}`。协商 MCP 后，用 `tools/list` 发现当前网关密钥可用的工具，再用 `tools/call` 执行。工具执行失败时，客户端应检查结果中的 `isError`。[13]
 
+router 与内置工具服务器同时支持两类协议版本，同一地址上按请求区分：
+
+| 协议版本 | 连接方式 |
+| --- | --- |
+| 2024-11-05、2025-03-26、2025-06-18 | 先发 `initialize`，服务器在响应头返回 `Mcp-Session-Id`；router 的变更通知走 GET 事件流 |
+| 2026-07-28 | 不发 `initialize`，每个请求在 `_meta` 中带版本和客户端能力，并带 `MCP-Protocol-Version`、`Mcp-Method`、`Mcp-Name` 请求头；用 `server/discover` 获取服务器信息，用 `subscriptions/listen` 接收 `notifications/tools/list_changed`；关闭响应流即取消调用 |
+
+2026-07-28 的请求头与请求体不一致时返回 400 和 `-32020`，版本不支持时返回 400 和 `-32022`（`data.supported` 列出可用版本），方法不存在时返回 404 和 `-32601`。列表结果带 `ttlMs` 与 `cacheScope: "private"`。Library 中的服务器在调用过程中向用户提问（elicitation）时，对声明了 `elicitation` 能力的客户端，router 返回 `resultType: "input_required"`；客户端带上 `inputResponses` 与 `requestState` 再次调用同一工具后，调用继续。`requestState` 只能使用一次，10 分钟内没有回答时调用结束。
+
+`/mcp/{name}` 按 Library 当前的配置中转：只接受 POST、GET 和 DELETE；服务器关闭时返回 403；Library 中的 URL 改过后，需要在 Library 重新登录，否则返回 404；在 Library 关闭的工具不会出现在 `tools/list` 里，调用时返回 `isError` 结果。每次 `tools/call` 都会写入请求记录。
+
+内置的生图、识图、视频识别、语音转写和朗读工具按任务运行：约 20 秒内完成的调用直接返回结果，否则返回任务 id，任务在后台继续。用同一个网关密钥调用 `job_result`（识图、语音服务器）或 `generation_result`（生图服务器）并传入该 id 取结果；结果仍未就绪时会再次返回 id。调用带 `_meta.progressToken` 且 `Accept` 包含 `text/event-stream` 时，等待期间每 5 秒收到一次 `notifications/progress`。
+
+| 结果字段 | 内容 |
+| --- | --- |
+| `structuredContent.status` | `done`、`running`（附 `id`）或 `failed`，`outputSchema` 描述了完整结构 |
+| `structuredContent.text` | 工具返回的文字：转写、描述或生成说明 |
+| `structuredContent.files` | 生成的文件，每项是 `url` 与 `mimeType`，地址一小时内有效 |
+| `content` 中的 `resource_link` | 请求头 `MCP-Protocol-Version` 为 `2025-06-18` 或更新时，每个生成的文件另附一项 |
+
+`web_search` 的 `structuredContent` 含 `text` 与 `results`，每个结果有 `title`、`url`，以及搜索给出的 `snippet` 与 `age`。
+
 ## Sources
 
 [1] https://developers.openai.com/api/docs/guides/function-calling?api-mode=responses

@@ -32,6 +32,9 @@ type eyeUp struct {
 	mu     sync.Mutex
 	fail   bool
 	bodies map[string][]string
+	// hold, when set, keeps the describer from answering until it is
+	// closed
+	hold chan struct{}
 }
 
 func (u *eyeUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -42,8 +45,11 @@ func (u *eyeUp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		u.bodies = map[string][]string{}
 	}
 	u.bodies[model] = append(u.bodies[model], string(body))
-	fail := u.fail
+	fail, hold := u.fail, u.hold
 	u.mu.Unlock()
+	if hold != nil && strings.HasSuffix(model, "eye") {
+		<-hold
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if strings.HasSuffix(model, "eye") && fail {
 		w.WriteHeader(500)

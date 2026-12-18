@@ -57,14 +57,14 @@ type Props = {
   onSave: (s: MCPServer) => void;
   onDelete: () => void;
   onSignOut: () => void;
-  // onTools saves the tools kept from the router
-  onTools: (disabled: string[]) => void;
+  // onTool turns one of its tools on or off in the router
+  onTool: (tool: string, on: boolean) => Promise<unknown>;
 };
 
 // MCPRow is a server of the router: its calls over the period as a line
 // and a count, what checking it found, its switch, and, open, its tools
 // each with its calls and a switch, then its editor.
-export function MCPRow({ server: s, handle, activity: act, period, open, onOpen, onToggle, onSave, onDelete, onSignOut, onTools }: Props) {
+export function MCPRow({ server: s, handle, activity: act, period, open, onOpen, onToggle, onSave, onDelete, onSignOut, onTool }: Props) {
   const [health, setHealth] = useState<MCPHealth | null>(null);
   const [signIn, setSignIn] = useState<MCPSignIn | null>(null);
   const check = useMutation({ mutationFn: () => checkMCP(s.name), onSuccess: setHealth, onError: (e) => toast.error(`检查 ${s.name} 失败`, { description: e.message }) });
@@ -85,9 +85,33 @@ export function MCPRow({ server: s, handle, activity: act, period, open, onOpen,
     },
     onError: (e) => toast.error("无法开始登录", { description: e.message }),
   });
+  // the tools switched and not yet saved: each shows as switched until
+  // the server's list agrees, or its save fails
+  const [switching, setSwitching] = useState<Record<string, boolean>>({});
+  const savedOff = s.disabledTools ?? [];
+  useEffect(() => {
+    setSwitching((p) => {
+      const left = Object.entries(p).filter(([t, on]) => savedOff.includes(t) === on);
+      return left.length === Object.keys(p).length ? p : Object.fromEntries(left);
+    });
+  }, [savedOff.join("\n")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const switchTool = (tool: string, on: boolean) => {
+    setSwitching((p) => ({ ...p, [tool]: on }));
+    onTool(tool, on).catch(() =>
+      setSwitching((p) => {
+        const { [tool]: _, ...rest } = p;
+        void _;
+        return rest;
+      }),
+    );
+  };
   // its tools: those checking listed, else those called or turned off,
   // each turned off kept so it can be turned back on
-  const off = new Set(s.disabledTools ?? []);
+  const off = new Set(savedOff);
+  for (const [t, on] of Object.entries(switching)) {
+    if (on) off.delete(t);
+    else off.add(t);
+  }
   const listed = health?.toolList ?? act?.tools.map((t) => ({ name: t.name, description: undefined as string | undefined })) ?? [];
   const tools = [...listed, ...[...off].filter((n) => !listed.some((t) => t.name === n)).map((name) => ({ name, description: undefined as string | undefined }))];
   const icon = <ServerIcon s={s} />;
@@ -157,7 +181,7 @@ export function MCPRow({ server: s, handle, activity: act, period, open, onOpen,
                       <Switch
                         checked={!off.has(t.name)}
                         aria-label={`在 router 中提供 ${t.name}`}
-                        onCheckedChange={(on) => onTools(on ? [...off].filter((n) => n !== t.name) : [...off, t.name])}
+                        onCheckedChange={(on) => switchTool(t.name, on)}
                       />
                     </div>
                   );

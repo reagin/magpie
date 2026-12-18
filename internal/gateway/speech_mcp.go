@@ -34,9 +34,10 @@ import (
 // SpeechPath, served and guarded as VisionPath is (serveMCP). Each call
 // is /v1/audio/transcriptions or /v1/audio/speech asked in process as the
 // caller, so it is routed, masked, recorded and held to the caller's
-// gateway key (reserveFor) as the API is. The audio text_to_speech reads
-// is kept for an hour beside the image server's images, at a URL with its
-// own token (imageMCPKeepFile).
+// gateway key (reserveFor) as the API is. Each runs as a job (mediaRun),
+// waited on with job_result once it takes longer than
+// mcpserver.JobWithin, and the audio text_to_speech reads is kept for an
+// hour at a URL with its own token (mediaKeep).
 
 const speechTitle = "Magpie Speech"
 
@@ -44,7 +45,7 @@ const speechTitle = "Magpie Speech"
 const speechFetchMost = 2 * time.Minute
 
 func (s *Server) speechMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's speech to text", mcpserver.SpeechServerName, mcpserver.SpeechBody, builtinGated(s.speechMCPCall))
+	s.serveMCP(w, r, "magpie's speech to text", mcpserver.SpeechServerName, mcpserver.SpeechBody, builtinGated(s.speechMCPCall))
 }
 
 // speechMCPCall answers one request: its result, or its JSON-RPC error.
@@ -60,41 +61,54 @@ func (s *Server) speechMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": speechTools()}, nil
+		tools := speechTools()
+		if len(tools) > 0 {
+			tools = append(tools, mcpserver.JobResultSpec())
+		}
+		return map[string]any{"tools": withUploads(r, tools)}, nil
 	case "tools/call":
-		var p struct {
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
+		name, args, rpcErr := mcpserver.CallParams(m.Params)
+		if rpcErr != nil {
+			return nil, rpcErr
 		}
-		if err := json.Unmarshal(m.Params, &p); err != nil {
-			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		if uploadsCall(r, name, speechTools()) {
+			return s.uploadMCPCall(r, args), nil
 		}
-		if len(p.Arguments) == 0 {
-			p.Arguments = json.RawMessage("{}")
-		}
-		switch p.Name {
+		switch name {
 		case mcpserver.SpeechToTextTool:
 			var a transcribing
-			if err := json.Unmarshal(p.Arguments, &a); err != nil {
-				return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+			if err := json.Unmarshal(args, &a); err != nil {
+				return mcpserver.BadArgs(err), nil
 			}
-			said, err := s.speechMCPRun(r, a)
-			if err != nil {
-				return mcpserver.ErrorResult(err), nil
-			}
-			return mcpserver.ToolResult(said, false), nil
+			return mediaShape(r, s.mediaRun(r, name, mcpserver.JobResultTool, func(r *http.Request) mediaDone {
+				said, err := s.speechMCPRun(r, a)
+				if err != nil {
+					return mediaDone{res: mcpserver.ErrorResult(err)}
+				}
+				return mediaDone{res: mcpserver.ToolResult(said, false)}
+			})), nil
 		case mcpserver.TextToSpeechTool:
 			var a speaking
-			if err := json.Unmarshal(p.Arguments, &a); err != nil {
-				return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+			if err := json.Unmarshal(args, &a); err != nil {
+				return mcpserver.BadArgs(err), nil
 			}
-			res, err := s.speakMCPRun(r, a)
-			if err != nil {
-				return mcpserver.ErrorResult(err), nil
+			return mediaShape(r, s.mediaRun(r, name, mcpserver.JobResultTool, func(r *http.Request) mediaDone {
+				res, err := s.speakMCPRun(r, a)
+				if err != nil {
+					return mediaDone{res: mcpserver.ErrorResult(err)}
+				}
+				return mediaDone{res: res}
+			})), nil
+		case mcpserver.JobResultTool:
+			var a struct {
+				ID string `json:"id"`
 			}
-			return res, nil
+			if err := json.Unmarshal(args, &a); err != nil {
+				return mcpserver.BadArgs(err), nil
+			}
+			return mediaShape(r, s.mediaResult(r, strings.TrimSpace(a.ID), mcpserver.JobResultTool)), nil
 		}
-		return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.SpeechToTextTool + " and " + mcpserver.TextToSpeechTool}
+		return nil, map[string]any{"code": -32602, "message": "unknown tool " + name + ": this server has " + mcpserver.SpeechToTextTool + ", " + mcpserver.TextToSpeechTool + " and " + mcpserver.JobResultTool}
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + m.Method}
 }
@@ -105,20 +119,22 @@ func speechTools() []any {
 	tools := []any{}
 	if ownToolOn(mcpserver.SpeechToTextTool) {
 		tools = append(tools, map[string]any{
-			"name":        mcpserver.SpeechToTextTool,
-			"title":       "Speech to text",
-			"description": "Transcribes the speech in an audio file and answers with its text. Use it to read a recording, a voice note or a meeting you can't listen to yourself.",
-			"inputSchema": mcpserver.SpeechToTextSchema,
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
+			"name":         mcpserver.SpeechToTextTool,
+			"title":        "Speech to text",
+			"description":  "Transcribes the speech in an audio file and answers with its text. Use it to read a recording, a voice note or a meeting you can't listen to yourself. A long recording answers with an id to wait on with " + mcpserver.JobResultTool + ".",
+			"inputSchema":  mcpserver.SpeechToTextSchema,
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": true, "openWorldHint": false},
 		})
 	}
 	if ownToolOn(mcpserver.TextToSpeechTool) {
 		tools = append(tools, map[string]any{
-			"name":        mcpserver.TextToSpeechTool,
-			"title":       "Text to speech",
-			"description": "Reads text aloud into an audio file and answers with a link to download it, kept for an hour. Use it for narration, voice replies or audio versions of text.",
-			"inputSchema": mcpserver.TextToSpeechSchema,
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
+			"name":         mcpserver.TextToSpeechTool,
+			"title":        "Text to speech",
+			"description":  "Reads text aloud into an audio file and answers with a link to download it, kept for an hour. Use it for narration, voice replies or audio versions of text.",
+			"inputSchema":  mcpserver.TextToSpeechSchema,
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": true, "openWorldHint": false},
 		})
 	}
 	return tools
@@ -262,7 +278,7 @@ func (s *Server) mcpAudio(r *http.Request, src string) (audio []byte, name, ctyp
 		return nil, "", "", mcpserver.Rejected(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + src + " is none of them")
 	}
 	if !local(r) {
-		return nil, "", "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " (a tool of magpie's MCP router) and give its magpie-upload: reference, or give the audio as an http(s) URL or a data URL (data:audio/mpeg;base64,...)")
+		return nil, "", "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " and give its magpie-upload: reference, or give the audio as an http(s) URL or a data URL (data:audio/mpeg;base64,...)")
 	}
 	f, err := os.Open(p)
 	if err != nil {
@@ -338,7 +354,7 @@ func audioOf(audio []byte, name, mt, where string) ([]byte, string, string, erro
 		return audio, name, t, nil
 	}
 	if mt == "" || mt == "application/octet-stream" {
-		mt, _, _ = mime.ParseMediaType(http.DetectContentType(audio))
+		mt = mcpserver.SniffMedia(audio)
 	}
 	if as, ok := audioAs[mt]; ok {
 		return audio, "audio" + as[1], as[0], nil
@@ -417,9 +433,10 @@ func (s *Server) speakMCPRun(r *http.Request, a speaking) (map[string]any, error
 		}
 		return nil, mcpserver.SearchError("magpie couldn't read the text aloud: " + why)
 	}
-	u := imageMCPBase(r) + mcpserver.ImageFiles + s.imageMCPKeepFile(audio, mt, who.KeyID)
+	_, at := s.mediaKeep(audio, mt, who.KeyID, "audio")
+	u := imageMCPBase(r) + mcpserver.FilesPath + at
 	said := fmt.Sprintf("Read aloud with %s as %s (%s). The audio can be downloaded for an hour from (the link opens without a header, in a browser too, until it expires; whoever has it can open it):\n- %s\n", model, format, mb(len(audio)), u)
-	return mcpserver.WithMeta(mcpserver.ToolResult(said, false), mcpserver.FilesMeta, []mcpserver.MadeFile{{URL: u}}), nil
+	return mcpserver.WithMeta(mcpserver.ToolResult(said, false), mcpserver.FilesMeta, []mcpserver.MadeFile{{URL: u, Mime: mt}}), nil
 }
 
 // spokenAudio is the audio a /v1/audio/speech reply carries, and its type:

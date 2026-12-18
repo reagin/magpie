@@ -103,6 +103,19 @@ func TestSearchMCPServesWebSearch(t *testing.T) {
 	if strings.Join(apis.asked, "|") != "tavily: latest go" {
 		t.Fatalf("asked %q", apis.asked)
 	}
+	// and the pages one by one, for an agent that reads the result as data
+	var found struct {
+		Result struct {
+			StructuredContent struct {
+				Text    string
+				Results []struct{ Title, URL, Snippet string }
+			}
+		}
+	}
+	json.Unmarshal(mcpPost(h, here, mcpSearchCall).Body.Bytes(), &found)
+	if sc := found.Result.StructuredContent; sc.Text != call.Result.Content[0].Text || len(sc.Results) == 0 || sc.Results[0].Title != "Go downloads" || sc.Results[0].URL != "https://go.dev/dl/" {
+		t.Fatalf("structuredContent: %+v", sc)
+	}
 
 	// a batch is answered as one, its notification left out
 	w := mcpPost(h, here, `[{"jsonrpc":"2.0","id":"a","method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":"b","method":"resources/list"}]`)

@@ -23,8 +23,6 @@ import (
 	"time"
 
 	"github.com/MoeForge/moejs"
-
-	"github.com/yetone/magpie/internal/platform/lazyre"
 )
 
 // Limits are what one script may do.
@@ -42,45 +40,12 @@ type Limits struct {
 }
 
 // Script is one script to run: code, the body of an async function, with
-// Args as its `args`, Tools the names on `tools` and Skills the functions
-// on `skills`.
+// Args as its `args` and Tools the names on `tools`.
 type Script struct {
-	Code   string          `json:"code"`
-	Args   json.RawMessage `json:"args,omitempty"`
-	Tools  []string        `json:"tools"`
-	Skills []Skill         `json:"skills,omitempty"`
+	Code  string          `json:"code"`
+	Args  json.RawMessage `json:"args,omitempty"`
+	Tools []string        `json:"tools"`
 }
-
-// Skill is a skill with code: its code.js, whose default export is an
-// async function of one object of args. A script calls it as
-// skills.<name>(args) (- as _), and its code calls the same tools.
-type Skill struct {
-	Name string `json:"name"`
-	Code string `json:"code"`
-}
-
-// exportDefault finds a code.js's `export default`, at the start of a
-// line.
-var exportDefault = lazyre.New(`(?m)^[ \t]*export[ \t]+default\b[ \t]*`)
-
-// SkillSource is code, a skill's code.js, as an expression whose value is
-// its default export: the file run as a function's body, with its
-// `export default` made that function's return. It is an error when the
-// file has no `export default`, or another import or export.
-func SkillSource(code string) (string, error) {
-	loc := exportDefault.FindStringIndex(code)
-	if loc == nil {
-		return "", errors.New("its code.js has no `export default async (args) => { … }`")
-	}
-	if other.MatchString(code[:loc[0]]) || other.MatchString(code[loc[1]:]) {
-		return "", errors.New("its code.js imports or exports more than its default: it runs with nothing but tools and skills")
-	}
-	// const, not return: functions declared after it are hoisted to it
-	return "(function () {\n" + code[:loc[0]] + "const __magpieDefault = " + code[loc[1]:] + "\n;return __magpieDefault;\n})()", nil
-}
-
-// other is an import or export statement at a line's start.
-var other = lazyre.New(`(?m)^[ \t]*(import|export)\b[ \t]*[{*\w'"]`)
 
 // Call runs one tool by name for a script: its result as the tool gave
 // it, or an error when no tool has that name.
@@ -105,8 +70,8 @@ func wrapped(code string) string {
 }
 
 // script runs sc's code, the body of an async function, with sc's tools
-// as the functions of `tools`, each run by call, and its skills as those
-// of `skills`, and is the tool result of what it returned and logged. It
+// as the functions of `tools`, each run by call, and is the tool result
+// of what it returned and logged. It
 // runs in this process: only the helper calls it.
 func script(ctx context.Context, sc Script, call Call, lim Limits) any {
 	// its own builtins, which a script may change as it likes, and no cap
@@ -211,9 +176,6 @@ func script(ctx context.Context, sc Script, call Call, lim Limits) any {
 		if (typeof k !== "string" || k in o || k === "then" || k === "toJSON") return o[k];
 		return (args) => __magpieTool(k, args);
 	}}); delete globalThis.__magpieTools;`); err != nil {
-		return start(err)
-	}
-	if err := setSkills(vm, sc.Skills); err != nil {
 		return start(err)
 	}
 	if err := setArgs(vm, sc.Args); err != nil {
@@ -544,55 +506,6 @@ func cut(s string, n, most int) string {
 	}
 	kept := strings.ToValidUTF8(s[:min(len(s), most)], "")
 	return kept + fmt.Sprintf("\n… cut: %d more characters. Return only what you need.", max(n-len(kept), 0))
-}
-
-// setSkills puts skills on vm's `skills`, by name and with - as _. A
-// skill's code.js runs the first time it is called, by an indirect eval:
-// in the global scope, with tools and skills. One that can't be run
-// throws when it is called, saying why, and a name no skill has throws
-// too.
-func setSkills(vm *moejs.Runtime, skills []Skill) error {
-	srcs := map[string]string{}
-	keys := map[string]any{}
-	for _, k := range skills {
-		src, err := SkillSource(k.Code)
-		if err != nil {
-			q, _ := json.Marshal("the skill " + k.Name + " can't be run: " + err.Error())
-			src = "(() => { throw new Error(" + string(q) + ") })"
-		}
-		srcs[k.Name] = src
-		keys[k.Name] = k.Name
-		if alt := strings.ReplaceAll(k.Name, "-", "_"); alt != k.Name && keys[alt] == nil {
-			keys[alt] = k.Name
-		}
-	}
-	if err := vm.SetGlobal("__magpieSkillKeys", keys); err != nil {
-		return err
-	}
-	if err := vm.SetGlobal("__magpieSkillSrc", moejs.NativeFunc(func(_ *moejs.Realm, _ moejs.Value, a []moejs.Value) (moejs.Value, error) {
-		n := moejs.Arg(a, 0)
-		if !n.IsString() {
-			return moejs.Undefined(), nil
-		}
-		return moejs.String(srcs[n.String()]), nil
-	})); err != nil {
-		return err
-	}
-	return run(vm, "skills.js", `(() => {
-	const src = __magpieSkillSrc, made = {}, skills = {};
-	for (const [k, n] of Object.entries(__magpieSkillKeys)) {
-		skills[k] = async (a) => {
-			if (!(n in made)) made[n] = (0, eval)(src(n));
-			if (typeof made[n] !== "function") throw new Error("the skill " + n + "'s code.js doesn't export a function by default");
-			return await made[n](a === undefined || a === null ? {} : a);
-		};
-	}
-	globalThis.skills = new Proxy(skills, {get(o, k) {
-		if (typeof k !== "string" || k in o || k === "then" || k === "toJSON") return o[k];
-		return async () => { throw new Error("no skill with code is called " + k) };
-	}});
-	delete globalThis.__magpieSkillKeys; delete globalThis.__magpieSkillSrc;
-})();`)
 }
 
 // setArgs puts args, a JSON object, on vm's `args`: an empty object when

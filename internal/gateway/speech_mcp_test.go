@@ -18,12 +18,15 @@ import (
 
 // speechPost sends one JSON-RPC body to the speech to text MCP server
 // through h, from addr.
-func speechPost(h http.Handler, addr, body string) *httptest.ResponseRecorder {
+func speechPost(h http.Handler, addr, body string, hdr ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodPost, mcpserver.SpeechPath, strings.NewReader(body))
 	r.RemoteAddr = addr
 	r.Host = "127.0.0.1:3425"
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Accept", "application/json, text/event-stream")
+	for i := 0; i+1 < len(hdr); i += 2 {
+		r.Header.Set(hdr[i], hdr[i+1])
+	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w
@@ -49,7 +52,8 @@ func TestSpeechMCPTranscribes(t *testing.T) {
 		t.Fatalf("initialize: %+v", init)
 	}
 	list := readMCP(t, speechPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != mcpserver.SpeechToTextTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"audio"}) {
+	// and job_result, to wait on a long recording with
+	if len(list.Result.Tools) != 2 || list.Result.Tools[0].Name != mcpserver.SpeechToTextTool || list.Result.Tools[1].Name != mcpserver.JobResultTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"audio"}) {
 		t.Fatalf("tools/list: %+v", list)
 	}
 
@@ -136,7 +140,7 @@ func TestSpeechMCPSpeaks(t *testing.T) {
 	const here = "127.0.0.1:50000"
 
 	list := readMCP(t, speechPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != mcpserver.TextToSpeechTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"text"}) {
+	if len(list.Result.Tools) != 2 || list.Result.Tools[0].Name != mcpserver.TextToSpeechTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"text"}) {
 		t.Fatalf("tools/list with a speech model alone: %+v", list)
 	}
 
@@ -158,7 +162,7 @@ func TestSpeechMCPSpeaks(t *testing.T) {
 	}
 	json.Unmarshal(w.Body.Bytes(), &meta)
 	files := meta.Result.Meta[mcpserver.FilesMeta]
-	if len(files) != 1 || !strings.Contains(files[0].URL, mcpserver.ImageFiles) || !strings.HasSuffix(strings.Split(files[0].URL, "?")[0], ".mp3") || !strings.Contains(m.Result.Content[0].Text, files[0].URL) {
+	if len(files) != 1 || !strings.Contains(files[0].URL, mcpserver.FilesPath) || !strings.HasSuffix(strings.Split(files[0].URL, "?")[0], ".mp3") || !strings.Contains(m.Result.Content[0].Text, files[0].URL) {
 		t.Fatalf("files %+v", files)
 	}
 	r := httptest.NewRequest(http.MethodGet, files[0].URL, nil)
@@ -169,9 +173,28 @@ func TestSpeechMCPSpeaks(t *testing.T) {
 		t.Fatalf("the audio's URL: %d %q, %d bytes", got.Code, got.Header().Get("Content-Type"), got.Body.Len())
 	}
 
+	// a client of a version that takes resource links is given the audio
+	// as one too, and as structuredContent
+	var linked struct {
+		Result struct {
+			Content []struct {
+				Type, URI, MimeType string
+			}
+			StructuredContent struct {
+				Status string
+				Files  []struct{ URL, MimeType string }
+			}
+		}
+	}
+	json.Unmarshal(speechPost(h, here, speakCall(map[string]any{"text": "hi"}), "MCP-Protocol-Version", "2025-06-18").Body.Bytes(), &linked)
+	if c := linked.Result.Content; len(c) != 2 || c[1].Type != "resource_link" || c[1].MimeType != "audio/mpeg" || !strings.Contains(c[1].URI, mcpserver.FilesPath) ||
+		linked.Result.StructuredContent.Status != "done" || len(linked.Result.StructuredContent.Files) != 1 || linked.Result.StructuredContent.Files[0].URL != c[1].URI {
+		t.Fatalf("a link: %+v", linked)
+	}
+
 	// the agent's own voice and format over the defaults
 	readMCP(t, speechPost(h, here, speakCall(map[string]any{"text": "hi", "voice": "nova", "format": "wav"})))
-	if sent, _ = sp.got(); len(sent) != 2 || !bytes.Contains(sent[1], []byte(`"voice":"nova"`)) || !bytes.Contains(sent[1], []byte(`"response_format":"wav"`)) {
+	if sent, _ = sp.got(); len(sent) != 3 || !bytes.Contains(sent[2], []byte(`"voice":"nova"`)) || !bytes.Contains(sent[2], []byte(`"response_format":"wav"`)) {
 		t.Fatalf("vendor was sent %s", sent[len(sent)-1])
 	}
 
@@ -185,7 +208,7 @@ func TestSpeechMCPSpeaks(t *testing.T) {
 			t.Errorf("%s: %+v", name, m)
 		}
 	}
-	if sent, _ = sp.got(); len(sent) != 2 {
+	if sent, _ = sp.got(); len(sent) != 3 {
 		t.Fatalf("refused calls reached the vendor: %d bodies", len(sent))
 	}
 

@@ -62,7 +62,7 @@ func VideoVisionSchema(model map[string]any) map[string]any {
 		"properties": map[string]any{
 			"video": map[string]any{
 				"type":        "string",
-				"description": "The video (mp4, mov, webm and other common formats): an absolute path to a file on the computer magpie runs on, a file sent with the MCP router's upload_file (magpie-upload:<id>) or a data URL (data:video/mp4;base64,...), up to 20 MB; or an http(s) URL, which the model's vendor downloads itself (some take only their own storage or YouTube).",
+				"description": "The video (mp4, mov, webm and other common formats): an absolute path to a file on the computer magpie runs on, a file sent with upload_file (magpie-upload:<id>) or a data URL (data:video/mp4;base64,...), up to 20 MB; or an http(s) URL, which the model's vendor downloads itself (some take only their own storage or YouTube).",
 			},
 			"prompt": map[string]any{
 				"type":        "string",
@@ -93,7 +93,7 @@ func VisionSchema(model map[string]any) map[string]any {
 		"properties": map[string]any{
 			"image": map[string]any{
 				"type":        "string",
-				"description": "The image: an absolute path to an image file on the computer magpie runs on (PNG, JPEG, GIF or WebP), a file sent with the MCP router's upload_file (magpie-upload:<id>), an http(s) URL, or a data URL (data:image/png;base64,...).",
+				"description": "The image: an absolute path to an image file on the computer magpie runs on (PNG, JPEG, GIF or WebP), a file sent with upload_file (magpie-upload:<id>), an http(s) URL, or a data URL (data:image/png;base64,...).",
 			},
 			"prompt": map[string]any{
 				"type":        "string",

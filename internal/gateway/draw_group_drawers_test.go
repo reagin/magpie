@@ -24,7 +24,7 @@ import (
 func TestImageGroupOfUnpickedImageModelsDraws(t *testing.T) {
 	s, e := easeled(t)
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	var brokeAsked atomic.Int32
 	broke := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		brokeAsked.Add(1)

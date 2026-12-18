@@ -52,6 +52,11 @@ func hubSetLevel(r *http.Request, agent string, params json.RawMessage) (any, ma
 
 // hubLevelOf is the level the session r is of set, and whether it set one.
 func hubLevelOf(r *http.Request, agent string) (int, bool) {
+	// a request of a version with no initialize says its own
+	if md := mcpserver.ModernOf(r.Context()); md != nil {
+		i := slices.Index(mcpserver.HubLogLevels, md.LogLevel)
+		return i, i >= 0
+	}
 	k := hubLevelKey(r, agent)
 	if k == "" {
 		return 0, false

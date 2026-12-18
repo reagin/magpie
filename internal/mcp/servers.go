@@ -4,9 +4,12 @@
 // the server it is of (gateway/hub_mcp.go); the servers are run and
 // reached here (hub.go), each one connected to once for every client:
 //
-//   - a command is started the first time a tool of it is listed or
-//     called, and ended once no call has used it for hubIdle (or its own
+//   - a command is started for its first call, or to list its tools when
+//     they were never listed (they are kept from the last list, cards.go),
+//     and ended once no call has used it for hubIdle (or its own
 //     IdleTimeout; never with KeepAlive);
+//   - a server that fails to start or to list is left alone a while
+//     (hubBackoff), its tools listed as it last listed them;
 //   - a URL is reached over streamable HTTP, with magpie's OAuth sign-in
 //     to it when it asks for one (signin.go), or over its event stream
 //     (SSE).
@@ -18,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,8 +29,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yetone/magpie/internal/gateway/mcpserver"
 	"github.com/yetone/magpie/internal/platform/capre"
 	"github.com/yetone/magpie/internal/platform/edit"
+	"github.com/yetone/magpie/internal/platform/filememo"
 	"github.com/yetone/magpie/internal/settings"
 )
 
@@ -222,6 +228,24 @@ func fromLibrary() (*file, error) {
 	return f, nil
 }
 
+// loaded is mcp.json as load reads it, parsed once until the file
+// changes (filememo), for a look that changes nothing: the router asks it
+// several times for each request. What it returns is shared: the caller
+// must not change it.
+func loaded() (*file, error) {
+	f, err := filememo.Read("mcp-servers", Path(), func(b []byte) (*file, error) {
+		var f file
+		if err := json.Unmarshal(edit.TrimBOM(b), &f); err != nil {
+			return nil, fmt.Errorf("%s: %w", Path(), err)
+		}
+		return &f, nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return fromLibrary()
+	}
+	return f, err
+}
+
 func save(f *file) error {
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
@@ -299,6 +323,31 @@ func Remove(name string) error {
 	})
 }
 
+// SetToolOn turns the tool of the server called name on or off in the
+// router, as the one change made to mcp.json: two tools switched at once
+// both hold, where the page writing the server whole, as it last read it,
+// lost the first.
+func SetToolOn(name, tool string, on bool) error {
+	if strings.TrimSpace(tool) == "" {
+		return errors.New("which tool to turn on or off is missing")
+	}
+	return change(func(f *file) error {
+		s := f.server(name)
+		if s == nil {
+			return fmt.Errorf("no server called %s", name)
+		}
+		off := slices.DeleteFunc(slices.Clone(s.DisabledTools), func(t string) bool { return t == tool })
+		if !on {
+			off = append(off, tool)
+		}
+		if len(off) == 0 {
+			off = nil
+		}
+		s.DisabledTools = off
+		return nil
+	})
+}
+
 // Order puts the servers in the order names gives; those it leaves out
 // keep theirs, after them.
 func Order(names []string) error {
@@ -326,3 +375,17 @@ func Order(names []string) error {
 
 // errNoServer is a call for a server the router doesn't have.
 var errNoServer = errors.New("it isn't one of the MCP router's servers")
+
+// Relayed is the server called name as the relay (/mcp/<name>) gives it,
+// as mcp.json has it now.
+func Relayed(name string) (mcpserver.RelayedServer, bool) {
+	f, err := loaded()
+	if err != nil {
+		return mcpserver.RelayedServer{}, false
+	}
+	s := f.server(name)
+	if s == nil {
+		return mcpserver.RelayedServer{}, false
+	}
+	return mcpserver.RelayedServer{URL: s.URL, HTTP: s.Transport == "http", Off: s.Off, Disabled: slices.Clone(s.DisabledTools)}, true
+}

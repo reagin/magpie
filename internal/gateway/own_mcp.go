@@ -94,10 +94,12 @@ func (s *Server) ownMCPList(w http.ResponseWriter, r *http.Request) {
 }
 
 // OwnMCPTools are magpie's own MCP servers that are on now, Magpie
-// Browser beside them, each with the names of the tools it lists, for the
-// picker of the servers and tools a gateway key may use (wakaka on
-// Discord). The plugin tools' server is listed with no tools when they
-// can't be read: it can still be given whole.
+// Browser beside them, each with the names of the tools a key can be held
+// to, for the picker of the servers and tools a gateway key may use
+// (wakaka on Discord): a result tool isn't one, as it goes with the tools
+// whose jobs it waits on (mcpserver.JobTools). The plugin tools' server is
+// listed with no tools when they can't be read: it can still be given
+// whole.
 func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
 	out := []mcpserver.OwnServer{}
 	for _, o := range ownMCP() {
@@ -110,7 +112,7 @@ func OwnMCPTools(ctx context.Context) []mcpserver.OwnServer {
 		case mcpserver.SpeechServerName:
 			s.Tools = []string{mcpserver.SpeechToTextTool, mcpserver.TextToSpeechTool}
 		case mcpserver.ImageServerName:
-			s.Tools = []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool, mcpserver.GenerationResultTool}
+			s.Tools = []string{mcpserver.GenerateImageTool, mcpserver.GenerateVideoTool}
 		case "magpie-tools":
 			ts, _ := mcpserver.ServedTools(ctx)
 			for _, t := range ts {

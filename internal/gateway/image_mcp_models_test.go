@@ -3,7 +3,6 @@ package gateway
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +50,7 @@ func mcpModelProp(t *testing.T, h http.Handler, addr, tool string, hdr ...string
 // does, and nothing is drawn.
 func TestImageMCPDrawsWithTheModelAsked(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	h := lanGuard(s.Handler())
 	const here = "127.0.0.1:5000"
 	enum, desc := mcpModelProp(t, h, here, mcpserver.GenerateImageTool)
@@ -86,36 +85,6 @@ func TestImageMCPDrawsWithTheModelAsked(t *testing.T) {
 	if len(e.got("/v1/images/generations")) != 1 || len(e.got("/v1/chat/completions")) != 2 {
 		t.Fatalf("an unknown model drew: %v %v", e.got("/v1/images/generations"), e.got("/v1/chat/completions"))
 	}
-	// the stdio server asks the same
-	ask := func(model string) mediaReply {
-		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 9, "method": mcpserver.MediaModelMethod, "params": map[string]any{"tool": mcpserver.GenerateImageTool, "model": model}})
-		return readMCPRaw(t, imagePost(h, here, string(b)))
-	}
-	if r := ask("painter-image-preview"); r.Error != nil || !strings.Contains(string(r.Result), `"art/painter-image-preview"`) {
-		t.Fatalf("media_model: %+v", r)
-	}
-	if r := ask("art/nope"); r.Error == nil || !strings.Contains(r.Error.Message, "art/gpt-image-1") {
-		t.Fatalf("media_model, unknown: %+v", r)
-	}
-}
-
-type mediaReply struct {
-	Result json.RawMessage
-	Error  *struct {
-		Code    int
-		Message string
-	}
-}
-
-func readMCPRaw(t *testing.T, w *httptest.ResponseRecorder) mediaReply {
-	t.Helper()
-	var r mediaReply
-	res := w.Result()
-	defer res.Body.Close()
-	if err := json.NewDecoder(res.Body).Decode(&r); err != nil {
-		t.Fatal(err)
-	}
-	return r
 }
 
 // A gateway key held to some models is held to them here too: the schema
@@ -123,7 +92,7 @@ func readMCPRaw(t *testing.T, w *httptest.ResponseRecorder) mediaReply {
 // check, and nothing is drawn.
 func TestImageMCPModelHeldToTheKey(t *testing.T) {
 	s, e := easeled(t)
-	t.Cleanup(s.imageStore.Running.Wait)
+	t.Cleanup(s.mediaStore.Running.Wait)
 	keys, secrets := newCaller(t, "Narrow")
 	if _, err := access.Update("models-key", access.Change{Key: keys[0].ID, Models: []string{Drawer()}}); err != nil {
 		t.Fatal(err)
@@ -159,9 +128,9 @@ func TestImageMCPVideoModelAsked(t *testing.T) {
 	g := newGrokMedia(t)
 	s := serverOf(t)
 	h := lanGuard(s.Handler())
-	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
-	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
-	mcpserver.ImageWithin, imageMCPPoll = time.Minute, time.Millisecond
+	was, wasPoll := mcpserver.JobWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.JobWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.JobWithin, imageMCPPoll = time.Minute, time.Millisecond
 	const here = "127.0.0.1:5000"
 	enum, _ := mcpModelProp(t, h, here, mcpserver.GenerateVideoTool)
 	if len(enum) == 0 || !strings.HasPrefix(enum[0], "grok/") {

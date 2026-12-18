@@ -71,8 +71,9 @@ type Server struct {
 	refusedThinking map[string]bool
 	subscription    *subscriptionBridge
 	sessionsSaved   chan struct{} // closed after the predecessor has persisted its Claude sessions
-	// imageStore is the image MCP server's jobs and images (image_mcp.go)
-	imageStore mcpserver.ImageStore
+	// mediaStore is the jobs and files of magpie's own media tools
+	// (media_mcp.go)
+	mediaStore mcpserver.MediaStore
 	// uploads are the router's upload URLs and their files (upload_mcp.go)
 	uploads      uploadStore
 	debug        bool
@@ -318,6 +319,7 @@ type Server struct {
 
 // New makes a gateway.
 func New() *Server {
+	clearUploads()
 	redact.SetKeyPath(filepath.Join(settings.Dir(), "redact.key"))
 	redact.SetSentPath(filepath.Join(settings.Dir(), "redact-sent"))
 	s := &Server{
@@ -697,7 +699,7 @@ func (s *Server) routes() *routeMux {
 	mux.HandleFunc(mcpserver.VisionPath, s.visionMCP)
 	mux.HandleFunc(mcpserver.SpeechPath, s.speechMCP)
 	mux.HandleFunc(mcpserver.ImagePath, s.imageMCP)
-	mux.HandleFunc(mcpserver.ImageFiles+"{name}", s.imageMCPFile)
+	mux.HandleFunc(mcpserver.FilesPath+"{name}", s.mediaServeFile)
 	mux.HandleFunc(mcpserver.UploadPath+"{id}", s.uploadMCPFile)
 	mux.HandleFunc(mcpserver.ToolsPath, s.toolsMCP)
 	mux.HandleFunc(mcpserver.ToolsOne+"{plugin}", s.toolsMCPOne)

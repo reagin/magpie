@@ -7,23 +7,7 @@ import (
 	"sync"
 )
 
-// CalledMethod is the JSON-RPC method the Magpie Image server an agent
-// runs tells the gateway's image MCP server of a tool call it answered:
-// Called, as params. It is answered with an empty result.
-const CalledMethod = "magpie/toolCalled"
-
-// Called is one tool call the Magpie Image server answered.
-type Called struct {
-	Tool string `json:"tool"`
-	// Millis is how long the call took, to its answer
-	Millis int64 `json:"ms"`
-	// Model is what the gateway's answer named the model by: provider/model
-	Model string `json:"model,omitempty"`
-	// Error is what a failed call said
-	Error string `json:"error,omitempty"`
-}
-
-// ImageServerName is what the request log names both image servers by.
+// ImageServerName is the image server's name, in the router and the request log.
 const ImageServerName = "magpie-image"
 
 // UseKey holds a tool call's *Use in its request's context.

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -27,8 +26,7 @@ type fakeHub struct {
 	servers map[string][]mcpserver.HubServer
 	calls   []string
 	call    func(ctx context.Context, server, tool string) (json.RawMessage, error)
-	met     []string // the agents Met was told of
-	version string   // what Version says
+	version string // what Version says
 }
 
 func (f *fakeHub) On() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.on }
@@ -60,18 +58,6 @@ func (f *fakeHub) Call(ctx context.Context, agent, server, tool string, args jso
 
 func (f *fakeHub) Stop()  {}
 func (f *fakeHub) Prune() {}
-
-func (f *fakeHub) Met(agent string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.met = append(f.met, agent)
-}
-
-func (f *fakeHub) metAgents() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]string(nil), f.met...)
-}
 
 func (f *fakeHub) ran() []string {
 	f.mu.Lock()
@@ -238,7 +224,7 @@ func TestHubMCPForAnyApp(t *testing.T) {
 	if init := readMCP(t, w); init.Error != nil || init.Result.ServerInfo.Name != "magpie" {
 		t.Fatalf("initialize: %+v", init)
 	}
-	if !strings.Contains(w.Body.String(), "The tools of every MCP server in magpie's Library") {
+	if !strings.Contains(w.Body.String(), "The tools of the MCP servers in magpie's Library and of magpie's own") {
 		t.Errorf("another app's instructions: %s", w.Body)
 	}
 	var names []string
@@ -253,12 +239,12 @@ func TestHubMCPForAnyApp(t *testing.T) {
 		t.Fatalf("another app's call: %+v", m)
 	}
 	m = readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsCall("nope__x", `{}`)))
-	if m.Error == nil || m.Error.Code != -32602 || m.Error.Message != "unknown tool nope__x: no MCP server in magpie's Library gives it" {
+	if m.Error == nil || m.Error.Code != -32602 || m.Error.Message != "unknown tool nope__x: no MCP server behind magpie's router gives it" {
 		t.Errorf("another app's unknown tool: %+v", m)
 	}
 	// claude's own path doesn't reach a server it isn't given
 	m = readMCP(t, hubPost(h, "claude", here, toolsCall("notes__find", `{}`)))
-	if m.Error == nil || !strings.Contains(m.Error.Message, "no MCP server switched on for claude") {
+	if m.Error == nil || !strings.Contains(m.Error.Message, "no MCP server behind magpie's router gives it") {
 		t.Errorf("claude reached notes: %+v", m)
 	}
 	if got := f.ran(); strings.Join(got, "|") != ` notes find {"q":"x"}` {
@@ -574,27 +560,12 @@ func TestHubMCPSaysWhere(t *testing.T) {
 	}
 }
 
-// Each client that initializes is given a session id, and each call the
-// hub runs is made with its caller's session (HubCaller.Session), so a
-// server that keeps something per caller (Magpie Browser's tab) keeps it
-// apart for two agents behind one router: the session another magpie's
-// router names in _meta, which is its caller's, else the client's own; a
-// client that sends none is told apart from no one, as before.
+// Each client that initializes is given a session id of its own, which
+// it sends from then on; one that has a session isn't given another.
 func TestHubMCPTellsCallersApart(t *testing.T) {
 	fresh(t)
-	var mu sync.Mutex
-	var got []string
-	f := &fakeHub{on: true, tools: map[string][]mcpserver.HubTool{
-		"claude": {{Server: "magpie-browser", Tool: "browser_tabs", Spec: hubSpec("browser_tabs")}},
-	}, call: func(ctx context.Context, server, tool string) (json.RawMessage, error) {
-		mu.Lock()
-		got = append(got, mcpserver.HubCallerOf(ctx).Session)
-		mu.Unlock()
-		return json.RawMessage(`{"content":[{"type":"text","text":"ok"}]}`), nil
-	}}
-	withHub(t, f)
+	withHub(t, &fakeHub{on: true})
 	h := lanGuard(serverOf(t).Handler())
-
 	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
 	a := hubPost(h, "claude", here, initialize).Header().Get("Mcp-Session-Id")
 	b := hubPost(h, "claude", here, initialize).Header().Get("Mcp-Session-Id")
@@ -603,17 +574,6 @@ func TestHubMCPTellsCallersApart(t *testing.T) {
 	}
 	if again := hubPost(h, "claude", here, initialize, "Mcp-Session-Id", a).Header().Get("Mcp-Session-Id"); again != "" {
 		t.Errorf("a client with a session was given another: %q", again)
-	}
-	call := toolsCall("magpie-browser__browser_tabs", `{}`)
-	hubPost(h, "claude", here, call, "Mcp-Session-Id", a)
-	hubPost(h, "claude", here, call, "Mcp-Session-Id", b)
-	hubPost(h, "claude", here, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"magpie-browser__browser_tabs","arguments":{},"_meta":{"magpie/session":"hub-claude-far"}}}`, "Mcp-Session-Id", a)
-	hubPost(h, "claude", here, call)
-	mu.Lock()
-	defer mu.Unlock()
-	want := []string{"hub-claude-" + a, "hub-claude-" + b, "hub-claude-far", ""}
-	if !slices.Equal(got, want) {
-		t.Fatalf("callers %q, want %q", got, want)
 	}
 }
 
@@ -693,71 +653,6 @@ func TestHubMCPRemoteEntryNeedsKey(t *testing.T) {
 	}
 }
 
-// An agent on another computer using a magpie in Docker (bitxeno303 on
-// X: DeepSeek Harness at /mcp/magpie/router/dsh got no tools) is told to the
-// Library (Hub.Met) when it connects, with its key, from there, its
-// project's key cut off, and before its tools are listed. A call from this
-// computer, a web page's, another magpie's router or the address any app
-// is given meets no agent.
-func TestHubMCPMeetsAgentFromAnotherComputer(t *testing.T) {
-	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	f := &fakeHub{on: true}
-	withHub(t, f)
-	h := lanGuard(serverOf(t).Handler())
-	_, secrets := newCaller(t, "Remote client") // shares magpie
-	key := []string{"Authorization", "Bearer " + secrets[0]}
-	const there = "172.17.0.1:40000" // the host, as a container sees it
-	init := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
-
-	hubPost(h, "dsh", here, init)
-	hubPost(h, "dsh", here, toolsList)
-	hubPostAt(h, mcpserver.HubAll, there, toolsList, key...)
-	hubPost(h, "dsh", there, toolsList, append([]string{"Origin", "http://192.0.2.7:3430", "Sec-Fetch-Site", "same-origin"}, key...)...)
-	hubPost(h, "dsh", there, toolsList, append([]string{mcpserver.RouterHeader, "1"}, key...)...)
-	if got := f.metAgents(); len(got) != 0 {
-		t.Fatalf("met %q from this computer, a page, another router or the address for any app", got)
-	}
-	if w := hubPost(h, "dsh", there, init, key...); w.Code != http.StatusOK {
-		t.Fatalf("initialize from there: %d %s", w.Code, w.Body)
-	}
-	if w := hubPost(h, "dsh"+mcpserver.HubProjectSep+"abc123", there, toolsList, key...); w.Code != http.StatusOK {
-		t.Fatalf("tools/list from there: %d %s", w.Code, w.Body)
-	}
-	if got := f.metAgents(); !slices.Equal(got, []string{"dsh", "dsh"}) {
-		t.Fatalf("met %q, want dsh on initialize and on tools/list", got)
-	}
-}
-
-// What Met records is listed at once: the first tools/list of an agent on
-// another computer has the servers Met gave it.
-func TestHubMCPMetBeforeListing(t *testing.T) {
-	fresh(t)
-	t.Setenv("MAGPIE_ADDR", "")
-	t.Setenv("MAGPIE_PUBLIC_URL", "")
-	t.Setenv("MAGPIE_TRUST_PROXY", "")
-	f := &meetingHub{fakeHub: fakeHub{on: true, tools: map[string][]mcpserver.HubTool{}}}
-	withHub(t, f)
-	h := lanGuard(serverOf(t).Handler())
-	_, secrets := newCaller(t, "Remote client")
-	m := readMCP(t, hubPost(h, "dsh", "172.17.0.1:40000", toolsList, "Authorization", "Bearer "+secrets[0]))
-	if len(m.Result.Tools) == 0 || m.Result.Tools[0].Name != "notes__find" {
-		t.Fatalf("first tools/list: %+v", m)
-	}
-}
-
-// meetingHub gives an agent it meets the notes server, as the Library does.
-type meetingHub struct{ fakeHub }
-
-func (f *meetingHub) Met(agent string) {
-	f.fakeHub.Met(agent)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.tools[agent] = []mcpserver.HubTool{{Server: "notes", Tool: "find", Spec: hubSpec("find")}}
-}
-
 // A server with a call timeout of its own in the Library is waited for
 // that long, by a tool the agent listed and by one it names that the list
 // left out, and a call that runs out of it names it (steinxia on X: every
@@ -822,12 +717,90 @@ func TestHubCodeBudgetOwnWait(t *testing.T) {
 	if d := mcpserver.HubCodeBudget(ts[:1]); d != mcpserver.HubCodeWait {
 		t.Errorf("budget with no server's own %v", d)
 	}
-	desc, _ := mcpserver.HubCodeSpec("", false, nil, mcpserver.HubCodeBudget(ts))["description"].(string)
+	desc, _ := mcpserver.HubCodeSpec("", false, mcpserver.HubCodeBudget(ts))["description"].(string)
 	if !strings.Contains(desc, "and 300s in all.") {
 		t.Errorf("description: %s", desc)
 	}
-	desc, _ = mcpserver.HubCodeSpec("", false, nil, mcpserver.HubCodeBudget(ts[:1]))["description"].(string)
+	desc, _ = mcpserver.HubCodeSpec("", false, mcpserver.HubCodeBudget(ts[:1]))["description"].(string)
 	if !strings.Contains(desc, "and 50s in all.") {
 		t.Errorf("description with no server's own: %s", desc)
 	}
+}
+
+// A call of a tool its server last listed (HubServer.Tools) is run
+// without every server's tools listed first, in the server's own name for
+// it ("read.file", listed as fs__read-file): a server slow to list holds
+// up no call of another's. A name the last list doesn't have is found as
+// before, from the tools listed now.
+func TestHubMCPCallsWithoutListing(t *testing.T) {
+	fresh(t)
+	f := &askedHub{fakeHub: &fakeHub{on: true,
+		tools:   map[string][]mcpserver.HubTool{"": {{Server: "fs", Tool: "read.file", Spec: hubSpec("read.file")}, {Server: "fs", Tool: "new", Spec: hubSpec("new")}}},
+		servers: map[string][]mcpserver.HubServer{"": {{Name: "fs", Known: true, Tools: []mcpserver.HubToolNote{{Name: "read.file"}}}}},
+	}}
+	withHub(t, f)
+	h := lanGuard(serverOf(t).Handler())
+	m := readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsCall("fs__read-file", `{"q":"x"}`)))
+	if m.Error != nil || m.Result.IsError || f.asked != 0 {
+		t.Fatalf("a call of a listed tool: %+v, the Library asked %d times for its tools", m, f.asked)
+	}
+	m = readMCP(t, hubPostAt(h, mcpserver.HubAll, here, toolsCall("fs__new", `{}`)))
+	if m.Error != nil || m.Result.IsError || f.asked != 1 {
+		t.Fatalf("a call of a tool the last list didn't have: %+v, asked %d times", m, f.asked)
+	}
+	if got := f.ran(); strings.Join(got, "|") != ` fs read.file {"q":"x"}| fs new {}` {
+		t.Fatalf("ran %q", got)
+	}
+}
+
+// A client's notifications/cancelled, on another request of its session,
+// ends the call it names: the server behind the router is told, through
+// the call's context, and nothing else of that session's or another's is.
+func TestHubMCPCallCancelled(t *testing.T) {
+	fresh(t)
+	ended := make(chan error, 1)
+	f := &fakeHub{on: true,
+		tools: map[string][]mcpserver.HubTool{"": {{Server: "slow", Tool: "wait", Spec: hubSpec("wait")}}},
+		call: func(ctx context.Context, server, tool string) (json.RawMessage, error) {
+			select {
+			case <-ctx.Done():
+				ended <- ctx.Err()
+				return nil, ctx.Err()
+			case <-time.After(10 * time.Second):
+				ended <- nil
+				return json.RawMessage(`{"content":[]}`), nil
+			}
+		}}
+	withHub(t, f)
+	h := lanGuard(serverOf(t).Handler())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hubPostAt(h, mcpserver.HubAll, here, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"slow__wait","arguments":{}}}`, "Mcp-Session-Id", "s1")
+	}()
+	for end := time.Now().Add(5 * time.Second); len(f.ran()) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the call never reached its server")
+		}
+	}
+	cancel := `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}`
+	hubPostAt(h, mcpserver.HubAll, here, cancel, "Mcp-Session-Id", "s2")
+	hubPostAt(h, mcpserver.HubAll, here, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":8}}`, "Mcp-Session-Id", "s1")
+	select {
+	case err := <-ended:
+		t.Fatalf("ended by another session's cancel, or another id's: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if w := hubPostAt(h, mcpserver.HubAll, here, cancel, "Mcp-Session-Id", "s1"); w.Code != http.StatusAccepted {
+		t.Fatalf("a notification answered %d", w.Code)
+	}
+	select {
+	case err := <-ended:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("the call ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the cancelled call went on")
+	}
+	<-done
 }

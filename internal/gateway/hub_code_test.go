@@ -309,3 +309,17 @@ func hubHeapNow() uint64 {
 	metrics.Read(s)
 	return s[0].Value.Uint64()
 }
+
+// Scripts run HubCodeRunning at a time, whoever runs them: one more waits
+// HubCodeQueue for a turn, and is then told code mode is busy, no process
+// started for it.
+func TestHubCodeWaitsForATurn(t *testing.T) {
+	oldN, oldQ := mcpserver.HubCodeRunning, mcpserver.HubCodeQueue
+	mcpserver.HubCodeRunning, mcpserver.HubCodeQueue = 0, 50*time.Millisecond
+	t.Cleanup(func() { mcpserver.HubCodeRunning, mcpserver.HubCodeQueue = oldN, oldQ })
+	f, run := codeHub(t, nil)
+	m := run(`return await tools.github__get_issue({})`)
+	if !m.Result.IsError || !strings.Contains(codeText(m), "Code mode is busy") || len(f.ran()) != 0 {
+		t.Fatalf("a script with no turn: %+v, ran %v", m, f.ran())
+	}
+}

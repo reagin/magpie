@@ -97,6 +97,21 @@ func TestMCPActivity(t *testing.T) {
 }
 
 // With no call, every list is empty, not null, for the page to read.
+// How a period compares is against as long a time just before it as the
+// period has run: at 15:30 on a week's seventh day, six and a half days,
+// not seven, which set the morning's few calls against a whole day more.
+func TestMCPComparesAsLongATime(t *testing.T) {
+	reportedHome(t)
+	now := time.Date(2026, 11, 3, 15, 30, 0, 0, time.UTC)
+	since := time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)
+	for _, at := range []time.Time{since.Add(-time.Hour), since.Add(-now.Sub(since) - time.Hour)} {
+		Append(Record{Time: at, Operation: "execute_tool", Requested: "x", Host: "s", Kind: KindMCP, Source: SourceMCP})
+	}
+	if a := MCPActivityOf("7d", now); a.PrevCalls != 1 {
+		t.Fatalf("the time before held %d calls", a.PrevCalls)
+	}
+}
+
 func TestMCPActivityEmpty(t *testing.T) {
 	reportedHome(t)
 	a := MCPActivityOf("24h", time.Now())

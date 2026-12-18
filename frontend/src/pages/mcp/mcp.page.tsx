@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plug, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
-import { arrangeMCP, changeMCP, getMCPActivity, mcpKey, saveMCP, type MCPPeriod, type MCPServer } from "@/api/mcp.api";
+import { arrangeMCP, changeMCP, getMCPActivity, mcpKey, saveMCP, setMCPTool, type MCPPeriod, type MCPServer } from "@/api/mcp.api";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
 import { List, ListSkeleton, RowEditor } from "@/components/list";
@@ -71,6 +71,14 @@ export function MCPPage() {
   const save = useMCPChange<{ server: MCPServer; from?: string }>("保存 MCP 服务器失败", ({ server, from }) => saveMCP(server, from));
   const change = useMCPChange<{ action: "remove" | "on" | "off" | "signout"; name: string }>("修改 MCP 服务器失败", ({ action, name }) => changeMCP(action, name));
   const arrange = useMCPChange<string[]>("调整顺序失败", arrangeMCP);
+  // a tool turned on or off is that one change on the server, so two
+  // switched at once both hold; the list is read again after, the last
+  // read winning, where an answer coming late would put back what it held
+  const switchTool = useMutation({
+    mutationFn: ({ name, tool, on }: { name: string; tool: string; on: boolean }) => setMCPTool(name, tool, on),
+    onSettled: () => qc.invalidateQueries({ queryKey: mcpKey }),
+    onError: (e, { tool, on }) => toast.error(`${on ? "开启" : "关闭"} ${tool} 失败`, { description: e.message }),
+  });
 
   const servers = q.data?.servers ?? [];
   const byName = useMemo(() => new Map(servers.map((s) => [s.name, s])), [servers]);
@@ -118,7 +126,7 @@ export function MCPPage() {
       handle={handle}
       activity={act.data?.servers.find((x) => x.name === s.name)}
       period={periodName}
-      onTools={(disabled) => save.mutate({ server: { ...s, disabledTools: disabled }, from: s.name })}
+      onTool={(tool, on) => switchTool.mutateAsync({ name: s.name, tool, on })}
       open={openName === s.name}
       onOpen={() => setOpenName((o) => (o === s.name ? null : s.name))}
       onToggle={(on) => change.mutate({ action: on ? "on" : "off", name: s.name })}
@@ -194,7 +202,7 @@ export function MCPPage() {
                 />
               )}
             </section>
-            {act.data && <MCPActivityCard a={act.data} period={period} onPeriod={setPeriod} />}
+            <MCPActivityCard a={act.data} error={act.isError ? act.error : undefined} period={period} onPeriod={setPeriod} />
           </>
         )}
       </Page>

@@ -10,6 +10,19 @@ import (
 	"github.com/yetone/magpie/internal/provider/catalog"
 )
 
+// askedHub is fakeHub counting the lists it is asked for.
+type askedHub struct {
+	*fakeHub
+	asked int
+}
+
+func (a *askedHub) Tools(ctx context.Context, agent string) []mcpserver.HubTool {
+	a.mu.Lock()
+	a.asked++
+	a.mu.Unlock()
+	return a.fakeHub.Tools(ctx, agent)
+}
+
 // A request of a router that has come through this one (RouterHeader
 // names its catalog.Self()), or through more routers than mcpserver.HubHopsMax, is
 // given no server and no tool, and is told why: the Library isn't asked,
@@ -18,7 +31,7 @@ import (
 // only, or an older magpie's "1", is given the servers as before.
 func TestHubLoopGivesNothing(t *testing.T) {
 	fresh(t)
-	f := &bridgeHub{fakeHub: &fakeHub{on: true,
+	f := &askedHub{fakeHub: &fakeHub{on: true,
 		tools:   map[string][]mcpserver.HubTool{"": {{Server: "fs", Tool: "read", Spec: hubSpec("read")}}},
 		servers: map[string][]mcpserver.HubServer{"": {{Name: "fs", Known: true}}},
 	}}
@@ -46,9 +59,9 @@ func TestHubLoopGivesNothing(t *testing.T) {
 		{"this router, through another", "a," + self + ",b", true},
 		{"more routers than it takes", many, true},
 	} {
-		before := len(f.fromRouter)
+		before := f.asked
 		got := names(readMCP(t, hubPostAt(h, mcpserver.HubAll, here, list, mcpserver.RouterHeader, c.via)))
-		asked := len(f.fromRouter) > before
+		asked := f.asked > before
 		if c.loop && (len(got) != 0 || asked) {
 			t.Errorf("%s: tools %v, the library asked %v; want none, not asked", c.what, got, asked)
 		}
@@ -85,8 +98,5 @@ func TestRouterViaAddsItself(t *testing.T) {
 	}
 	if got := strings.Split(mcpserver.RouterVia(mcpserver.WithRouter(context.Background(), long...)), ","); len(got) != mcpserver.HubHopsMax+1 {
 		t.Errorf("RouterVia through %d routers has %d, want it held to %d", len(long), len(got), mcpserver.HubHopsMax+1)
-	}
-	if !mcpserver.FromRouter(mcpserver.WithRouter(context.Background())) || mcpserver.FromRouter(context.Background()) {
-		t.Error("FromRouter")
 	}
 }

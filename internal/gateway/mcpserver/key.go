@@ -29,6 +29,33 @@ func KeyToolRefused(who access.Identity, server, tool string) string {
 
 func QuoteName(s string) string { return "\"" + s + "\"" }
 
+// KeyAllows is whether who may use tool of server, one of magpie's own:
+// upload_file goes with the server's tools that read a file, which a
+// caller on another computer can't give one by its path without it; a
+// result tool with the tools whose jobs it waits on (JobTools).
+func KeyAllows(who access.Identity, server, tool string) bool {
+	var with []string
+	switch tool {
+	case UploadTool:
+		with = FileTools
+	case JobResultTool, GenerationResultTool:
+		with = JobTools
+	default:
+		return who.MCPAllows(server, tool)
+	}
+	for _, t := range with {
+		if who.MCPAllows(server, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// JobTools are the tools that may answer with a job to wait on: the
+// result tools (JobResultTool, GenerationResultTool) go with them, and
+// give a key only its own jobs.
+var JobTools = []string{GenerateImageTool, GenerateVideoTool, VisionTool, VideoVisionTool, SpeechToTextTool, TextToSpeechTool}
+
 // CallName is the tool a tools/call names.
 func CallName(params json.RawMessage) string {
 	var p struct {
@@ -53,18 +80,18 @@ func KeyServe(w http.ResponseWriter, r *http.Request, server string) bool {
 	return false
 }
 
-// KeyCall is the JSON-RPC error a tools/call of server is refused
-// with for r's key; nil when it may run. The hub's calls are held by the
-// server behind each (hubMCPRun).
-func KeyCall(r *http.Request, server string, m Message) map[string]any {
+// KeyCall is why a tools/call of server is refused for r's key, "" when
+// it may run; the call is answered with it as a rejected result (Reject).
+// The hub's calls are held by the server behind each (hubMCPRun).
+func KeyCall(r *http.Request, server string, m Message) string {
 	if server == HubServerName {
-		return nil
+		return ""
 	}
 	who := access.Caller(r.Context())
-	if tool := CallName(m.Params); !who.MCPAllows(server, tool) {
-		return map[string]any{"code": -32602, "message": KeyToolRefused(who, server, tool)}
+	if tool := CallName(m.Params); !KeyAllows(who, server, tool) {
+		return KeyToolRefused(who, server, tool)
 	}
-	return nil
+	return ""
 }
 
 // KeyList is result, a tools/list's of server, without the tools r's
@@ -81,7 +108,7 @@ func KeyList(r *http.Request, server string, result any) any {
 	if err != nil {
 		return map[string]any{"tools": []any{}}
 	}
-	out, changed := keepTools(b, func(tool string) bool { return who.MCPAllows(server, tool) })
+	out, changed := keepTools(b, func(tool string) bool { return KeyAllows(who, server, tool) })
 	if !changed {
 		return result
 	}

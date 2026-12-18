@@ -41,17 +41,17 @@ func TestImageMCPKeepsDrawingsOffTheHeap(t *testing.T) {
 	for range 3 {
 		rec := mcpserver.NewReplyRecorder()
 		rec.Body.Write(body)
-		res := s.imageMCPDrawn(rec, "", "http://127.0.0.1:3425", "")
-		if res["isError"] == true {
-			t.Fatalf("%v", res)
+		d := s.imageMCPDrawn(rec, "", "http://127.0.0.1:3425", "")
+		if d.res["isError"] == true {
+			t.Fatalf("%v", d.res)
 		}
 		urls = append(urls, "x")
 	}
 	after := heap() - uint64(len(body))
 	runtime.KeepAlive(body)
-	st := &s.imageStore
+	st := &s.mediaStore
 	st.Mu.Lock()
-	n, kept := len(st.Files), st.Bytes
+	n, kept := len(st.Files), st.Bytes["image"]
 	st.Mu.Unlock()
 	if n != 6 || kept < 6*(12<<20) {
 		t.Fatalf("kept %d files, %d bytes", n, kept)

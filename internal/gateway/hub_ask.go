@@ -23,6 +23,11 @@ import (
 // call's wait (hubWait) stops while the user is asked, and starts again
 // once they answer.
 //
+// An agent of a version with no initialize declares elicitation in each
+// request's _meta, and is asked in the call's result instead
+// (input_required, mcp_modern.go): the call goes on when it sends the call
+// again with the answer.
+//
 // sampling/createMessage and roots/list aren't asked on: a server the
 // router runs once for every agent is told of one set of capabilities at
 // its initialize, so a server that samples, or reads its roots, whenever
@@ -85,19 +90,15 @@ func hubDeclared(r *http.Request, agent, method string) bool {
 // hubAnswers is whether the call's client takes an event stream back and
 // said at initialize that it answers some question a server may ask.
 func hubAnswers(r *http.Request, agent string) bool {
+	if md := mcpserver.ModernOf(r.Context()); md != nil {
+		return md.Declared("elicitation") && mrtrOf(r.Context()) != nil
+	}
 	x, _ := r.Context().Value(mcpserver.ExchangeKey{}).(*mcpserver.Exchange)
 	return x != nil && x.CanStream && slices.ContainsFunc(mcpserver.HubAsked, func(m string) bool { return hubDeclared(r, agent, m) })
 }
 
 func hubAsker(r *http.Request, agent, server string, w *mcpserver.HubWaitTimer) mcpserver.HubAsk {
-	x, _ := r.Context().Value(mcpserver.ExchangeKey{}).(*mcpserver.Exchange)
-	if x == nil || !x.CanStream {
-		return nil
-	}
-	return func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, json.RawMessage, error) {
-		if w == nil || !hubDeclared(r, agent, method) {
-			return nil, nil, errors.New("the agent didn't say at initialize that it answers it")
-		}
+	named := func(params json.RawMessage) map[string]json.RawMessage {
 		p := map[string]json.RawMessage{}
 		if json.Unmarshal(params, &p) != nil {
 			p = map[string]json.RawMessage{}
@@ -106,6 +107,33 @@ func hubAsker(r *http.Request, agent, server string, w *mcpserver.HubWaitTimer) 
 		if json.Unmarshal(p["message"], &msg) == nil && server != "" && !strings.HasPrefix(msg, server+": ") {
 			p["message"], _ = json.Marshal(server + ": " + msg)
 		}
+		return p
+	}
+	if md := mcpserver.ModernOf(r.Context()); md != nil {
+		c := mrtrOf(r.Context())
+		if c == nil || w == nil || !md.Declared("elicitation") {
+			return nil
+		}
+		return func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, json.RawMessage, error) {
+			if method != "elicitation/create" {
+				return nil, nil, errors.New("the agent wasn't asked whether it answers it")
+			}
+			b, _ := json.Marshal(named(params))
+			w.Hold()
+			defer w.Again()
+			res, err := c.ask(ctx, method, b)
+			return res, nil, err
+		}
+	}
+	x, _ := r.Context().Value(mcpserver.ExchangeKey{}).(*mcpserver.Exchange)
+	if x == nil || !x.CanStream {
+		return nil
+	}
+	return func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, json.RawMessage, error) {
+		if w == nil || !hubDeclared(r, agent, method) {
+			return nil, nil, errors.New("the agent didn't say at initialize that it answers it")
+		}
+		p := named(params)
 		w.Hold()
 		defer w.Again()
 		m, err := mcpserver.AskClient(ctx, method, p, mcpserver.HubAskWait)

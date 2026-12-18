@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
@@ -61,16 +60,8 @@ func sameTools(a, b []map[string]json.RawMessage) bool {
 }
 
 // changed is the server saying its tools changed: they are listed again
-// now, and the router's clients are told if they did (tools).
-func (b *backend) changed() {
-	b.relist()
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), hubRelistWait)
-		defer cancel()
-		_, _ = b.tools(ctx)
-	}()
-}
+// now, and the router's clients are told if they did (refresh).
+func (b *backend) changed() { b.relist() }
 
-// hubRelistWait is how long a list asked for after a server said its
-// tools changed may take.
+// hubRelistWait is how long the server's answer to tools/list may take.
 var hubRelistWait = 40 * time.Second

@@ -29,7 +29,7 @@ import (
 const visionTitle = "Magpie Vision"
 
 func (s *Server) visionMCP(w http.ResponseWriter, r *http.Request) {
-	serveMCP(w, r, "magpie's vision", "magpie-vision", mcpserver.VisionBody, builtinGated(s.visionMCPCall))
+	s.serveMCP(w, r, "magpie's vision", "magpie-vision", mcpserver.VisionBody, builtinGated(s.visionMCPCall))
 }
 
 // visionTools are the vision server's tools that are on now (ownToolOn),
@@ -39,20 +39,22 @@ func visionTools(r *http.Request) []any {
 	tools := []any{}
 	if ownToolOn(mcpserver.VisionTool) {
 		tools = append(tools, map[string]any{
-			"name":        mcpserver.VisionTool,
-			"title":       "Analyze image",
-			"description": "Looks at an image and answers in text: what the prompt asks of it, or, with no prompt, a full description with all its text transcribed. Use it to read screenshots, error dialogs, charts, diagrams and photos when you can't see images yourself.",
-			"inputSchema": mcpserver.VisionSchema(seerModelProp(r, false)),
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
+			"name":         mcpserver.VisionTool,
+			"title":        "Analyze image",
+			"description":  "Looks at an image and answers in text: what the prompt asks of it, or, with no prompt, a full description with all its text transcribed. Use it to read screenshots, error dialogs, charts, diagrams and photos when you can't see images yourself.",
+			"inputSchema":  mcpserver.VisionSchema(seerModelProp(r, false)),
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": true, "openWorldHint": false},
 		})
 	}
 	if ownToolOn(mcpserver.VideoVisionTool) {
 		tools = append(tools, map[string]any{
-			"name":        mcpserver.VideoVisionTool,
-			"title":       "Analyze video",
-			"description": "Watches a video and answers in text: what the prompt asks of it, or, with no prompt, what happens scene by scene with timestamps and its on-screen text. Use it for screen recordings, bug repros, demos and clips you can't watch yourself.",
-			"inputSchema": mcpserver.VideoVisionSchema(seerModelProp(r, true)),
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": true},
+			"name":         mcpserver.VideoVisionTool,
+			"title":        "Analyze video",
+			"description":  "Watches a video and answers in text: what the prompt asks of it, or, with no prompt, what happens scene by scene with timestamps and its on-screen text. Use it for screen recordings, bug repros, demos and clips you can't watch yourself. A long video answers with an id to wait on with " + mcpserver.JobResultTool + ".",
+			"inputSchema":  mcpserver.VideoVisionSchema(seerModelProp(r, true)),
+			"outputSchema": mcpserver.MediaResultSchema,
+			"annotations":  map[string]any{"readOnlyHint": true, "openWorldHint": true},
 		})
 	}
 	return tools
@@ -72,38 +74,55 @@ func (s *Server) visionMCPCall(r *http.Request, m mcpserver.Message) (any, map[s
 		return map[string]any{}, nil
 	case "tools/list":
 		// each tool while a model sees (ownToolOn)
-		return map[string]any{"tools": visionTools(r)}, nil
+		tools := visionTools(r)
+		if len(tools) > 0 {
+			tools = append(tools, mcpserver.JobResultSpec())
+		}
+		return map[string]any{"tools": withUploads(r, tools)}, nil
 	case "tools/call":
-		var p struct {
-			Name      string `json:"name"`
-			Arguments struct {
-				Image  string `json:"image"`
-				Video  string `json:"video"`
-				Prompt string `json:"prompt"`
-				Model  string `json:"model"`
-				Effort string `json:"effort"`
-			} `json:"arguments"`
+		name, args, rpcErr := mcpserver.CallParams(m.Params)
+		if rpcErr != nil {
+			return nil, rpcErr
 		}
-		if err := json.Unmarshal(m.Params, &p); err != nil {
-			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		if uploadsCall(r, name, visionTools(r)) {
+			return s.uploadMCPCall(r, args), nil
 		}
-		if p.Name != mcpserver.VisionTool && p.Name != mcpserver.VideoVisionTool {
-			return nil, map[string]any{"code": -32602, "message": "unknown tool " + p.Name + ": this server has " + mcpserver.VisionTool + " and " + mcpserver.VideoVisionTool}
+		var a struct {
+			ID     string `json:"id"`
+			Image  string `json:"image"`
+			Video  string `json:"video"`
+			Prompt string `json:"prompt"`
+			Model  string `json:"model"`
+			Effort string `json:"effort"`
 		}
-		a := p.Arguments
-		var said string
-		effort, err := effortArg(a.Effort)
-		switch {
-		case err != nil:
-		case p.Name == mcpserver.VisionTool:
-			said, err = s.visionMCPRun(r, strings.TrimSpace(a.Image), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
+		switch name {
+		case mcpserver.VisionTool, mcpserver.VideoVisionTool, mcpserver.JobResultTool:
 		default:
-			said, err = s.videoMCPRun(r, strings.TrimSpace(a.Video), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
+			return nil, map[string]any{"code": -32602, "message": "unknown tool " + name + ": this server has " + mcpserver.VisionTool + ", " + mcpserver.VideoVisionTool + " and " + mcpserver.JobResultTool}
 		}
+		if err := json.Unmarshal(args, &a); err != nil {
+			return mcpserver.BadArgs(err), nil
+		}
+		if name == mcpserver.JobResultTool {
+			return mediaShape(r, s.mediaResult(r, strings.TrimSpace(a.ID), mcpserver.JobResultTool)), nil
+		}
+		effort, err := effortArg(a.Effort)
 		if err != nil {
 			return mcpserver.ErrorResult(err), nil
 		}
-		return mcpserver.ToolResult(said, false), nil
+		return mediaShape(r, s.mediaRun(r, name, mcpserver.JobResultTool, func(r *http.Request) mediaDone {
+			var said string
+			var err error
+			if name == mcpserver.VisionTool {
+				said, err = s.visionMCPRun(r, strings.TrimSpace(a.Image), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
+			} else {
+				said, err = s.videoMCPRun(r, strings.TrimSpace(a.Video), strings.TrimSpace(a.Prompt), strings.TrimSpace(a.Model), effort)
+			}
+			if err != nil {
+				return mediaDone{res: mcpserver.ErrorResult(err)}
+			}
+			return mediaDone{res: mcpserver.ToolResult(said, false)}
+		})), nil
 	}
 	return nil, map[string]any{"code": -32601, "message": "method not found: " + m.Method}
 }
@@ -201,7 +220,7 @@ func (s *Server) mcpImageSrc(r *http.Request, image, tool string) (string, error
 		return "", mcpserver.Rejected(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + image + " is none of them")
 	}
 	if !local(r) {
-		return "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " (a tool of magpie's MCP router) and give its magpie-upload: reference, or give the image as an http(s) URL or a data URL (data:image/png;base64,...)")
+		return "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " and give its magpie-upload: reference, or give the image as an http(s) URL or a data URL (data:image/png;base64,...)")
 	}
 	f, err := os.Open(path)
 	if err != nil {

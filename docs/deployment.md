@@ -35,7 +35,8 @@ docker compose exec magpie bash
 | `/models`、`/chat/completions`、`/responses`、`/messages`、`/embeddings`、`/rerank`、`/images/*`、`/audio/*`、`/videos/*`、`/realtime` | 不带 `/v1` 的同名接口，供把基础地址写成根路径的客户端使用 | 网关密钥 |
 | `/api/tags`、`/api/version`、`/api/chat`、`/api/generate`、`/api/show` | Ollama 兼容接口 | 网关密钥 |
 | `/mcp/*` | MCP router 与内置工具（搜索、识图、视频识别、语音转写、生图） | 网关密钥 |
-| `/mcp/magpie/uploads/*` | 另一台电脑上的 agent 用 router 的 `upload_file` 拿到的上传地址，用 `curl -T` 把文件发给内置工具读取；每个地址只收一个文件，最大 25 MB，一小时内有效 | 地址里的一次性令牌 |
+| `/mcp/magpie/uploads/*` | 另一台电脑上的 agent 用 `upload_file`（router 与读文件的内置工具服务器都提供）拿到的上传地址，用 `curl -T` 把文件发给内置工具读取；每个地址一小时内只收一个文件，最大 25 MB，文件发送后再保留一小时；每个网关密钥最多同时持有 16 个未使用的地址，所有上传文件合计最多占 1 GB | 地址里的一次性令牌 |
+| `/mcp/magpie/files/*` | 内置工具生成的图片与朗读音频，保留一小时；图片合计最多占 256 MB、音频 128 MB，超出时先删各自最早的文件 | 生成它的网关密钥，或地址里的令牌（一小时内有效，密钥停用后失效） |
 | `/backend-api/codex/*`、`/alpha/search`、`/magpie-ca.crt` | Codex 与搜索的兼容接口、magpie 的 CA 证书 | 网关密钥 |
 | `/` | 网关信息（JSON），容器的健康检查读这里；浏览器打开时跳转到 `/admin/` | 网关密钥（容器内的健康检查不需要） |
 
@@ -69,7 +70,7 @@ Claude Code 与 Cursor CLI 在登录时自动下载，也可以用 `magpie insta
 | `MAGPIE_PORT` | 宿主机上映射到容器 3000 端口的端口，只由 `compose.yaml` 使用；换端口时改它 | `3000` |
 | `MAGPIE_HOST` | 宿主机上绑定的地址，只由 `compose.yaml` 使用；只经本机的反向代理访问时设为 `127.0.0.1`，IPv6 地址直接写（如 `::1`） | 所有网卡 |
 | `MAGPIE_VERSION` | 构建镜像时写入程序的版本号，只由 `compose.yaml` 使用 | 所构建提交哈希的前 12 位；直接 `go build` 或 `go run` 的本地构建为 `local` |
-| `MAGPIE_PUBLIC_URL` | 客户端访问网关的公开地址（经反向代理或隧道时设置） | 不设置 |
+| `MAGPIE_PUBLIC_URL` | 客户端访问网关的公开地址（经反向代理或隧道时设置）；MCP router 也用它的主机名向其他电脑上的 agent 表明自己，未设置时用容器的主机名（`compose.yaml` 固定为 `magpie`） | 不设置 |
 | `MAGPIE_TRUST_PROXY` | 设为 `1` 时，信任反向代理转发的来源头 | 不信任 |
 | `MAGPIE_ALLOW_IPS` | 允许访问的地址或网段（如 `192.168.1.0/24`），逗号分隔 | 全部允许 |
 | `MAGPIE_TLS_CERT`、`MAGPIE_TLS_KEY` | 直接提供 HTTPS 时的证书与私钥文件，需同时设置；见下文 | 不设置 |

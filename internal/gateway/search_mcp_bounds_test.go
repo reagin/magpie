@@ -73,7 +73,7 @@ func TestMCPProxyRejectsOversizedBody(t *testing.T) {
 	gw := httptest.NewServer(serverOf(t).Handler())
 	defer gw.Close()
 	const limit = 32 << 20
-	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call"}`
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_sql"}}`
 	bounded := call + strings.Repeat(" ", limit-len(call))
 	post := func(body string) int {
 		t.Helper()

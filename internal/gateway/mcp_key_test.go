@@ -48,8 +48,10 @@ func TestKeyMCPOwnServer(t *testing.T) {
 	if got := listedNames(t, readMCP(t, mcpPost(h, here, toolsList, auth(fetchOnly)...))); !slices.Equal(got, []string{fetchMCPTool}) {
 		t.Fatalf("a key given web_fetch alone lists %v", got)
 	}
+	// a tool the key may not use is the call's result, an error the model
+	// reads (SEP-1303), not a JSON-RPC error
 	m := readMCP(t, mcpPost(h, here, mcpSearchCall, auth(fetchOnly)...))
-	if m.Error == nil || m.Error.Code != -32602 || !strings.Contains(m.Error.Message, `"Fetch" may not use the tool web_search`) {
+	if m.Error != nil || !m.Result.IsError || len(m.Result.Content) == 0 || !strings.Contains(m.Result.Content[0].Text, `"Fetch" may not use the tool web_search`) {
 		t.Fatalf("a call of web_search: %+v", m)
 	}
 	// in a batch, the refused call is refused alone
@@ -158,14 +160,14 @@ func TestKeyMCPHub(t *testing.T) {
 	who, _ := access.Authenticate(held)
 	r = r.WithContext(access.WithIdentity(t.Context(), who))
 	ts := hubTools(r.Context(), "claude")
-	if res, _ := json.Marshal(srv.hubCallByName(r, "claude", ts, json.RawMessage(`{"name":"delete_repo"}`), mcpserver.HubCallMeta{})); !strings.Contains(string(res), `"isError":true`) {
+	if res, _ := json.Marshal(srv.hubCallByName(r, "claude", ts, json.RawMessage(`{"name":"delete_repo"}`))); !strings.Contains(string(res), `"isError":true`) {
 		t.Fatalf("call_tool delete_repo: %s", res)
 	}
 	if found := mcpserver.HubMatches(ts, "issue"); slices.ContainsFunc(found, func(t mcpserver.NamedTool) bool { return t.Server == "linear" || t.Tool == "delete_repo" }) {
 		t.Fatalf("find_tools found %v", found)
 	}
 	// every hub call is held where it runs, however it was found
-	res, _ := json.Marshal(srv.hubMCPRun(r, "claude", mcpserver.NamedTool{HubTool: mcpserver.HubTool{Server: "github", Tool: "delete_repo"}, Name: "github__delete_repo"}, nil))
+	res, _ := json.Marshal(srv.hubCall(r, "claude", mcpserver.NamedTool{HubTool: mcpserver.HubTool{Server: "github", Tool: "delete_repo"}, Name: "github__delete_repo"}, nil))
 	if !strings.Contains(string(res), "may not use the tool delete_repo") {
 		t.Fatalf("hubMCPRun: %s", res)
 	}
@@ -204,7 +206,7 @@ func TestKeyMCPProxy(t *testing.T) {
 		t.Fatalf("a key not given neon: %d %s, calls %v", w.Code, w.Body, f.Calls)
 	}
 	m := readMCP(t, call(some, toolsCall("delete_branch", `{}`)))
-	if m.Error == nil || m.Error.Code != -32602 || !strings.Contains(m.Error.Message, "may not use the tool delete_branch") || len(f.Calls) != 0 {
+	if m.Error != nil || !m.Result.IsError || len(m.Result.Content) == 0 || !strings.Contains(m.Result.Content[0].Text, "may not use the tool delete_branch") || len(f.Calls) != 0 {
 		t.Fatalf("a call of another tool: %+v, calls %v", m, f.Calls)
 	}
 	if w := call(some, `[`+toolsCall("run_sql", `{}`)+`,`+toolsCall("delete_branch", `{}`)+`]`); w.Code != http.StatusForbidden || len(f.Calls) != 0 {
@@ -220,6 +222,53 @@ func TestKeyMCPProxy(t *testing.T) {
 	}
 	if !slices.Equal(f.Calls, []string{"POST tools/call "}) {
 		t.Fatalf("calls %q", f.Calls)
+	}
+}
+
+// The relay serves the Library's server as it is now: refused while
+// turned off or moved to a URL magpie isn't signed in to, its turned-off
+// tools left out of its list and refused, anything but POST, GET and
+// DELETE refused, and each tools/call written in the request log.
+func TestMCPProxyFollowsTheLibrary(t *testing.T) {
+	fresh(t)
+	f := mcpauthtest.New(t)
+	f.SignIn(t, "neon")
+	f.Tools = []string{"run_sql", "delete_branch"}
+	h := lanGuard(serverOf(t).Handler())
+	call := func(method, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "/mcp/neon", strings.NewReader(body))
+		r.RemoteAddr, r.Host = here, "127.0.0.1:3425"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	libraryHas(t, "neon", mcpserver.RelayedServer{URL: f.URL, HTTP: true, Off: true})
+	if w := call("POST", toolsList); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "turned off") {
+		t.Fatalf("turned off: %d %s", w.Code, w.Body)
+	}
+	libraryHas(t, "neon", mcpserver.RelayedServer{URL: f.URL + "/elsewhere", HTTP: true})
+	if w := call("POST", toolsList); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "at the URL") {
+		t.Fatalf("moved: %d %s", w.Code, w.Body)
+	}
+	libraryHas(t, "neon", mcpserver.RelayedServer{URL: f.URL, HTTP: true, Disabled: []string{"delete_branch"}})
+	if w := call("PUT", toolsList); w.Code != http.StatusMethodNotAllowed || len(f.Calls) != 0 {
+		t.Fatalf("a PUT: %d %s, calls %v", w.Code, w.Body, f.Calls)
+	}
+	if got := listedNames(t, readMCP(t, call("POST", toolsList))); !slices.Equal(got, []string{"run_sql"}) {
+		t.Fatalf("listed %v", got)
+	}
+	m := readMCP(t, call("POST", toolsCall("delete_branch", `{}`)))
+	if !m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, "turned off in magpie's Library") || slices.Contains(f.Calls, "POST tools/call ") {
+		t.Fatalf("a turned-off tool: %+v, calls %v", m, f.Calls)
+	}
+	if w := call("POST", toolsCall("run_sql", `{}`)); w.Code != 200 || !strings.Contains(w.Body.String(), `"text":"ok"`) {
+		t.Fatalf("run_sql: %d %s", w.Code, w.Body)
+	}
+	rows := mcpRows(t)
+	if len(rows) != 2 || rows[0].Requested != "delete_branch" || !rows[0].Rejected || rows[1].Requested != "run_sql" || rows[1].Host != "neon" || rows[1].Error != "" || rows[1].Endpoint != "/mcp/neon" {
+		t.Fatalf("rows %+v", rows)
 	}
 }
 

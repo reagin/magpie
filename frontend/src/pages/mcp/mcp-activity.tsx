@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Wrench } from "lucide-react";
 import type { MCPActivity, MCPPeriod, MCPStats } from "@/api/mcp.api";
 import { Readout } from "@/components/readout";
-import { RegionEmpty } from "@/components/region-state";
+import { RegionEmpty, RegionError, RegionLoading } from "@/components/region-state";
 import { Segmented } from "@/components/segmented";
 import { chartTones, StackChart, type ChartBucket } from "@/components/stack-chart";
 import { bucketTick, bucketTitle } from "@/utils/buckets";
@@ -39,9 +39,29 @@ function misses(failed: number, rejected: number): string {
 // didn't work, a line a tool and message. A call whose input its tool
 // turned away (an argument, a file, a tool there is not) is the agent's
 // to mend and counts apart from a failure. A server an agent runs from
-// its own config is called without magpie, so has none here.
-export function MCPActivityCard({ a, period, onPeriod }: { a: MCPActivity; period: MCPPeriod; onPeriod: (p: MCPPeriod) => void }) {
+// its own config is called without magpie, so has none here. The card is
+// there from the first paint, its period with it: before its figures come
+// it holds their place loading, or says why they didn't; a later read that
+// fails keeps the figures it has, marked as not current.
+export function MCPActivityCard({ a, error, period, onPeriod }: { a?: MCPActivity; error?: unknown; period: MCPPeriod; onPeriod: (p: MCPPeriod) => void }) {
   const [rank, setRank] = useState<Rank>("tools");
+  const head = (
+    <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
+      <span className="shrink-0 text-sm font-semibold whitespace-nowrap" title="经 MCP router 与 magpie 自带服务器的调用；Agent 按自己的配置直接连接的服务器不经过 magpie，不在其中">工具调用</span>
+      {a?.last && <span className="truncate text-2xs text-text-faint">最近一次 {formatAgo(a.last)}</span>}
+      {a && error ? <span className="shrink-0 text-2xs whitespace-nowrap text-warning" title={error instanceof Error ? error.message : String(error)}>未能刷新</span> : null}
+      <span className="flex-1" />
+      <Segmented label="时间范围" size="sm" value={period} onChange={onPeriod} items={mcpPeriods} />
+    </div>
+  );
+  if (!a) {
+    return (
+      <section className="flex flex-col overflow-hidden rounded-card border bg-card">
+        {head}
+        <div className="flex min-h-72 flex-col">{error ? <RegionError title="读取工具调用失败" error={error} /> : <RegionLoading />}</div>
+      </section>
+    );
+  }
   const rate = a.calls ? a.failed / a.calls : 0;
   const buckets: ChartBucket[] = a.starts.map((t, i) => {
     const failed = a.failed_series[i] ?? 0;
@@ -57,12 +77,7 @@ export function MCPActivityCard({ a, period, onPeriod }: { a: MCPActivity; perio
   const top = Math.max(1, ...rows.map((r) => r.calls));
   return (
     <section className="@container flex flex-col overflow-hidden rounded-card border bg-card">
-      <div className="flex min-h-11 items-center gap-2 border-b border-hairline px-3.5 py-1.5">
-        <span className="shrink-0 text-sm font-semibold whitespace-nowrap" title="经 MCP router 与 magpie 自带服务器的调用；Agent 按自己的配置直接连接的服务器不经过 magpie，不在其中">工具调用</span>
-        {a.last && <span className="truncate text-2xs text-text-faint">最近一次 {formatAgo(a.last)}</span>}
-        <span className="flex-1" />
-        <Segmented label="时间范围" size="sm" value={period} onChange={onPeriod} items={mcpPeriods} />
-      </div>
+      {head}
       <div className="grid grid-cols-2 gap-px border-b border-hairline bg-hairline *:bg-card @3xl:grid-cols-4">
         <Readout value={formatInt(a.calls)} label="调用" sub={versus(a.calls, a.prev_calls)} />
         <Readout

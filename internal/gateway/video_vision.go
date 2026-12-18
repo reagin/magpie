@@ -238,7 +238,7 @@ func (s *Server) mcpVideoSrc(r *http.Request, video string) (string, error) {
 		return "", mcpserver.Rejected(tool + " takes an absolute file path (the gateway doesn't know your agent's working folder), an http(s) URL or a data URL: " + video + " is none of them")
 	}
 	if !local(r) {
-		return "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " (a tool of magpie's MCP router) and give its magpie-upload: reference, or give the video as an http(s) URL or a data URL (data:video/mp4;base64,...)")
+		return "", mcpserver.Rejected(tool + " reads a file by its path only for an agent on the computer magpie runs on: from another computer, send the file with " + mcpserver.UploadTool + " and give its magpie-upload: reference, or give the video as an http(s) URL or a data URL (data:video/mp4;base64,...)")
 	}
 	f, err := os.Open(p)
 	if err != nil {
@@ -269,7 +269,7 @@ func videoDataURL(b []byte, name, ctype, where string) (string, error) {
 		mt, ok = ctype, true
 	}
 	if !ok {
-		if mt, _, _ = strings.Cut(http.DetectContentType(b), ";"); !strings.HasPrefix(mt, "video/") {
+		if mt = mcpserver.SniffMedia(b); !strings.HasPrefix(mt, "video/") {
 			return "", mcpserver.Rejected(where + " isn't a video " + mcpserver.VideoVisionTool + " can watch (mp4, mov, webm, mpeg, avi, mkv…): it reads as " + mt)
 		}
 	}

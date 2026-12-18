@@ -437,9 +437,9 @@ func TestImageMCPMakesMiniMaxVideos(t *testing.T) {
 	t.Setenv("MAGPIE_PUBLIC_URL", "")
 	s := serverOf(t)
 	h := lanGuard(s.Handler())
-	was, wasPoll := mcpserver.ImageWithin, imageMCPPoll
-	t.Cleanup(func() { mcpserver.ImageWithin, imageMCPPoll = was, wasPoll })
-	mcpserver.ImageWithin, imageMCPPoll = 30*time.Millisecond, time.Millisecond
+	was, wasPoll := mcpserver.JobWithin, imageMCPPoll
+	t.Cleanup(func() { mcpserver.JobWithin, imageMCPPoll = was, wasPoll })
+	mcpserver.JobWithin, imageMCPPoll = 30*time.Millisecond, time.Millisecond
 	m := readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "STUCK kite", "seconds": 4})))
 	text := m.Result.Content[0].Text
 	i := strings.Index(text, `"video_minimax-cn.424010985738699.`)
@@ -451,7 +451,7 @@ func TestImageMCPMakesMiniMaxVideos(t *testing.T) {
 	if m.Result.IsError || !strings.Contains(m.Result.Content[0].Text, id) {
 		t.Fatalf("still queued again: %+v", m)
 	}
-	mcpserver.ImageWithin = time.Minute
+	mcpserver.JobWithin = time.Minute
 	m = readImageReply(t, imagePost(h, "127.0.0.1:5000", imageToolCall(mcpserver.GenerateVideoTool, map[string]any{"prompt": "a kite", "seconds": 4})))
 	urls := urlsIn(m.Result.Content[0].Text)
 	if m.Result.IsError || len(urls) != 1 || !strings.HasSuffix(urls[0], "/content") {

@@ -17,6 +17,42 @@ import (
 	"github.com/yetone/magpie/internal/mcp/mcpauth/mcpauthtest"
 )
 
+// testLibrary is the Library as the relay's tests have it: every server
+// magpie is signed in to, at its sign-in's URL, but those a test gives
+// otherwise (libraryHas).
+var testLibrary struct {
+	sync.Mutex
+	m map[string]mcpserver.RelayedServer
+}
+
+func init() {
+	mcpserver.Relayed = func(name string) (mcpserver.RelayedServer, bool) {
+		testLibrary.Lock()
+		s, ok := testLibrary.m[name]
+		testLibrary.Unlock()
+		if ok {
+			return s, true
+		}
+		rec, ok := mcpauth.Get(name)
+		return mcpserver.RelayedServer{URL: rec.URL, HTTP: true}, ok
+	}
+}
+
+// libraryHas gives the Library's server name as s for the test.
+func libraryHas(t *testing.T, name string, s mcpserver.RelayedServer) {
+	testLibrary.Lock()
+	if testLibrary.m == nil {
+		testLibrary.m = map[string]mcpserver.RelayedServer{}
+	}
+	testLibrary.m[name] = s
+	testLibrary.Unlock()
+	t.Cleanup(func() {
+		testLibrary.Lock()
+		delete(testLibrary.m, name)
+		testLibrary.Unlock()
+	})
+}
+
 // /mcp/<server> is a remote MCP server magpie signed in to (#615), as the
 // agents reach it: a POST's JSON answer and its event stream, a GET's
 // stream and a DELETE go to the server with magpie's token in place of the
@@ -60,7 +96,7 @@ func TestMCPProxy(t *testing.T) {
 	}
 
 	// a call answered as an event stream comes through as one
-	resp = call("POST", `{"jsonrpc":"2.0","id":2,"method":"tools/call"}`, "Mcp-Session-Id", "sess-1")
+	resp = call("POST", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_sql"}}`, "Mcp-Session-Id", "sess-1")
 	b, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") || !strings.Contains(string(b), "notifications/progress") || !strings.Contains(string(b), `"id":2,"result"`) {

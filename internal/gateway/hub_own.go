@@ -9,15 +9,11 @@ import (
 	"github.com/yetone/magpie/internal/gateway/mcpserver"
 )
 
-// magpie's own servers in the Library (image, vision, speech, web
-// search) are programs that pass each call on to the gateway's own route
-// as this computer's: given to a caller from elsewhere they would draw,
-// look and search past its gateway key, so they were given to none
-// (HubServer's HereOnly and Program), and in Docker, where every caller is
-// from elsewhere, never at all (ZeroRay_1995 on X). A keyed caller from
-// elsewhere is given the route itself instead (HubVisitor.Twin), in
-// process: its tools as the route lists them to that key, and each call
-// answered as the route answers it at its own address.
+// magpie's own servers (image, vision, speech, web search) are given to
+// every caller of the router in process, at their own routes: their tools
+// as the route lists them to the caller's key, and each call answered as
+// the route answers it at its own address (in Docker every caller is from
+// elsewhere, ZeroRay_1995 on X).
 
 // ownHub are magpie's own servers the hub gives beside the user's: web
 // search, image generation, vision and speech, each at its own route,
@@ -111,7 +107,8 @@ func hubOwnTools(ctx context.Context, sv mcpserver.HubServer) []mcpserver.HubToo
 	var out []mcpserver.HubTool
 	for _, spec := range list.Tools {
 		var name string
-		if json.Unmarshal(spec["name"], &name) != nil || name == "" || slices.Contains(sv.Off, name) {
+		// the router gives one upload_file of its own (hubUploads)
+		if json.Unmarshal(spec["name"], &name) != nil || name == "" || name == mcpserver.UploadTool || slices.Contains(sv.Off, name) {
 			continue
 		}
 		out = append(out, mcpserver.HubTool{Server: sv.Name, Tool: name, Spec: spec, Wait: sv.Wait, Own: sv.Own})
@@ -131,6 +128,9 @@ func (s *Server) hubOwnRun(r *http.Request, t mcpserver.NamedTool, args json.Raw
 	if err != nil {
 		return mcpserver.ErrorResult(err)
 	}
+	// an answer that names another tool of the route names it as the
+	// router lists it
+	r = r.WithContext(mcpserver.WithListedAs(r.Context(), mcpserver.UnsafeToolChars.ReplaceAllString(t.Server, "-")+mcpserver.HubSep))
 	res, rpcErr := call(r, mcpserver.Message{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
 	if rpcErr != nil {
 		msg, _ := rpcErr["message"].(string)

@@ -194,6 +194,7 @@ func installFeatures() {
 	usage.Observe(middleware.Points())
 	usage.Observe(otlp.New())
 	mcpserver.MCPHub = mcp.Router
+	mcpserver.Relayed = mcp.Relayed
 }
 
 // makeDirs makes the home and XDG folders the environment names, which a

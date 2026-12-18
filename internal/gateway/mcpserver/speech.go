@@ -53,7 +53,7 @@ var SpeechToTextSchema = map[string]any{
 	"properties": map[string]any{
 		"audio": map[string]any{
 			"type":        "string",
-			"description": "The audio (flac, m4a, mp3, mp4, mpeg, ogg, wav or webm, up to 25 MB): an absolute path to a file on the computer magpie runs on, a file sent with the MCP router's upload_file (magpie-upload:<id>), an http(s) URL, or a data URL (data:audio/mpeg;base64,...).",
+			"description": "The audio (flac, m4a, mp3, mp4, mpeg, ogg, wav or webm, up to 25 MB): an absolute path to a file on the computer magpie runs on, a file sent with upload_file (magpie-upload:<id>), an http(s) URL, or a data URL (data:audio/mpeg;base64,...).",
 		},
 		"language": map[string]any{
 			"type":        "string",

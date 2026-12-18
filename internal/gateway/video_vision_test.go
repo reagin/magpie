@@ -36,7 +36,7 @@ func TestVideoMCPWatches(t *testing.T) {
 		t.Fatalf("models that take video: %v", got)
 	}
 	list := readMCP(t, visionPost(h, here, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	if len(list.Result.Tools) != 1 || list.Result.Tools[0].Name != mcpserver.VideoVisionTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"video"}) {
+	if len(list.Result.Tools) != 2 || list.Result.Tools[0].Name != mcpserver.VideoVisionTool || !slices.Equal(list.Result.Tools[0].InputSchema.Required, []string{"video"}) {
 		t.Fatalf("tools/list with image recognition off: %+v", list)
 	}
 

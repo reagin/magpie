@@ -53,7 +53,7 @@ func hubCallNamed(ctx context.Context, ts []mcpserver.NamedTool, agent, name str
 
 // hubCallByName answers call_tool: the tool it names run as tools/call runs
 // it, or, for a name no server gives, the tools close to it.
-func (s *Server) hubCallByName(r *http.Request, agent string, ts []mcpserver.NamedTool, args json.RawMessage, meta mcpserver.HubCallMeta) any {
+func (s *Server) hubCallByName(r *http.Request, agent string, ts []mcpserver.NamedTool, args json.RawMessage) any {
 	name, inner, err := mcpserver.HubCallArgs(args)
 	if err != nil {
 		return mcpserver.Reject(mcpserver.HubCallTool + " takes {\"name\": \"<server>__<tool>\", \"arguments\": {…}}: " + err.Error())
@@ -71,5 +71,5 @@ func (s *Server) hubCallByName(r *http.Request, agent string, ts []mcpserver.Nam
 		}
 		return mcpserver.Reject(why)
 	}
-	return s.hubCall(r, agent, t, inner, meta)
+	return s.hubCall(r, agent, t, inner)
 }

@@ -6,8 +6,8 @@ import { cn } from "cn";
 type Props = { className?: string };
 
 // The loading, empty and failed states of a data region, centred in it.
-// The region decides the height (a page's main region grows to the
-// view's bottom); these keep one padding as the least they need.
+// The region decides the height; these keep one padding as the least
+// they need, which is a list's whole height while it has no rows.
 export function RegionLoading({ className }: Props) {
   return (
     <div className={cn("flex flex-1 items-center justify-center py-10 text-muted-foreground", className)} role="status">

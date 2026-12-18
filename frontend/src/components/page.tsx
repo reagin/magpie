@@ -6,8 +6,8 @@ import { cn } from "cn";
 // none stretched to fill the view: a list grows with its rows, and a
 // page without data keeps the blocks it has with data, each showing its
 // own empty state, so the page's frame stays put as data comes and goes.
-// A page that is one table under its bar gives the table the rest of the
-// view instead (flex-1 and a least height), its rows scrolling inside.
+// A list that would run past the view's bottom may stop there instead,
+// its rows scrolling inside under a header that stays.
 export function Page({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-4 *:shrink-0", className)} {...props} />;
 }

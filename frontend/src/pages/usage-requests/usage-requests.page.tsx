@@ -151,11 +151,12 @@ export function UsageRequestsPage() {
         read={q}
         csv={requestsCSV(period, ledgerFilter)}
       />
-      {/* the page is this one table: it takes the view's height under the
-          bar, at least 320px, its header and foot staying and the rows
-          scrolling inside; a period or filter without requests says so
-          where the rows would be */}
-      <div className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-card border bg-card">
+      {/* the table grows with its rows as any list does, to the view's
+          bottom at most, where its header and foot stay and the rows
+          scroll inside, giving up their height first in a short window
+          (shrink! over Page's shrink-0); a period or filter without
+          requests says so under the header, as high as the saying */}
+      <div className="flex min-h-0 shrink! flex-col overflow-hidden rounded-card border bg-card">
         <RequestsTable
           rows={l?.rows ?? []}
           providers={l?.providers ?? []}

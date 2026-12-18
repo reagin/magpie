@@ -90,8 +90,15 @@ export function RequestsTable({ rows, providers, picked, onOpen, scroll, state }
                 {served && <span className="text-text-faint"> → {served}</span>}
               </span>
               <span className={cn("min-w-0 items-center gap-1.5 text-xs", cell.provider)}>
-                <ProviderIcon name={icon} className="size-3.5" />
-                <span className="truncate">{r.providerName || r.provider}</span>
+                {r.providerName || r.provider ? (
+                  <>
+                    <ProviderIcon name={icon} className="size-3.5" />
+                    <span className="truncate">{r.providerName || r.provider}</span>
+                  </>
+                ) : (
+                  // a request the gateway turned away reached no provider
+                  <span className="text-text-faint">—</span>
+                )}
               </span>
               <span className={cn("justify-end text-xs tabular-nums", cell.tokens)}>{formatTokens(r.in)}</span>
               <span className={cn("justify-end text-xs tabular-nums", cell.tokens)}>{formatTokens(r.out)}</span>
